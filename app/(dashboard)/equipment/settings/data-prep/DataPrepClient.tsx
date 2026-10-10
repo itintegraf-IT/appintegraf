@@ -221,7 +221,7 @@ function RoomsStep() {
         <>
           <p className="text-sm">
             Automaticky <strong>{preview.auto.length}</strong> · návrhy <strong>{preview.suggest.length}</strong> · už
-            v místnosti {preview.skipped.alreadyPlaced}
+            v místnosti {preview.skipped.alreadyPlaced} · vyřazené (nezařazují se) {preview.skipped.retired}
           </p>
           {rows.length > 0 ? (
             <div className="max-h-[28rem] overflow-auto rounded-lg border border-border">
@@ -371,6 +371,10 @@ function HoldersStep() {
             Celé jméno <strong>{rows.filter((r) => r.kind === "full").length}</strong> · jen příjmení{" "}
             <strong>{rows.filter((r) => r.kind === "surname").length}</strong> · s upozorněním{" "}
             <strong>{rows.filter((r) => r.warning).length}</strong>
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Přeskočeno: mimo sklad {preview.skipped.notInStock} · držitele v aplikaci už měly{" "}
+            {preview.skipped.alreadyAssigned} — u nich platí aplikace, ne poznámka z původní evidence.
           </p>
           {rows.length > 0 ? (
             <div className="max-h-[28rem] overflow-auto rounded-lg border border-border">
