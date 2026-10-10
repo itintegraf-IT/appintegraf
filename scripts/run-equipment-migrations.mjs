@@ -29,6 +29,15 @@ function loadDatabaseUrl() {
   return m[1].trim();
 }
 
+/** Heslo z URL; když nejde dekódovat (např. samotné „%“), použije se tak, jak je. */
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function parseMysqlUrl(url) {
   try {
     const u = new URL(url.replace(/^mysql:\/\//, "http://"));
@@ -37,7 +46,7 @@ function parseMysqlUrl(url) {
       host: u.hostname || "localhost",
       port: u.port ? Number(u.port) : 3306,
       user: decodeURIComponent(u.username || "root"),
-      password: decodeURIComponent(u.password || ""),
+      password: safeDecode(u.password || ""),
       database: database || "appintegraf",
     };
   } catch (e) {

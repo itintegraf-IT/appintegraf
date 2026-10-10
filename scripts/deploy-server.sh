@@ -19,6 +19,7 @@
 #                         Příklad: --apply-sql 20260420_auth_tokens.sql
 #   --skip-migrate        přeskočí npx prisma migrate deploy
 #   --skip-build          přeskočí npm run build (jen pro nouzi)
+#   --skip-equipment-migrate  přeskočí migrace Majetku (jen pro nouzi — Majetek pak nepoběží)
 
 set -euo pipefail
 
@@ -29,11 +30,12 @@ DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 PM2_NAME="${PM2_APP_NAME:-appintegraf}"
 SKIP_MIGRATE=0
 SKIP_BUILD=0
+SKIP_EQUIPMENT_MIGRATE=0
 DO_PLANOVANI=0
 SQL_FILES=()
 
 usage() {
-  sed -n '1,22p' "$0" | tail -n +2
+  sed -n '1,23p' "$0" | tail -n +2
   exit 0
 }
 
@@ -50,6 +52,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-migrate) SKIP_MIGRATE=1; shift ;;
     --skip-build) SKIP_BUILD=1; shift ;;
+    --skip-equipment-migrate) SKIP_EQUIPMENT_MIGRATE=1; shift ;;
     --pm2-name)
       PM2_NAME="${2:?}"
       shift 2
@@ -111,6 +114,26 @@ fi
 
 echo "    OK: $(git log -1 --oneline)"
 
+# Migrace Majetku běží PŘED npm install: když selže, zůstane původní build, balíčky i Prisma
+# klient, takže i restart PM2 nahodí konzistentní starou verzi. Migrace jen přidávají sloupce
+# (stará verze kódu je ignoruje) a stačí jim mysql2 z dosavadních node_modules.
+if [[ "$SKIP_EQUIPMENT_MIGRATE" -eq 0 ]]; then
+  echo "==> SQL: modul Majetek (idempotentní migrace; bez nich by nový kód Majetku nefungoval)"
+  set +e
+  npm run db:equipment-migrate
+  equipment_migrate_exit=$?
+  set -e
+  if [[ "$equipment_migrate_exit" -ne 0 ]]; then
+    echo "" >&2
+    echo "CHYBA: migrace Majetku skončila s kódem $equipment_migrate_exit — nasazení zastaveno před npm install a buildem." >&2
+    echo "  Běží dál předchozí verze aplikace; build, balíčky i Prisma klient zůstaly původní (restart PM2 je bezpečný)." >&2
+    echo "  Zjistěte příčinu (práva ALTER, DATABASE_URL v .env) a nasazení zopakujte, nebo SQL spusťte ručně:" >&2
+    echo "    sudo mysql <databáze> < prisma/migrations/20261003120000_equipment_label_printing/migration.sql" >&2
+    echo "  Nouzově lze nasadit s --skip-equipment-migrate (Majetek pak nepoběží, dokud migrace neproběhne)." >&2
+    exit 1
+  fi
+fi
+
 echo "==> npm install (--legacy-peer-deps)"
 npm install --legacy-peer-deps
 
@@ -127,19 +150,6 @@ if [[ "$SKIP_MIGRATE" -eq 0 ]]; then
     echo "  nebo pokud schéma spravujete jinak. Pokračuji v nasazení."
     echo ""
   fi
-fi
-
-echo "==> SQL: modul Majetek (idempotentní migrace; bez nich by nový kód Majetku nefungoval)"
-set +e
-npm run db:equipment-migrate
-equipment_migrate_exit=$?
-set -e
-if [[ "$equipment_migrate_exit" -ne 0 ]]; then
-  echo "" >&2
-  echo "CHYBA: migrace Majetku skončila s kódem $equipment_migrate_exit — nasazení zastaveno před buildem." >&2
-  echo "  Běží dál předchozí verze aplikace. Po opravě příčiny spusťte: npm run db:equipment-migrate" >&2
-  echo "  a nasazení zopakujte." >&2
-  exit 1
 fi
 
 echo "==> SQL: modul Makety (tabulky + work_type + queue_position)"
