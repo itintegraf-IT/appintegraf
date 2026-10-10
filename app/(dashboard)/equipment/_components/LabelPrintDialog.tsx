@@ -100,6 +100,14 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
   /** Pořadí požadavku na PDF; zavření dialogu ho zneplatní a pozdní odpověď se zahodí. */
   const requestRef = useRef(0);
 
+  // Odchod ze stránky během generování PDF: pozdní odpověď už nic nestáhne.
+  useEffect(() => {
+    const requests = requestRef;
+    return () => {
+      requests.current += 1;
+    };
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     fetch("/api/equipment/settings/label-grid")
