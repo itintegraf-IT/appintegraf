@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Prisma } from "@prisma/client";
 
 // Skupina „Notebooky“, zodpovědná osoba id 12. Uživatel 1 = správce Majetku, 2 = Editor (účetní).
 const EXISTING = {
@@ -66,5 +67,34 @@ describe("PATCH skupiny majetku — zodpovědná osoba", () => {
         oldValues: { responsible_user_id: 12 },
       })
     );
+  });
+});
+
+describe("PATCH skupiny majetku — štítky a chyby uložení", () => {
+  it("„Tisknout štítky“ jen jako ano/ne — text „false“ se neuloží jako zapnuto", async () => {
+    currentUser = ADMIN;
+    const res = await patch({ label_required: "false" });
+    expect(res.status).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("vypnutí štítků se uloží", async () => {
+    currentUser = ADMIN;
+    expect((await patch({ label_required: false })).status).toBe(200);
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ label_required: false }) }));
+  });
+
+  it("duplicitní kód → 409, jiná chyba → 500 se zápisem do logu", async () => {
+    currentUser = ADMIN;
+    update.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" })
+    );
+    expect((await patch({ code: "MB" })).status).toBe(409);
+
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    update.mockRejectedValueOnce(new Error("Unknown column"));
+    expect((await patch({ name: "Notebooky a tablety" })).status).toBe(500);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 });

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canAdministerEquipment, canReadEquipment } from "@/lib/equipment/access";
@@ -74,7 +75,12 @@ export async function PATCH(
   }
   if (body.icon !== undefined) data.icon = body.icon ? String(body.icon).trim() : null;
   if (body.is_active !== undefined) data.is_active = Boolean(body.is_active);
-  if (body.label_required !== undefined) data.label_required = Boolean(body.label_required);
+  if (body.label_required !== undefined) {
+    if (typeof body.label_required !== "boolean") {
+      return NextResponse.json({ error: "Volba „Tisknout štítky“ musí být ano, nebo ne" }, { status: 400 });
+    }
+    data.label_required = body.label_required;
+  }
   if (body.responsible_user_id !== undefined) {
     if (body.responsible_user_id === null || body.responsible_user_id === "") {
       data.responsible_user_id = null;
@@ -99,8 +105,12 @@ export async function PATCH(
       oldValues,
     });
     return NextResponse.json(row);
-  } catch {
-    return NextResponse.json({ error: "Chyba při ukládání (duplicitní kód?)" }, { status: 400 });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return NextResponse.json({ error: "Skupina s tímto kódem už existuje" }, { status: 409 });
+    }
+    console.error("[equipment/categories/patch]", e);
+    return NextResponse.json({ error: "Skupinu se nepodařilo uložit" }, { status: 500 });
   }
 }
 
