@@ -48,4 +48,10 @@ describe("POST skupiny majetku — štítky", () => {
     await post({ name: "Notebooky", code: "nb" });
     expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ label_required: true }) });
   });
+
+  it("volba jen jako ano/ne — text „false“ nebo 0 skupinu nezaloží (stejně jako úprava)", async () => {
+    expect((await post({ name: "Auta", code: "au", label_required: "false" })).status).toBe(400);
+    expect((await post({ name: "Auta", code: "au", label_required: 0 })).status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+  });
 });

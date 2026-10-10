@@ -64,6 +64,9 @@ export async function POST(req: NextRequest) {
   if (!name || !code) {
     return NextResponse.json({ error: "Název a kód jsou povinné" }, { status: 400 });
   }
+  if (body.label_required !== undefined && typeof body.label_required !== "boolean") {
+    return NextResponse.json({ error: "Volba „Tisknout štítky“ musí být ano, nebo ne" }, { status: 400 });
+  }
 
   const existing = await prisma.equipment_categories.findUnique({ where: { code } });
   if (existing) {
