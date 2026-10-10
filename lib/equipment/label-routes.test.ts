@@ -206,6 +206,19 @@ describe("POST /api/equipment/labels/confirm — potvrzení vytištění", () =>
     expect(roomsUpdateMany).not.toHaveBeenCalled();
   });
 
+  it("„vytištěno“ musí být ano/ne — text „false“, 0, null ani chybějící hodnota nic nezapíše", async () => {
+    for (const body of [
+      { kind: "item", ids: [1], printed: "false" },
+      { kind: "item", ids: [1], printed: 0 },
+      { kind: "item", ids: [1], printed: null },
+      { kind: "item", ids: [1] },
+    ]) {
+      const res = await post(confirm, body);
+      expect(res.status).toBe(400);
+    }
+    expect(itemsUpdateMany).not.toHaveBeenCalled();
+  });
+
   it("neznámý druh → 400", async () => {
     const res = await post(confirm, { kind: "pool", ids: [1] });
     expect(res.status).toBe(400);

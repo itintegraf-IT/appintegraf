@@ -22,7 +22,10 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as { kind?: unknown; ids?: unknown; printed?: unknown };
   const kind = body.kind === "item" || body.kind === "room" ? body.kind : null;
   if (!kind) return NextResponse.json({ error: "Neplatný druh štítku" }, { status: 400 });
-  const printed = body.printed !== false;
+  if (typeof body.printed !== "boolean") {
+    return NextResponse.json({ error: "Neplatný požadavek — chybí, zda se štítky vytiskly." }, { status: 400 });
+  }
+  const printed = body.printed;
   const parsedIds = parseLabelIds(body.ids);
   if (!parsedIds.ok) return NextResponse.json({ error: parsedIds.error }, { status: 400 });
   const action = printed ? "labels_printed" : "labels_unprinted";
