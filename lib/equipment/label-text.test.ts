@@ -3,6 +3,7 @@ import {
   DEFAULT_LABEL_OWNER_TEXT,
   fitCodeLines,
   fitTextToWidth,
+  itemLabelCode,
   labelsCountLabel,
   normalizeLabelOwnerText,
   wrapTextLines,
@@ -86,6 +87,18 @@ describe("fitCodeLines", () => {
     const fit = fitCodeLines("123456789012", 20, sizes, measureSized);
     expect(fit.size).toBe(7);
     expect(fit.lines.join("")).toBe("123456789012");
+  });
+});
+
+describe("itemLabelCode", () => {
+  it("inventární číslo má přednost (okolní mezery pryč)", () => {
+    expect(itemLabelCode(" 100002 ", "123456789012")).toEqual({ code: "100002", isFallback: false });
+  });
+
+  it("chybějící, prázdné nebo jen mezery → náhradou QR kód (menším písmem)", () => {
+    for (const tag of [null, "", "   "]) {
+      expect(itemLabelCode(tag, "123456789012")).toEqual({ code: "123456789012", isFallback: true });
+    }
   });
 });
 

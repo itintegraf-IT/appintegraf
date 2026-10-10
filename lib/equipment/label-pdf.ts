@@ -10,7 +10,7 @@ import {
   type MmBox,
 } from "@/lib/equipment/label-layout";
 import { resolveEquipmentLabelGrid } from "@/lib/equipment/label-grid-settings";
-import { fitCodeLines, fitTextToWidth, wrapTextLines } from "@/lib/equipment/label-text";
+import { fitCodeLines, fitTextToWidth, itemLabelCode, wrapTextLines } from "@/lib/equipment/label-text";
 import { buildEqPayload, buildRmPayload, generateQrPng } from "@/lib/equipment/qr";
 import { isTestLabelEnvironment } from "@/lib/equipment/qr-url";
 
@@ -178,9 +178,10 @@ type RoomLabelInput = {
 };
 
 function itemContent(item: ItemLabelInput): LabelContent {
+  const { code, isFallback } = itemLabelCode(item.asset_tag, item.qr_code);
   return {
-    code: item.asset_tag ?? item.qr_code,
-    codeIsFallback: !item.asset_tag,
+    code,
+    codeIsFallback: isFallback,
     title: item.name,
     detail: item.categoryName ?? undefined,
     quantity: item.quantity ?? undefined,

@@ -115,6 +115,12 @@ export function fitCodeLines(
   return { size: smallest, lines: splitToWidth(code, maxWidth, (s) => measure(s, smallest)) };
 }
 
+/** Číslo na štítek položky: inventární číslo, jinak (chybí / prázdné) náhradou QR kód menším písmem. */
+export function itemLabelCode(assetTag: string | null, qrCode: string): { code: string; isFallback: boolean } {
+  const tag = assetTag?.trim();
+  return tag ? { code: tag, isFallback: false } : { code: qrCode, isFallback: true };
+}
+
 export const DEFAULT_LABEL_OWNER_TEXT = "Majetek Integraf, s.r.o.";
 export const LABEL_OWNER_TEXT_MAX = 40;
 
