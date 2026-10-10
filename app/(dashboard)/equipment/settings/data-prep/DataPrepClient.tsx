@@ -137,7 +137,8 @@ function useApply<T>(step: "rooms" | "holders", reload: () => void) {
         setConfirmOpen(false);
         if (!r.ok) {
           setResult({ tone: "error", text: r.error });
-          reload();
+          // Jistá chyba serveru (inventura, neplatný výběr) nic nezměnila — zaškrtnutí zůstanou.
+          if (r.error === UNKNOWN_OUTCOME) reload();
           return;
         }
         const skipped = r.data.skipped.length;
