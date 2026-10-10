@@ -69,24 +69,30 @@ export function stripPersonTitles(s: string): string {
     .trim();
 }
 
+/**
+ * Účet bez jména nebo příjmení není člověk (technický účet, pracoviště): sám shodu nikdy nedá,
+ * ale jako druhý kandidát ji udělá nejednoznačnou (může to být starý účet téže osoby).
+ */
+function isPerson(u: HolderUser): boolean {
+  return u.first_name.trim() !== "" && u.last_name.trim() !== "";
+}
+
 export function classifyHolderMatch(raw: string, users: HolderUser[]): HolderMatch {
   if (raw.includes("/")) return { kind: "none" };
   const name = normalizeForMatch(stripPersonTitles(raw));
   if (!name) return { kind: "none" };
 
-  // Účet bez jména nebo příjmení není člověk (technický účet, pracoviště) — nikdy neodpovídá.
-  const people = users.filter((u) => u.first_name.trim() && u.last_name.trim());
-  const full = people.filter(
+  const full = users.filter(
     (u) =>
       normalizeForMatch(`${u.last_name} ${u.first_name}`) === name ||
       normalizeForMatch(`${u.first_name} ${u.last_name}`) === name
   );
-  if (full.length === 1) return { kind: "full", userId: full[0].id };
   if (full.length > 1) return { kind: "ambiguous", userIds: full.map((u) => u.id) };
+  if (full.length === 1) return isPerson(full[0]) ? { kind: "full", userId: full[0].id } : { kind: "none" };
 
-  const surname = people.filter((u) => normalizeForMatch(u.last_name) === name);
-  if (surname.length === 1) return { kind: "surname", userId: surname[0].id };
+  const surname = users.filter((u) => normalizeForMatch(u.last_name) === name);
   if (surname.length > 1) return { kind: "ambiguous", userIds: surname.map((u) => u.id) };
+  if (surname.length === 1) return isPerson(surname[0]) ? { kind: "surname", userId: surname[0].id } : { kind: "none" };
   return { kind: "none" };
 }
 

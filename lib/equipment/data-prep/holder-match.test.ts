@@ -172,6 +172,15 @@ describe("planHolderAssignments — neaktivní a technické účty", () => {
     expect(plan.groups.find((g) => g.label === "Novák")).toMatchObject({ kind: "ambiguous" });
   });
 
+  it("účet bez jména shodu jen znejednoznační — sám nikdy nevyhraje", () => {
+    const withLegacy: HolderUser[] = [
+      { id: 1, first_name: "Jan", last_name: "Novák" },
+      { id: 9, first_name: "", last_name: "Novák Jan" },
+    ];
+    expect(classifyHolderMatch("Novák Jan", withLegacy)).toEqual({ kind: "ambiguous", userIds: [1, 9] });
+    expect(classifyHolderMatch("Sklad", [{ id: 8, first_name: "", last_name: "Sklad" }])).toEqual({ kind: "none" });
+  });
+
   it("účet bez křestního jména (technický, pracoviště) nikdy nedá shodu", () => {
     expect(plan.rows.find((r) => r.itemId === 33)).toBeUndefined();
     expect(plan.groups.find((g) => g.label === "Sklad")).toMatchObject({ kind: "none" });
