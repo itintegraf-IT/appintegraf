@@ -188,6 +188,8 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
   }, [rooms, search, onlyWithoutLabel]);
 
   const filteredIds = useMemo(() => filteredRooms.map((r) => r.id), [filteredRooms]);
+  // Tiskne se jen to, co je vybrané a zároveň vidět — skryté filtrem by se přibalilo bez vědomí uživatele.
+  const visibleSelected = useMemo(() => selected.filter((id) => filteredIds.includes(id)), [selected, filteredIds]);
   const allSelected =
     filteredIds.length > 0 && filteredIds.every((id) => selected.includes(id));
 
@@ -286,10 +288,10 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
                 · zobrazeno <strong>{filteredRooms.length}</strong>
               </>
             ) : null}
-            {selected.length > 0 ? (
+            {visibleSelected.length > 0 ? (
               <>
                 {" "}
-                · vybráno <strong>{selected.length}</strong>
+                · vybráno <strong>{visibleSelected.length}</strong>
               </>
             ) : null}
           </p>
@@ -315,11 +317,11 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
             {canManageRegister ? (
               <button
                 type="button"
-                disabled={selected.length === 0}
-                onClick={() => setLabelIds(selected)}
+                disabled={visibleSelected.length === 0}
+                onClick={() => setLabelIds(visibleSelected)}
                 className="min-h-11 rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
               >
-                {`Tisk štítků${selected.length ? ` · ${selected.length}` : ""}`}
+                {`Tisk štítků${visibleSelected.length ? ` · ${visibleSelected.length}` : ""}`}
               </button>
             ) : null}
           </div>
