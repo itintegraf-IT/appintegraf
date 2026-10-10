@@ -42,7 +42,9 @@ export function LabelPrintButton({ kind, id, printedAt, canConfirm, onChanged }:
         }
         refresh();
       })
-      .catch(() => setError("Spojení se serverem selhalo. Nic se neuložilo — zkuste to znovu."))
+      .catch(() =>
+        setError("Spojení se serverem selhalo — nevíme, jestli se změna uložila. Obnovte stránku a zkontrolujte stav štítku.")
+      )
       .finally(() => setBusy(false));
   };
 

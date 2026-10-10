@@ -177,7 +177,11 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
         onConfirmed?.(ids, result.data.updated);
         close();
       })
-      .catch(() => setError("Spojení se serverem selhalo. Nic se neuložilo — zkuste to znovu."))
+      .catch(() =>
+        setError(
+          "Spojení se serverem selhalo — nevíme, jestli se potvrzení uložilo. Obnovte stránku a zkontrolujte stav štítků."
+        )
+      )
       .finally(() => setBusy(false));
   };
 
