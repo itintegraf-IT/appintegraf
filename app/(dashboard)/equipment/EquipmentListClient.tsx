@@ -209,6 +209,9 @@ export function EquipmentListClient({
 
   const filtersActive = Boolean(search.trim() || categoryFilter || responsibleFilter);
   const visibleIds = useMemo(() => filteredRows.map((r) => r.id), [filteredRows]);
+  // Hromadné akce i tisk jen nad vybranými, které jsou vidět — skryté filtrem by se přibalily
+  // bez vědomí uživatele (přesun, přiřazení i štítky).
+  const visibleSelected = useMemo(() => selected.filter((id) => visibleIds.includes(id)), [selected, visibleIds]);
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
 
   const navigate = (nextSort: EquipmentListSortKey, nextDir: EquipmentListSortDir, nextView: EquipmentListView) => {
@@ -224,7 +227,7 @@ export function EquipmentListClient({
   };
 
   const placeToRoom = async () => {
-    if (selected.length === 0 || !toRoom) return;
+    if (visibleSelected.length === 0 || !toRoom) return;
     const notify = askSendEquipmentMovementNotify();
     setErr("");
     setMsg("");
@@ -234,7 +237,7 @@ export function EquipmentListClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          equipment_ids: selected,
+          equipment_ids: visibleSelected,
           to_room_id: parseInt(toRoom, 10),
           notify,
         }),
@@ -244,7 +247,7 @@ export function EquipmentListClient({
         setErr(data.error ?? "Přesun se nezdařil");
         return;
       }
-      setMsg(`Umístěno ${data.results?.length ?? selected.length} položek.`);
+      setMsg(`Umístěno ${data.results?.length ?? visibleSelected.length} položek.`);
       setSelected([]);
       router.refresh();
     } catch {
@@ -255,7 +258,7 @@ export function EquipmentListClient({
   };
 
   const assignHolder = async () => {
-    if (selected.length === 0 || !toUser) return;
+    if (visibleSelected.length === 0 || !toUser) return;
     const notify = askSendEquipmentMovementNotify();
     setErr("");
     setMsg("");
@@ -265,7 +268,7 @@ export function EquipmentListClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          equipment_ids: selected,
+          equipment_ids: visibleSelected,
           user_id: parseInt(toUser, 10),
           notify,
         }),
@@ -298,10 +301,10 @@ export function EquipmentListClient({
               · zobrazeno <strong>{filteredRows.length}</strong>
             </>
           ) : null}
-          {selected.length > 0 ? (
+          {visibleSelected.length > 0 ? (
             <>
               {" "}
-              · vybráno <strong>{selected.length}</strong>
+              · vybráno <strong>{visibleSelected.length}</strong>
             </>
           ) : null}
         </p>
@@ -397,7 +400,7 @@ export function EquipmentListClient({
               </select>
               <button
                 type="button"
-                disabled={selected.length === 0 || !toRoom || busy != null}
+                disabled={visibleSelected.length === 0 || !toRoom || busy != null}
                 onClick={() => void placeToRoom()}
                 className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
               >
@@ -421,7 +424,7 @@ export function EquipmentListClient({
                 </select>
                 <button
                   type="button"
-                  disabled={selected.length === 0 || !toUser || busy != null}
+                  disabled={visibleSelected.length === 0 || !toUser || busy != null}
                   onClick={() => void assignHolder()}
                   className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm disabled:opacity-50 ${
                     noHolder
@@ -436,8 +439,8 @@ export function EquipmentListClient({
             ) : null}
             <button
               type="button"
-              disabled={selected.length === 0 || busy != null}
-              onClick={() => setLabelIds(selected)}
+              disabled={visibleSelected.length === 0 || busy != null}
+              onClick={() => setLabelIds(visibleSelected)}
               className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-50"
             >
               <Printer className="h-4 w-4" />
