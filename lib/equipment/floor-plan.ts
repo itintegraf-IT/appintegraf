@@ -97,3 +97,14 @@ export function roomLocationFromPlan(
   if (!explicit.building && !room.building?.trim() && plan.building?.trim()) out.building = plan.building.trim();
   return out;
 }
+
+/** Zvětšení, při kterém se plánek vejde do šířky okna (nejvýš 1 = skutečná velikost). */
+export function planFitScale(viewportWidth: number, imageWidth: number): number {
+  if (!(viewportWidth > 0) || !(imageWidth > 0)) return 1;
+  return Math.min(1, viewportWidth / imageWidth);
+}
+
+/** Nejmenší povolené zvětšení: 0,1 — u plánku, který se na šířku vejde jen při menším, právě tolik. */
+export function planMinScale(fitScale: number): number {
+  return Math.min(0.1, fitScale);
+}
