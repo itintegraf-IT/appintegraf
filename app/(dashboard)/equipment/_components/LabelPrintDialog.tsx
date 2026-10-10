@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Printer } from "lucide-react";
 import { EquipmentDialog } from "./EquipmentDialog";
 import { readApiResponse, readPdfResponse } from "@/lib/equipment/api-response";
@@ -96,6 +96,8 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
   const [error, setError] = useState("");
   const [printedCount, setPrintedCount] = useState(0);
   const [skipped, setSkipped] = useState(0);
+  /** Pořadí požadavku na PDF; zavření dialogu ho zneplatní a pozdní odpověď se zahodí. */
+  const requestRef = useRef(0);
 
   useEffect(() => {
     if (!open) return;
@@ -118,6 +120,7 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
   const perPage = spec ? labelsPerPage(spec) : 1;
 
   const close = () => {
+    requestRef.current += 1;
     setStep("setup");
     setError("");
     setPrintedCount(0);
@@ -129,6 +132,7 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
     if (!spec || busy) return;
     setBusy(true);
     setError("");
+    const request = ++requestRef.current;
     fetch(kind === "item" ? "/api/equipment/labels" : "/api/equipment/rooms/labels", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -136,6 +140,7 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
     })
       .then((res) => readPdfResponse(res, "PDF štítků se nepodařilo připravit."))
       .then((result) => {
+        if (request !== requestRef.current) return; // dialog se mezitím zavřel — nic nestahovat
         if (!result.ok) {
           setError(result.error);
           return;
@@ -154,7 +159,9 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
         if (!canConfirm) storeStart(nextStartPosition(start, printed, perPage));
         setStep("confirm");
       })
-      .catch(() => setError("Spojení se serverem selhalo. Nic se nestáhlo — zkuste to znovu."))
+      .catch(() => {
+        if (request === requestRef.current) setError("Spojení se serverem selhalo. Nic se nestáhlo — zkuste to znovu.");
+      })
       .finally(() => setBusy(false));
   };
 
