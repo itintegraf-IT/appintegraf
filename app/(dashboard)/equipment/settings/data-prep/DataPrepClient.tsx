@@ -114,6 +114,10 @@ function Groups({ groups, note }: { groups: Group[]; note: string }) {
   );
 }
 
+/** Odpověď nedorazila celá (výpadek, proxy) — změny se mohly provést, náhled to ukáže. */
+const UNKNOWN_OUTCOME =
+  "Odpověď serveru nedorazila — nevíme, jestli se úklid provedl. Náhled se načítá znovu, podle něj poznáte, co se zařadilo.";
+
 function useApply<T>(step: "rooms" | "holders", reload: () => void) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -127,11 +131,12 @@ function useApply<T>(step: "rooms" | "holders", reload: () => void) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pairs }),
     })
-      .then((res) => readApiResponse<ApplyResult>(res, "Úklid dat se nepodařil. Nic se nezměnilo."))
+      .then((res) => readApiResponse<ApplyResult>(res, UNKNOWN_OUTCOME))
       .then((r) => {
         setConfirmOpen(false);
         if (!r.ok) {
           setResult({ tone: "error", text: r.error });
+          reload();
           return;
         }
         const skipped = r.data.skipped.length;
@@ -143,7 +148,8 @@ function useApply<T>(step: "rooms" | "holders", reload: () => void) {
       })
       .catch(() => {
         setConfirmOpen(false);
-        setResult({ tone: "error", text: "Spojení se serverem selhalo. Nic se nezměnilo — zkuste to znovu." });
+        setResult({ tone: "error", text: UNKNOWN_OUTCOME });
+        reload();
       })
       .finally(() => setBusy(false));
   };
