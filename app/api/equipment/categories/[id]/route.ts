@@ -109,6 +109,9 @@ export async function PATCH(
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return NextResponse.json({ error: "Skupina s tímto kódem už existuje" }, { status: 409 });
     }
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2000") {
+      return NextResponse.json({ error: "Některý text je příliš dlouhý — zkraťte název nebo ikonu." }, { status: 400 });
+    }
     console.error("[equipment/categories/patch]", e);
     return NextResponse.json({ error: "Skupinu se nepodařilo uložit" }, { status: 500 });
   }

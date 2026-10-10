@@ -86,6 +86,15 @@ describe("PATCH místnosti — chyby uložení", () => {
     await expect(res.json()).resolves.toMatchObject({ error: expect.stringMatching(/kód/i) });
   });
 
+  it("příliš dlouhý text → 400 s českou hláškou, ne 500", async () => {
+    h.update.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError("Value too long", { code: "P2000", clientVersion: "test" })
+    );
+    const res = await patch({ name: "x".repeat(151) });
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({ error: expect.stringMatching(/dlouh/) });
+  });
+
   it("jiná chyba → 500 a zápis do logu (ne „duplicitní kód?“)", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     h.update.mockRejectedValueOnce(new Error("Unknown column"));

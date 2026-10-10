@@ -84,6 +84,16 @@ describe("PATCH skupiny majetku — štítky a chyby uložení", () => {
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ label_required: false }) }));
   });
 
+  it("příliš dlouhý text → 400, ne 500", async () => {
+    currentUser = ADMIN;
+    update.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError("Value too long", { code: "P2000", clientVersion: "test" })
+    );
+    const res = await patch({ name: "x".repeat(101) });
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({ error: expect.stringMatching(/dlouh/) });
+  });
+
   it("duplicitní kód → 409, jiná chyba → 500 se zápisem do logu", async () => {
     currentUser = ADMIN;
     update.mockRejectedValueOnce(

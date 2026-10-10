@@ -163,6 +163,9 @@ export async function PATCH(
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return NextResponse.json({ error: "Místnost s tímto kódem už existuje" }, { status: 409 });
     }
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2000") {
+      return NextResponse.json({ error: "Některý text je příliš dlouhý — zkraťte název, budovu nebo patro." }, { status: 400 });
+    }
     console.error("[equipment/rooms/patch]", e);
     return NextResponse.json({ error: "Místnost se nepodařilo uložit" }, { status: 500 });
   }
