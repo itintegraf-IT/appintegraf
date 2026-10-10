@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canAdministerEquipment, canManageRegister, canReadEquipment, getAccessibleCategoryIds } from "@/lib/equipment/access";
@@ -100,8 +101,11 @@ export async function PATCH(
     if (body.floor_plan_id === null || body.floor_plan_id === "") {
       data.floor_plan_id = null;
     } else {
-      const fpid = parseInt(String(body.floor_plan_id), 10);
-      data.floor_plan_id = Number.isFinite(fpid) ? fpid : null;
+      const fpid = Number(body.floor_plan_id);
+      if (!Number.isInteger(fpid) || fpid <= 0) {
+        return NextResponse.json({ error: "Neplatný plánek" }, { status: 400 });
+      }
+      data.floor_plan_id = fpid;
     }
   }
   if (body.polygon !== undefined) {
@@ -127,14 +131,15 @@ export async function PATCH(
   if (typeof data.floor_plan_id === "number") {
     const plan = await prisma.equipment_floor_plans.findUnique({
       where: { id: data.floor_plan_id },
-      select: { floor_label: true, building: true },
+      select: { floor_label: true, building: true, is_active: true },
     });
-    if (plan) {
-      Object.assign(
-        data,
-        roomLocationFromPlan(existing, plan, { floor: body.floor !== undefined, building: body.building !== undefined })
-      );
+    if (!plan || !plan.is_active) {
+      return NextResponse.json({ error: "Plánek neexistuje nebo není aktivní" }, { status: 400 });
     }
+    Object.assign(
+      data,
+      roomLocationFromPlan(existing, plan, { floor: body.floor !== undefined, building: body.building !== undefined })
+    );
   }
 
   const oldValues = Object.fromEntries(
@@ -154,8 +159,12 @@ export async function PATCH(
       oldValues,
     });
     return NextResponse.json({ ...row, polygon: parseRoomPolygon(row.polygon_json) });
-  } catch {
-    return NextResponse.json({ error: "Chyba při ukládání" }, { status: 400 });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return NextResponse.json({ error: "Místnost s tímto kódem už existuje" }, { status: 409 });
+    }
+    console.error("[equipment/rooms/patch]", e);
+    return NextResponse.json({ error: "Místnost se nepodařilo uložit" }, { status: 500 });
   }
 }
 
