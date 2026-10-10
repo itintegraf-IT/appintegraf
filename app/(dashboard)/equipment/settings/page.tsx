@@ -39,7 +39,7 @@ const cards = [
     href: "/equipment/settings/labels",
     icon: LayoutGrid,
     title: "Štítky / mřížka A4",
-    hint: "Rozložení QR štítků na stránku (místnosti, majetek, fond)",
+    hint: "Rozložení QR štítků na arch (majetek i místnosti)",
   },
   {
     href: "/equipment/settings/notifications",
@@ -58,7 +58,7 @@ export default async function EquipmentSettingsHubPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Nastavení majetku</h1>
-        <p className="mt-1 text-gray-600">Import, skupiny, přístupy, inventární čísla, fond QR, štítky a notifikace</p>
+        <p className="mt-1 text-gray-600">Import, skupiny, přístupy, inventární čísla, štítky, příprava dat a notifikace</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

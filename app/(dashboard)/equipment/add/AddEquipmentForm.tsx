@@ -27,8 +27,6 @@ type Room = { id: number; name: string; code: string };
 type Created = { id: number; ids: number[]; count: number; asset_tags: (string | null)[] };
 
 type Props = {
-  /** Kód z fondu QR (z odkazu skeneru `?pool=`). */
-  initialPoolCode: string;
   initialRoomId: string;
 };
 
@@ -93,7 +91,7 @@ const EMPTY_FORM = {
 };
 type FormKey = keyof typeof EMPTY_FORM;
 
-export function AddEquipmentForm({ initialPoolCode, initialRoomId }: Props) {
+export function AddEquipmentForm({ initialRoomId }: Props) {
   const router = useRouter();
   const [categories, setCategories] = useState<Category[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -106,7 +104,6 @@ export function AddEquipmentForm({ initialPoolCode, initialRoomId }: Props) {
   const [labelsDone, setLabelsDone] = useState("");
   const [unitsText, setUnitsText] = useState("1");
   const [serials, setSerials] = useState<string[]>([""]);
-  const [poolCode, setPoolCode] = useState(initialPoolCode);
   const [tagMode, setTagMode] = useState<"series" | "manual">("series");
   const [manualTag, setManualTag] = useState("");
   const [confirmSmall, setConfirmSmall] = useState(false);
@@ -137,16 +134,9 @@ export function AddEquipmentForm({ initialPoolCode, initialRoomId }: Props) {
   const unitCount = unitsValue >= 1 && unitsValue <= MAX_UNITS_PER_CREATE ? unitsValue : 1;
   const multi = unitCount > 1;
   const aboveThreshold = isAboveThreshold(form.purchase_price);
-  const usesPool = !multi && poolCode !== "";
   const effectiveTagMode = multi ? "series" : tagMode;
   const selectedCategory = categories.find((c) => String(c.id) === form.category_id);
-  const assetTagTarget = usesPool
-    ? "pool"
-    : effectiveTagMode === "manual"
-      ? "manual"
-      : aboveThreshold
-        ? "confirm"
-        : "series";
+  const assetTagTarget = effectiveTagMode === "manual" ? "manual" : aboveThreshold ? "confirm" : "series";
 
   const err = (field: NewItemField) => (fieldError?.field === field ? fieldError.message : null);
   const errorProps = (field: NewItemField) =>
@@ -180,7 +170,7 @@ export function AddEquipmentForm({ initialPoolCode, initialRoomId }: Props) {
     if (nowAbove !== aboveThreshold) {
       setConfirmSmall(false);
       // Odepisovaný majetek má číslo z ABRA Gen → nabídnout rovnou ruční zadání.
-      if (nowAbove && !multi && !poolCode) setTagMode("manual");
+      if (nowAbove && !multi) setTagMode("manual");
       if (!nowAbove && !manualTag.trim()) setTagMode("series");
     }
     setField("purchase_price", "purchasePrice", value);
@@ -196,8 +186,7 @@ export function AddEquipmentForm({ initialPoolCode, initialRoomId }: Props) {
     };
     if (multi) payload.serial_numbers = Array.from({ length: unitCount }, (_, i) => (serials[i] ?? "").trim());
     else payload.serial_number = serials[0] ?? "";
-    if (usesPool) payload.pool_qr_code = poolCode;
-    else if (effectiveTagMode === "manual") payload.manual_asset_tag = manualTag;
+    if (effectiveTagMode === "manual") payload.manual_asset_tag = manualTag;
     if (aboveThreshold && effectiveTagMode === "series" && confirmSmall) payload.confirm_small_asset = true;
     return payload;
   };
@@ -262,7 +251,6 @@ export function AddEquipmentForm({ initialPoolCode, initialRoomId }: Props) {
     setTagMode("series");
     setManualTag("");
     setConfirmSmall(false);
-    setPoolCode("");
     setCreated(null);
     setBanner("");
     setFieldError(null);
@@ -435,53 +423,40 @@ export function AddEquipmentForm({ initialPoolCode, initialRoomId }: Props) {
 
           <fieldset className="rounded-lg border border-border p-4">
             <legend className="px-1 text-sm font-medium">Inventární číslo</legend>
-            {usesPool ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <p>
-                  Převezme se ze štítku z fondu QR: <span className="font-mono">{poolCode}</span>
-                </p>
-                <button id={assetTagTarget === "pool" ? "eq-asset-tag" : undefined} type="button"
-                  onClick={() => { setPoolCode(""); clearError("assetTag"); }}
-                  className="min-h-11 rounded-lg border border-border px-3 hover:bg-muted">
-                  Nepoužít štítek z fondu
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-2 text-sm">
-                <label className="flex min-h-11 items-center gap-2">
-                  <input id={assetTagTarget === "series" ? "eq-asset-tag" : undefined} type="radio" name="tag-mode"
-                    checked={effectiveTagMode === "series"}
-                    onChange={() => { setTagMode("series"); clearError("assetTag"); }} />
-                  Přidělit automaticky z číselné řady drobného majetku
-                </label>
-                {multi ? (
-                  <p className="text-muted-foreground">Více kusů najednou dostane po sobě jdoucí čísla z řady.</p>
-                ) : (
-                  <>
-                    <label className="flex min-h-11 items-center gap-2">
-                      <input type="radio" name="tag-mode" checked={effectiveTagMode === "manual"}
-                        onChange={() => { setTagMode("manual"); clearError("assetTag"); }} />
-                      Zadat ručně — číslo z ABRA Gen (odepisovaný majetek)
-                    </label>
-                    {effectiveTagMode === "manual" ? (
-                      <input id="eq-asset-tag" type="text" maxLength={40} value={manualTag}
-                        onChange={(e) => { setManualTag(e.target.value); clearError("assetTag"); }}
-                        aria-label="Inventární číslo z ABRA Gen" placeholder="např. 1215"
-                        className={`${inputClass} max-w-xs font-mono`} {...errorProps("assetTag")} />
-                    ) : null}
-                  </>
-                )}
-                {aboveThreshold && effectiveTagMode === "series" ? (
-                  <label className="flex min-h-11 items-start gap-2 rounded-lg border border-(--warning) bg-(--warning)/15 p-3">
-                    <input id={assetTagTarget === "confirm" ? "eq-asset-tag" : undefined} type="checkbox"
-                      checked={confirmSmall} className="mt-1"
-                      onChange={(e) => { setConfirmSmall(e.target.checked); clearError("assetTag"); }}
-                      {...errorProps("assetTag")} />
-                    <span>Jde o drobný majetek — přesto přidělit číslo z řady.</span>
+            <div className="space-y-2 text-sm">
+              <label className="flex min-h-11 items-center gap-2">
+                <input id={assetTagTarget === "series" ? "eq-asset-tag" : undefined} type="radio" name="tag-mode"
+                  checked={effectiveTagMode === "series"}
+                  onChange={() => { setTagMode("series"); clearError("assetTag"); }} />
+                Přidělit automaticky z číselné řady drobného majetku
+              </label>
+              {multi ? (
+                <p className="text-muted-foreground">Více kusů najednou dostane po sobě jdoucí čísla z řady.</p>
+              ) : (
+                <>
+                  <label className="flex min-h-11 items-center gap-2">
+                    <input type="radio" name="tag-mode" checked={effectiveTagMode === "manual"}
+                      onChange={() => { setTagMode("manual"); clearError("assetTag"); }} />
+                    Zadat ručně — číslo z ABRA Gen (odepisovaný majetek)
                   </label>
-                ) : null}
-              </div>
-            )}
+                  {effectiveTagMode === "manual" ? (
+                    <input id="eq-asset-tag" type="text" maxLength={40} value={manualTag}
+                      onChange={(e) => { setManualTag(e.target.value); clearError("assetTag"); }}
+                      aria-label="Inventární číslo z ABRA Gen" placeholder="např. 1215"
+                      className={`${inputClass} max-w-xs font-mono`} {...errorProps("assetTag")} />
+                  ) : null}
+                </>
+              )}
+              {aboveThreshold && effectiveTagMode === "series" ? (
+                <label className="flex min-h-11 items-start gap-2 rounded-lg border border-(--warning) bg-(--warning)/15 p-3">
+                  <input id={assetTagTarget === "confirm" ? "eq-asset-tag" : undefined} type="checkbox"
+                    checked={confirmSmall} className="mt-1"
+                    onChange={(e) => { setConfirmSmall(e.target.checked); clearError("assetTag"); }}
+                    {...errorProps("assetTag")} />
+                  <span>Jde o drobný majetek — přesto přidělit číslo z řady.</span>
+                </label>
+              ) : null}
+            </div>
             {errorNode("assetTag")}
           </fieldset>
         </section>
