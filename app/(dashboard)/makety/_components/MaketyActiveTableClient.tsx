@@ -31,7 +31,7 @@ type Props = {
 };
 
 type SortDir = "asc" | "desc";
-type SortableColumn = "status" | "priority";
+type SortableColumn = "status" | "priority" | "due_at";
 
 const STATUS_SORT_ORDER = [
   "awaiting_quote",
@@ -66,20 +66,20 @@ function statusOptionLabel(status: string, rows: MaketyListRow[]): string {
   return g === m ? g : `${g} / ${m}`;
 }
 
-function toggleValue(list: string[], value: string): string[] {
+function toggleValue<T>(list: T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
 function SortFilterHeader({
   sortDir,
   onCycleSort,
-  filterActive,
+  filterActive = false,
   children,
 }: {
-  sortDir: SortDir | null;
-  onCycleSort: () => void;
-  filterActive: boolean;
-  children: ReactNode;
+  sortDir?: SortDir | null;
+  onCycleSort?: () => void;
+  filterActive?: boolean;
+  children?: ReactNode;
 }) {
   const SortIcon = sortDir === "asc" ? ArrowUp : sortDir === "desc" ? ArrowDown : ArrowUpDown;
   const sortTitle =
@@ -88,33 +88,38 @@ function SortFilterHeader({
       : sortDir === "desc"
         ? "Řazení: sestupně (kliknutím vypnout)"
         : "Řadit vzestupně";
+  const showFilter = children != null;
 
   return (
     <div className="flex items-center gap-0.5" onPointerDown={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        onClick={onCycleSort}
-        className={`rounded p-0.5 hover:bg-gray-200 ${
-          sortDir ? "text-violet-700" : "text-gray-400 hover:text-gray-600"
-        }`}
-        title={sortTitle}
-        aria-label={sortTitle}
-      >
-        <SortIcon className="h-3.5 w-3.5" />
-      </button>
-      <details className="relative">
-        <summary
-          className={`flex cursor-pointer list-none rounded p-0.5 hover:bg-gray-200 [&::-webkit-details-marker]:hidden ${
-            filterActive ? "text-violet-700" : "text-gray-400 hover:text-gray-600"
+      {onCycleSort ? (
+        <button
+          type="button"
+          onClick={onCycleSort}
+          className={`rounded p-0.5 hover:bg-gray-200 ${
+            sortDir ? "text-violet-700" : "text-gray-400 hover:text-gray-600"
           }`}
-          title={filterActive ? "Filtr je zapnutý" : "Filtrovat"}
+          title={sortTitle}
+          aria-label={sortTitle}
         >
-          <Filter className="h-3.5 w-3.5" />
-        </summary>
-        <div className="absolute right-0 z-30 mt-1 min-w-[12rem] rounded-lg border border-gray-200 bg-white p-2 text-left text-xs font-normal text-gray-800 shadow-lg">
-          {children}
-        </div>
-      </details>
+          <SortIcon className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
+      {showFilter ? (
+        <details className="relative">
+          <summary
+            className={`flex cursor-pointer list-none rounded p-0.5 hover:bg-gray-200 [&::-webkit-details-marker]:hidden ${
+              filterActive ? "text-violet-700" : "text-gray-400 hover:text-gray-600"
+            }`}
+            title={filterActive ? "Filtr je zapnutý" : "Filtrovat"}
+          >
+            <Filter className="h-3.5 w-3.5" />
+          </summary>
+          <div className="absolute right-0 z-30 mt-1 min-w-[12rem] rounded-lg border border-gray-200 bg-white p-2 text-left text-xs font-normal text-gray-800 shadow-lg">
+            {children}
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -220,6 +225,8 @@ export function MaketyActiveTableClient({
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [statusFilter, setStatusFilter] = useState<string[]>([]);
   const [priorityFilter, setPriorityFilter] = useState<string[]>([]);
+  /** 0 = řádky bez klienta */
+  const [customerFilter, setCustomerFilter] = useState<number[]>([]);
 
   const cycleSort = (column: SortableColumn) => {
     if (sortBy !== column) {
@@ -247,6 +254,25 @@ export function MaketyActiveTableClient({
     return unique;
   }, [rows]);
 
+  const customerOptions = useMemo(() => {
+    const map = new Map<number, string>();
+    let hasNone = false;
+    for (const r of rows) {
+      if (r.customer_id == null) {
+        hasNone = true;
+        continue;
+      }
+      if (!map.has(r.customer_id)) {
+        map.set(r.customer_id, r.customer_name?.trim() || `#${r.customer_id}`);
+      }
+    }
+    const list = [...map.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "cs"));
+    if (hasNone) list.unshift({ id: 0, name: "Bez klienta" });
+    return list;
+  }, [rows]);
+
   const displayedRows = useMemo(() => {
     let next = rows;
     if (statusFilter.length > 0) {
@@ -257,19 +283,38 @@ export function MaketyActiveTableClient({
       const set = new Set(priorityFilter);
       next = next.filter((r) => set.has(r.priority));
     }
+    if (customerFilter.length > 0) {
+      const set = new Set(customerFilter);
+      next = next.filter((r) => {
+        const key = r.customer_id ?? 0;
+        return set.has(key);
+      });
+    }
     if (!sortBy) return next;
     const dir = sortDir === "asc" ? 1 : -1;
     return [...next].sort((a, b) => {
-      const key =
-        sortBy === "priority"
-          ? prioritySortKey(a.priority) - prioritySortKey(b.priority)
-          : statusSortKey(a.status) - statusSortKey(b.status);
+      let key = 0;
+      if (sortBy === "priority") {
+        key = prioritySortKey(a.priority) - prioritySortKey(b.priority);
+      } else if (sortBy === "due_at") {
+        key = new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
+      } else {
+        key = statusSortKey(a.status) - statusSortKey(b.status);
+      }
       if (key !== 0) return key * dir;
       return a.id - b.id;
     });
-  }, [rows, statusFilter, priorityFilter, sortBy, sortDir]);
+  }, [rows, statusFilter, priorityFilter, customerFilter, sortBy, sortDir]);
+
+  const showCustomerFilter = visibleColumnIds.includes("customer");
 
   const columnExtras = {
+    due_at: (
+      <SortFilterHeader
+        sortDir={sortBy === "due_at" ? sortDir : null}
+        onCycleSort={() => cycleSort("due_at")}
+      />
+    ),
     status: (
       <SortFilterHeader
         sortDir={sortBy === "status" ? sortDir : null}
@@ -326,10 +371,38 @@ export function MaketyActiveTableClient({
         )}
       </SortFilterHeader>
     ),
+    ...(showCustomerFilter
+      ? {
+          customer: (
+            <SortFilterHeader filterActive={customerFilter.length > 0}>
+              <p className="mb-1.5 font-medium text-gray-600">Filtrovat klienta</p>
+              {customerOptions.map((opt) => (
+                <label key={opt.id} className="flex cursor-pointer items-center gap-2 py-0.5">
+                  <input
+                    type="checkbox"
+                    checked={customerFilter.includes(opt.id)}
+                    onChange={() => setCustomerFilter((prev) => toggleValue(prev, opt.id))}
+                  />
+                  <span className="truncate">{opt.name}</span>
+                </label>
+              ))}
+              {customerFilter.length > 0 && (
+                <button
+                  type="button"
+                  className="mt-1.5 text-violet-700 hover:underline"
+                  onClick={() => setCustomerFilter([])}
+                >
+                  Zrušit filtr
+                </button>
+              )}
+            </SortFilterHeader>
+          ),
+        }
+      : {}),
   };
 
   const filterNote =
-    statusFilter.length > 0 || priorityFilter.length > 0
+    statusFilter.length > 0 || priorityFilter.length > 0 || customerFilter.length > 0
       ? ` · zobrazeno ${displayedRows.length} z ${rows.length}`
       : null;
 
