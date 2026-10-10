@@ -129,6 +129,19 @@ if [[ "$SKIP_MIGRATE" -eq 0 ]]; then
   fi
 fi
 
+echo "==> SQL: modul Majetek (idempotentní migrace; bez nich by nový kód Majetku nefungoval)"
+set +e
+npm run db:equipment-migrate
+equipment_migrate_exit=$?
+set -e
+if [[ "$equipment_migrate_exit" -ne 0 ]]; then
+  echo "" >&2
+  echo "CHYBA: migrace Majetku skončila s kódem $equipment_migrate_exit — nasazení zastaveno před buildem." >&2
+  echo "  Běží dál předchozí verze aplikace. Po opravě příčiny spusťte: npm run db:equipment-migrate" >&2
+  echo "  a nasazení zopakujte." >&2
+  exit 1
+fi
+
 echo "==> SQL: modul Makety (tabulky + work_type + queue_position)"
 set +e
 npm run db:makety-migrate
