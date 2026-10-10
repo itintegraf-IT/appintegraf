@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canReadEquipment } from "@/lib/equipment/access";
+import { equipmentFileContentDisposition } from "@/lib/equipment/files";
 import { resolveEquipmentLabelGrid } from "@/lib/equipment/label-grid-settings";
 import { labelsPerPage, validateStartPosition } from "@/lib/equipment/label-layout";
 import { buildRoomLabelPdf } from "@/lib/equipment/label-pdf";
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   return new NextResponse(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="mistnost-${room.code}.pdf"`,
+      "Content-Disposition": equipmentFileContentDisposition(`mistnost-${room.code}.pdf`, "inline"),
     },
   });
 }

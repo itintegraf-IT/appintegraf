@@ -148,6 +148,31 @@ describe("PDF štítků — velké dávky a adresa aplikace", () => {
   });
 });
 
+describe("Jednotlivý štítek — název souboru", () => {
+  const getOne = (handler: typeof printItem, id: string) =>
+    handler(Object.assign(new Request("http://x/api"), { nextUrl: new URL("http://x/api") }) as never, {
+      params: Promise.resolve({ id }),
+    });
+
+  it("diakritika v kódu štítek neshodí: název souboru ASCII + celý v UTF-8", async () => {
+    const original = ROOM.code;
+    ROOM.code = "Kuchyňka 2";
+    items = [row(1, "111", "Sklad", "Č-001")];
+    try {
+      const room = await getOne(printRoom, "7");
+      expect(room.status).toBe(200);
+      expect(room.headers.get("content-disposition")).toBe(
+        "inline; filename=\"mistnost-Kuchynka 2.pdf\"; filename*=UTF-8''mistnost-Kuchy%C5%88ka%202.pdf"
+      );
+      const item = await getOne(printItem, "1");
+      expect(item.status).toBe(200);
+      expect(item.headers.get("content-disposition")).toContain("filename=\"stitek-C-001.pdf\"");
+    } finally {
+      ROOM.code = original;
+    }
+  });
+});
+
 describe("POST /api/equipment/labels/confirm — potvrzení vytištění", () => {
   it("zapíše datum tisku jen položkám s QR a audit v téže transakci", async () => {
     const res = await post(confirm, { kind: "item", ids: [1, 2, 3], printed: true });

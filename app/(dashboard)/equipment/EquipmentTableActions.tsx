@@ -9,7 +9,7 @@ type Props = {
   assignmentId?: number | null;
   canEdit: boolean;
   canAssign: boolean;
-  /** Otevře dialog tisku štítku; bez něj vede ikona přímo na PDF (pozice 1). */
+  /** Otevře dialog tisku štítku; bez něj vede ikona na kartu položky (tisk tam jde přes dialog s potvrzením). */
   onPrintLabel?: () => void;
 };
 
@@ -58,13 +58,14 @@ export function EquipmentTableActions({
           <QrCode className="h-4 w-4" />
         </button>
       ) : (
-        <a
-          href={`/api/equipment/${equipmentId}/label`}
+        <Link
+          href={`/equipment/${equipmentId}`}
           className="rounded p-2 text-gray-600 hover:bg-gray-100"
-          title="Tisk štítku"
+          title="Tisk štítku (na kartě položky)"
+          aria-label="Tisk štítku na kartě položky"
         >
           <QrCode className="h-4 w-4" />
-        </a>
+        </Link>
       )}
       {assignmentId != null && (
         <>
