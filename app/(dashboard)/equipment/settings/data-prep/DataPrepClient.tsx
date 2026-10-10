@@ -275,7 +275,7 @@ function RoomsStep() {
           ) : null}
           <Groups
             groups={preview.groups}
-            note="Tyhle položky aplikace z textu nezařadí. Projdete je při obchůzce se štítky (místnost nastavíte skenem nebo hromadným přesunem); Praha a vozíky se zařadí samy, až v Místnostech založíte jejich místa."
+            note="Tyhle položky aplikace z textu nezařadí. Projdete je při obchůzce se štítky (místnost nastavíte skenem nebo hromadným přesunem); Praha a vozíky se zařadí, až v Místnostech založíte jejich místa, tady znovu načtete náhled a potvrdíte je."
           />
           <EquipmentDialog
             open={confirmOpen}
