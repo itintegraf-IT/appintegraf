@@ -8,7 +8,17 @@
 export const QR_PREFIX_EQ = "INTEGRAF:EQ:";
 export const QR_PREFIX_RM = "INTEGRAF:RM:";
 
-const LOCAL_HOSTS = new Set(["localhost", "0.0.0.0", "::1", "[::1]"]);
+/** Adresa jen tohoto počítače (localhost, smyčka, „kterákoli“) — z telefonu se na ni nedostaneme. */
+function isLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0" || host.startsWith("127.")) {
+    return true;
+  }
+  if (!host.startsWith("[")) return false;
+  // IPv6 (URL ho normalizuje): ::, ::1 a IPv4 v IPv6 pro 127.x.x.x (::ffff:7fxx:…) a 0.0.0.0 (::ffff:0:0).
+  const v6 = host.slice(1, -1);
+  return v6 === "::" || v6 === "::1" || v6.startsWith("::ffff:7f") || v6 === "::ffff:0:0";
+}
 
 export type QrBaseUrlEnv = { EQUIPMENT_QR_BASE_URL?: string; AUTH_URL?: string };
 
@@ -27,8 +37,7 @@ export function resolveQrBaseUrl(env: QrBaseUrlEnv): string | null {
       continue;
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") continue;
-    const host = url.hostname.toLowerCase();
-    if (LOCAL_HOSTS.has(host) || host.startsWith("127.")) continue;
+    if (isLocalHost(url.hostname)) continue;
     return url.origin;
   }
   return null;
