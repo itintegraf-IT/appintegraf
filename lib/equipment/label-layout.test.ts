@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   A4_HEIGHT_MM,
   DEFAULT_EQUIPMENT_LABEL_TEMPLATE,
+  EQUIPMENT_LABEL_TEMPLATES,
   getLabelSlotsOnA4,
   getTemplateSpec,
   labelContentBox,
@@ -66,6 +67,15 @@ describe("labelGridFitError", () => {
 
   it("příliš vysoká mřížka neprojde", () => {
     expect(labelGridFitError({ ...sheet70x37, rows: 9 })).toMatch(/výšk/);
+  });
+
+  it("štítek, na kterém by QR kód měl méně než 20 mm, neprojde", () => {
+    const small = { ...sheet70x37, rows: 12, labelHeightMm: 15, marginTopMm: 0 };
+    expect(labelGridFitError(small)).toMatch(/QR/);
+  });
+
+  it("všechny vestavěné šablony projdou", () => {
+    for (const { spec } of Object.values(EQUIPMENT_LABEL_TEMPLATES)) expect(labelGridFitError(spec)).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@ import {
   A4_HEIGHT_MM,
   A4_WIDTH_MM,
   labelContentBox,
+  labelQrSizeMm,
   mmToPt,
   planLabelSheets,
   type EquipmentLabelGridSpec,
@@ -55,7 +56,7 @@ function drawLabel(
   const pageHeightPt = mmToPt(A4_HEIGHT_MM);
   const ink = rgb(0, 0, 0);
 
-  const qrMm = Math.min(box.hMm, box.wMm * 0.45);
+  const qrMm = labelQrSizeMm(box);
   page.drawImage(qr, {
     x: mmToPt(box.xMm),
     y: pageHeightPt - mmToPt(box.yMm + (box.hMm - qrMm) / 2 + qrMm),

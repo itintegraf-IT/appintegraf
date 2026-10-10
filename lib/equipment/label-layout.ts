@@ -14,6 +14,10 @@ export const LABEL_HEIGHT_MM = 50;
 export const PAPER_SAFE_MARGIN_MM = 4;
 /** Vnitřní okraj obsahu od hrany štítku. */
 export const LABEL_PADDING_MM = 2;
+/** QR kód na štítku: čtverec o straně min(výška obsahu, tento podíl šířky obsahu). */
+export const LABEL_QR_WIDTH_RATIO = 0.45;
+/** Menší QR kód se z běžné vzdálenosti špatně čte — taková mřížka se neuloží. */
+export const MIN_LABEL_QR_MM = 20;
 
 /** Tolerance kontroly A4 jen pro zaokrouhlení (3 × 70 mm = přesně 210 mm projde, 210,01 mm ne). */
 const FIT_TOLERANCE_MM = 0.001;
@@ -140,7 +144,12 @@ function formatMm(value: number): string {
   return (Math.round(value * 100) / 100).toString().replace(".", ",");
 }
 
-/** `null` = mřížka se vejde na A4; jinak česká hláška, o kolik přetéká. */
+/** Strana QR kódu v obsahu štítku (mm). */
+export function labelQrSizeMm(content: MmBox): number {
+  return Math.min(content.hMm, content.wMm * LABEL_QR_WIDTH_RATIO);
+}
+
+/** `null` = mřížka se vejde na A4 a QR kód bude čitelný; jinak česká hláška proč ne. */
 export function labelGridFitError(spec: EquipmentLabelGridSpec): string | null {
   const width = spec.marginLeftMm + spec.cols * spec.labelWidthMm + (spec.cols - 1) * spec.colGapMm;
   const height = spec.marginTopMm + spec.rows * spec.labelHeightMm + (spec.rows - 1) * spec.rowGapMm;
@@ -149,6 +158,13 @@ export function labelGridFitError(spec: EquipmentLabelGridSpec): string | null {
   }
   if (height > A4_HEIGHT_MM + FIT_TOLERANCE_MM) {
     return `Mřížka se nevejde na A4: výška ${formatMm(height)} mm je víc než ${A4_HEIGHT_MM} mm.`;
+  }
+  let smallestQr = Infinity;
+  for (let slot = 0; slot < labelsPerPage(spec); slot++) {
+    smallestQr = Math.min(smallestQr, labelQrSizeMm(labelContentBox(spec, slot)));
+  }
+  if (smallestQr < MIN_LABEL_QR_MM - FIT_TOLERANCE_MM) {
+    return `Štítek je pro QR kód příliš malý: QR by měl jen ${formatMm(smallestQr)} mm, potřeba je aspoň ${MIN_LABEL_QR_MM} mm. Zvětšete štítek nebo zmenšete okraje.`;
   }
   return null;
 }
