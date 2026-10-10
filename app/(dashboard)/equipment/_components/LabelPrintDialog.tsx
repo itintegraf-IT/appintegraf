@@ -96,6 +96,7 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
   const [error, setError] = useState("");
   const [printedCount, setPrintedCount] = useState(0);
   const [skipped, setSkipped] = useState(0);
+  const [missing, setMissing] = useState(0);
   /** Pořadí požadavku na PDF; zavření dialogu ho zneplatní a pozdní odpověď se zahodí. */
   const requestRef = useRef(0);
 
@@ -125,6 +126,7 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
     setError("");
     setPrintedCount(0);
     setSkipped(0);
+    setMissing(0);
     onClose();
   };
 
@@ -148,6 +150,7 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
         const printed = Number(result.headers.get("x-labels-count")) || 0;
         setPrintedCount(printed);
         setSkipped(Number(result.headers.get("x-labels-skipped")) || 0);
+        setMissing(Number(result.headers.get("x-labels-missing")) || 0);
         const href = URL.createObjectURL(result.blob);
         const a = document.createElement("a");
         a.href = href;
@@ -218,6 +221,12 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
           {skipped > 0 ? (
             <p className="font-medium text-foreground">
               {labelsCountLabel(skipped)} se nevytiskne — položka nemá QR kód.
+            </p>
+          ) : null}
+          {missing > 0 ? (
+            <p className="font-medium text-foreground">
+              {labelsCountLabel(missing)} se nevytiskne — {kind === "item" ? "položka" : "místnost"} už v evidenci
+              není (mezitím ji někdo smazal).
             </p>
           ) : null}
           <p>

@@ -53,7 +53,8 @@ export async function POST(req: NextRequest) {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": 'inline; filename="stitky-mistnosti.pdf"',
-      "X-Labels-Skipped": String(parsedIds.ids.length - rooms.length),
+      "X-Labels-Skipped": "0",
+      "X-Labels-Missing": String(parsedIds.ids.length - rooms.length),
       "X-Labels-Count": String(sorted.length),
     },
   });

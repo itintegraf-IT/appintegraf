@@ -148,6 +148,32 @@ describe("PDF štítků — velké dávky a adresa aplikace", () => {
   });
 });
 
+describe("Nenalezené položky se hlásí zvlášť (ne jako „bez QR“)", () => {
+  it("PDF položek: bez QR a nenalezené mají každé svou hlavičku", async () => {
+    const res = await post(printItems, { ids: [1, 2, 3, 999] });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-labels-skipped")).toBe("1");
+    expect(res.headers.get("x-labels-missing")).toBe("1");
+  });
+
+  it("všechny vybrané položky mezitím zmizely → 404, ne „nemají QR kód“", async () => {
+    const res = await post(printItems, { ids: [998, 999] });
+    expect(res.status).toBe(404);
+  });
+
+  it("PDF místností: nenalezené v X-Labels-Missing", async () => {
+    const res = await post(printRooms, { ids: [7, 999] });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-labels-missing")).toBe("1");
+    expect(res.headers.get("x-labels-skipped")).toBe("0");
+  });
+
+  it("potvrzení vrací bez QR a nenalezené zvlášť", async () => {
+    const res = await post(confirm, { kind: "item", ids: [1, 2, 3, 999], printed: true });
+    await expect(res.json()).resolves.toEqual({ updated: 2, skipped: 1, missing: 1 });
+  });
+});
+
 describe("Jednotlivý štítek — název souboru", () => {
   const getOne = (handler: typeof printItem, id: string) =>
     handler(Object.assign(new Request("http://x/api"), { nextUrl: new URL("http://x/api") }) as never, {
@@ -177,7 +203,7 @@ describe("POST /api/equipment/labels/confirm — potvrzení vytištění", () =>
   it("zapíše datum tisku jen položkám s QR a audit v téže transakci", async () => {
     const res = await post(confirm, { kind: "item", ids: [1, 2, 3], printed: true });
     expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toEqual({ updated: 2, skipped: 1 });
+    await expect(res.json()).resolves.toEqual({ updated: 2, skipped: 1, missing: 0 });
     expect(itemsUpdateMany).toHaveBeenCalledWith({
       where: { id: { in: [1, 3] } },
       data: { label_printed_at: expect.any(Date) },

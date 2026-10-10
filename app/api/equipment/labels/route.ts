@@ -34,6 +34,9 @@ export async function POST(req: NextRequest) {
       equipment_rooms: { select: { name: true } },
     },
   });
+  if (items.length === 0) {
+    return NextResponse.json({ error: "Vybrané položky nebyly nalezeny — mezitím je někdo smazal." }, { status: 404 });
+  }
 
   for (const categoryId of new Set(items.map((i) => i.category_id))) {
     if (!(await canReadEquipment(userId, categoryId))) {
@@ -66,7 +69,8 @@ export async function POST(req: NextRequest) {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": 'inline; filename="majetek-stitky.pdf"',
-      "X-Labels-Skipped": String(skipped.length + (parsedIds.ids.length - items.length)),
+      "X-Labels-Skipped": String(skipped.length),
+      "X-Labels-Missing": String(parsedIds.ids.length - items.length),
       "X-Labels-Count": String(sorted.length),
     },
   });

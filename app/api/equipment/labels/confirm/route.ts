@@ -37,6 +37,9 @@ export async function POST(req: NextRequest) {
         where: { id: { in: parsedIds.ids } },
         select: { id: true, category_id: true, qr_code: true, label_printed_at: true },
       });
+      if (items.length === 0) {
+        return NextResponse.json({ error: "Vybrané položky nebyly nalezeny — mezitím je někdo smazal." }, { status: 404 });
+      }
       for (const categoryId of new Set(items.map((i) => i.category_id))) {
         if (!(await canWriteEquipment(userId, categoryId))) {
           return NextResponse.json({ error: "Nemáte oprávnění ke všem vybraným položkám" }, { status: 403 });
@@ -68,7 +71,8 @@ export async function POST(req: NextRequest) {
       );
       return NextResponse.json({
         updated: ids.length,
-        skipped: skipped.length + (parsedIds.ids.length - items.length),
+        skipped: skipped.length,
+        missing: parsedIds.ids.length - items.length,
       });
     }
 
@@ -100,7 +104,7 @@ export async function POST(req: NextRequest) {
       },
       { maxWait: 5000, timeout: 20000 }
     );
-    return NextResponse.json({ updated: ids.length, skipped: parsedIds.ids.length - rooms.length });
+    return NextResponse.json({ updated: ids.length, skipped: 0, missing: parsedIds.ids.length - rooms.length });
   } catch (e) {
     console.error("[labels/confirm]", e);
     if (e instanceof Prisma.PrismaClientKnownRequestError && (e.code === "P2028" || e.code === "P2034")) {
