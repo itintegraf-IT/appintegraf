@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Info, MapPin, Package } from "lucide-react";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { canReadEquipment, getWritableCategoryIds } from "@/lib/equipment/access";
+import { canReadEquipment } from "@/lib/equipment/access";
 import { decideQrLanding, type QrLandingContext } from "@/lib/equipment/qr-landing";
 import { resolveScanCode } from "@/lib/equipment/scan-resolve";
 
@@ -24,13 +24,7 @@ export default async function QrLandingPage({ params }: { params: Promise<{ code
 
   const { resolution } = await resolveScanCode(safeDecode(rawCode), "any");
 
-  const canReadRooms = await canReadEquipment(userId);
-  const writable = canReadRooms ? null : await getWritableCategoryIds(userId);
-  const ctx: QrLandingContext = {
-    hasAnyAccess: canReadRooms || writable === null || writable.length > 0,
-    canReadItem: false,
-    canReadRooms,
-  };
+  const ctx: QrLandingContext = { canReadItem: false, canReadRooms: await canReadEquipment(userId) };
   if (resolution.type === "item" || resolution.type === "ambiguous") {
     const item = await prisma.equipment_items.findUnique({
       where: { id: resolution.itemId },

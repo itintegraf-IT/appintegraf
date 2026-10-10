@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { decideQrLanding } from "./qr-landing";
 
 const full = {
-  hasAnyAccess: true,
   canReadItem: true,
   canReadRooms: true,
   itemLabel: "100123 — Monitor",
@@ -57,7 +56,7 @@ describe("decideQrLanding", () => {
   });
 
   it("bez jakéhokoli přístupu k Majetku → u každého kódu stejná hláška (neprozradí, co existuje)", () => {
-    const none = { hasAnyAccess: false, canReadItem: false, canReadRooms: false };
+    const none = { canReadItem: false, canReadRooms: false };
     const landings = [
       decideQrLanding({ type: "item", itemId: 501 }, none),
       decideQrLanding({ type: "room", roomId: 77 }, none),
@@ -68,5 +67,12 @@ describe("decideQrLanding", () => {
     ];
     for (const landing of landings) expect(landing).toEqual(landings[0]);
     expect(landings[0]).toMatchObject({ kind: "message", title: "Nemáte oprávnění" });
+  });
+
+  it("právo jen k položce (bez modulu, např. zodpovědný za neaktivní skupinu) → položka se otevře", () => {
+    expect(decideQrLanding({ type: "item", itemId: 501 }, { canReadItem: true, canReadRooms: false })).toEqual({
+      kind: "redirect",
+      href: "/equipment/501",
+    });
   });
 });
