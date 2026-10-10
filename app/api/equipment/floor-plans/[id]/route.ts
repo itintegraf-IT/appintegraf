@@ -148,22 +148,23 @@ export async function DELETE(
   const plan = await prisma.equipment_floor_plans.findUnique({ where: { id }, select: { id: true, is_active: true } });
   if (!plan) return NextResponse.json({ error: "Plánek nenalezen" }, { status: 404 });
 
-  // Smazání by zahodilo obrysy zakreslených místností — dovolíme ho jen bez nich.
-  const drawn = await prisma.equipment_rooms.count({ where: { floor_plan_id: id, polygon_json: { not: null } } });
-  if (drawn > 0) {
-    return NextResponse.json(
-      {
-        error: `Plánek má zakreslené místnosti (${drawn}). Nejdřív je z plánku odeberte — jinak by se jejich obrysy ztratily.`,
-      },
-      { status: 409 }
-    );
-  }
-
+  // Smazání by zahodilo obrysy zakreslených místností — dovolíme ho jen bez nich. Kontrola běží
+  // v transakci a odpojují se jen místnosti bez obrysu, takže obrys zakreslený mezitím se neztratí.
+  let blocking: { code: string; is_active: boolean | null }[] = [];
   await prisma.$transaction(
     async (tx) => {
-      const linked = await tx.equipment_rooms.findMany({ where: { floor_plan_id: id }, select: { id: true } });
+      blocking = await tx.equipment_rooms.findMany({
+        where: { floor_plan_id: id, polygon_json: { not: null } },
+        select: { code: true, is_active: true },
+        orderBy: { code: "asc" },
+      });
+      if (blocking.length > 0) return;
+      const linked = await tx.equipment_rooms.findMany({
+        where: { floor_plan_id: id, polygon_json: null },
+        select: { id: true },
+      });
       await tx.equipment_rooms.updateMany({
-        where: { floor_plan_id: id },
+        where: { floor_plan_id: id, polygon_json: null },
         data: { floor_plan_id: null, updated_at: new Date() },
       });
       await tx.equipment_floor_plans.update({
@@ -185,5 +186,15 @@ export async function DELETE(
     { maxWait: 5000, timeout: 20000 }
   );
 
+  if (blocking.length > 0) {
+    const shown = blocking.slice(0, 10).map((r) => (r.is_active === false ? `${r.code} (neaktivní)` : r.code));
+    const more = blocking.length > shown.length ? ` a další (${blocking.length - shown.length})` : "";
+    return NextResponse.json(
+      {
+        error: `Plánek má zakreslené místnosti: ${shown.join(", ")}${more}. Nejdřív je z plánku odeberte — jinak by se jejich obrysy ztratily.`,
+      },
+      { status: 409 }
+    );
+  }
   return NextResponse.json({ ok: true });
 }
