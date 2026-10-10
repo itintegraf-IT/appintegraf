@@ -52,10 +52,16 @@ export async function loadHolderPlan(db: Db): Promise<{
       equipment_assignments: { select: { id: true }, take: 1 },
     },
   });
-  const users = await db.users.findMany({
-    where: { OR: [{ is_active: true }, { is_active: null }] },
-    select: { id: true, first_name: true, last_name: true },
+  // I neaktivní účty: shoda na bývalého zaměstnance se nepřiřadí, ale nesmí z jména udělat jednoznačné.
+  const userRows = await db.users.findMany({
+    select: { id: true, first_name: true, last_name: true, is_active: true },
   });
+  const users = userRows.map((u) => ({
+    id: u.id,
+    first_name: u.first_name,
+    last_name: u.last_name,
+    active: u.is_active !== false,
+  }));
   const open = await db.equipment_assignments.findMany({
     where: { returned_at: null },
     select: { user_id: true, equipment_items: { select: { name: true } } },

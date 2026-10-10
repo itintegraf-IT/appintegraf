@@ -15,9 +15,9 @@ const ADMIN = 1;
 const OTHER = 2;
 
 const h = vi.hoisted(() => {
-  const state = { currentUser: 1, inventoriesInProgress: 0, items: [] as ItemRow[] };
+  type UserRow = { id: number; first_name: string; last_name: string; is_active: boolean | null };
+  const state = { currentUser: 1, inventoriesInProgress: 0, items: [] as ItemRow[], users: [] as UserRow[] };
   const rooms = [{ id: 7, code: "1001", name: "Recepce hlavní vstup", description: null, is_active: true }];
-  const users = [{ id: 40, first_name: "Jan", last_name: "Novák" }];
   const itemsUpdateMany = vi.fn(async (args: { where: { id: number }; data: Record<string, unknown> }) => {
     const row = state.items.find((i) => i.id === args.where.id);
     if (!row) return { count: 0 };
@@ -47,7 +47,12 @@ const h = vi.hoisted(() => {
     equipment_rooms: { findMany: vi.fn(async () => rooms) },
     equipment_location_history: { createMany: historyCreateMany },
     equipment_assignments: { findMany: vi.fn(async () => []), count: vi.fn(async () => 0), create: assignmentCreate },
-    users: { findMany: vi.fn(async () => users) },
+    users: {
+      // Jako DB: `where: { OR: [{ is_active: true }, { is_active: null }] }` vrátí jen aktivní.
+      findMany: vi.fn(async (args?: { where?: { OR?: unknown[] } }) =>
+        args?.where?.OR ? state.users.filter((u) => u.is_active !== false) : state.users
+      ),
+    },
   };
   const audit = vi.fn<(params: unknown, db?: unknown) => Promise<void>>(async () => undefined);
   return { state, tx, itemsUpdateMany, historyCreateMany, assignmentCreate, audit };
@@ -94,6 +99,7 @@ beforeEach(() => {
   state.currentUser = ADMIN;
   state.inventoriesInProgress = 0;
   state.items = [row(1, "Recepce hlavní vstup (1001)"), row(2, "tiskarna (s20000)")];
+  state.users = [{ id: 40, first_name: "Jan", last_name: "Novák", is_active: true }];
   for (const fn of [itemsUpdateMany, historyCreateMany, assignmentCreate, audit]) fn.mockClear();
 });
 
@@ -174,6 +180,14 @@ describe("data-prep — držitelé", () => {
       data: expect.objectContaining({ equipment_id: 5, user_id: 40, assigned_by: ADMIN }),
     });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "data_prep_holders" }), tx);
+  });
+
+  it("neaktivní jmenovec: „Pracovník: Novák“ se nepřiřadí ani aktivnímu Novákovi", async () => {
+    state.users.push({ id: 41, first_name: "Pavel", last_name: "Novák", is_active: false });
+    state.items = [row(7, null, { notes: "Pracovník: Novák" })];
+    const res = await call("POST", "holders", { pairs: [{ itemId: 7, userId: 40 }] });
+    await expect(res.json()).resolves.toEqual({ applied: 0, skipped: [{ itemId: 7, reason: "changed" }] });
+    expect(assignmentCreate).not.toHaveBeenCalled();
   });
 
   it("položku, kterou už držitel v aplikaci vrátil, znovu nepřiřadí (poznámka je starší než historie)", async () => {

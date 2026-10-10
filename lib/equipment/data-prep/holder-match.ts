@@ -8,7 +8,13 @@
 import { EQUIPMENT_ITEM_STATUS } from "@/lib/equipment-status";
 import { normalizeForMatch } from "@/lib/equipment/text-normalize";
 
-export type HolderUser = { id: number; first_name: string; last_name: string };
+export type HolderUser = {
+  id: number;
+  first_name: string;
+  last_name: string;
+  /** `false` = neaktivní účet (bývalý zaměstnanec) — shoda se hlásí, ale nepřiřazuje. */
+  active?: boolean;
+};
 export type HolderMatch =
   | { kind: "full" | "surname"; userId: number }
   | { kind: "ambiguous"; userIds: number[] }
@@ -32,7 +38,7 @@ export type HolderRow = {
   warning?: "same_name_holder";
 };
 
-export type HolderGroup = { kind: "ambiguous" | "none"; label: string; count: number; itemIds: number[] };
+export type HolderGroup = { kind: "ambiguous" | "none" | "inactive"; label: string; count: number; itemIds: number[] };
 
 export type HolderPlan = {
   rows: HolderRow[];
@@ -68,7 +74,9 @@ export function classifyHolderMatch(raw: string, users: HolderUser[]): HolderMat
   const name = normalizeForMatch(stripPersonTitles(raw));
   if (!name) return { kind: "none" };
 
-  const full = users.filter(
+  // Účet bez jména nebo příjmení není člověk (technický účet, pracoviště) — nikdy neodpovídá.
+  const people = users.filter((u) => u.first_name.trim() && u.last_name.trim());
+  const full = people.filter(
     (u) =>
       normalizeForMatch(`${u.last_name} ${u.first_name}`) === name ||
       normalizeForMatch(`${u.first_name} ${u.last_name}`) === name
@@ -76,7 +84,7 @@ export function classifyHolderMatch(raw: string, users: HolderUser[]): HolderMat
   if (full.length === 1) return { kind: "full", userId: full[0].id };
   if (full.length > 1) return { kind: "ambiguous", userIds: full.map((u) => u.id) };
 
-  const surname = users.filter((u) => normalizeForMatch(u.last_name) === name);
+  const surname = people.filter((u) => normalizeForMatch(u.last_name) === name);
   if (surname.length === 1) return { kind: "surname", userId: surname[0].id };
   if (surname.length > 1) return { kind: "ambiguous", userIds: surname.map((u) => u.id) };
   return { kind: "none" };
@@ -118,6 +126,7 @@ export function planHolderAssignments(
   const rows: HolderRow[] = [];
   const groups = new Map<string, HolderGroup>();
   const skipped = { notInStock: 0, alreadyAssigned: 0 };
+  const inactive = new Set(users.filter((u) => u.active === false).map((u) => u.id));
 
   for (const item of items) {
     const holderText = parseNoteHolder(item.notes);
@@ -131,9 +140,10 @@ export function planHolderAssignments(
       continue;
     }
     const match = classifyHolderMatch(holderText, users);
-    if (match.kind === "full" || match.kind === "surname") {
-      const duplicate = (heldNames.get(match.userId) ?? []).some(
-        (held) => normalizeForMatch(held) === normalizeForMatch(item.name) || similarItemNames(held, item.name)
+    if ((match.kind === "full" || match.kind === "surname") && !inactive.has(match.userId)) {
+      const held = heldNames.get(match.userId) ?? [];
+      const duplicate = held.some(
+        (name) => normalizeForMatch(name) === normalizeForMatch(item.name) || similarItemNames(name, item.name)
       );
       rows.push({
         itemId: item.id,
@@ -142,10 +152,13 @@ export function planHolderAssignments(
         holderText,
         ...(duplicate ? { warning: "same_name_holder" as const } : {}),
       });
+      // I řádky z tohoto běhu se počítají jako „drží“ — druhý podobný kus dostane upozornění.
+      heldNames.set(match.userId, [...held, item.name]);
       continue;
     }
-    const key = `${match.kind}:${normalizeForMatch(holderText)}`;
-    const group = groups.get(key) ?? { kind: match.kind, label: holderText, count: 0, itemIds: [] };
+    const groupKind = match.kind === "full" || match.kind === "surname" ? "inactive" : match.kind;
+    const key = `${groupKind}:${normalizeForMatch(holderText)}`;
+    const group = groups.get(key) ?? { kind: groupKind, label: holderText, count: 0, itemIds: [] };
     group.count += 1;
     group.itemIds.push(item.id);
     groups.set(key, group);

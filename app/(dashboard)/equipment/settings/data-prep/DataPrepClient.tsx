@@ -60,6 +60,7 @@ const GROUP_KIND: Record<string, string> = {
   text: "text bez jednoznačné místnosti",
   ambiguous: "jméno odpovídá více lidem",
   none: "pracoviště nebo člověk bez účtu",
+  inactive: "neaktivní účet (bývalý zaměstnanec) — vyřešte ručně",
 };
 
 function Banner({ tone, children }: { tone: "info" | "warning" | "error" | "success"; children: React.ReactNode }) {

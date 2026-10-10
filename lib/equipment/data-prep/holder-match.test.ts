@@ -104,6 +104,19 @@ describe("planHolderAssignments", () => {
     expect(byLabel["tiskárna"]).toMatchObject({ kind: "none", count: 2, itemIds: [5, 6] });
   });
 
+  it("dva podobné telefony téhož člověka ve stejném běhu → druhý s upozorněním", () => {
+    const run = planHolderAssignments(
+      [
+        item(21, "Pracovník: Novák Jan", { name: "Mobil Samsung Galaxy A15" }),
+        item(22, "Pracovník: Novák Jan", { name: "Samsung Galaxy A15" }),
+      ],
+      users,
+      []
+    );
+    expect(run.rows.find((r) => r.itemId === 21)?.warning).toBeUndefined();
+    expect(run.rows.find((r) => r.itemId === 22)).toMatchObject({ warning: "same_name_holder" });
+  });
+
   it("položky mimo sklad nebo s držitelem v aplikaci (i vráceným) přeskočí; bez „Pracovník:“ ignoruje", () => {
     expect(plan.skipped).toEqual({ notInStock: 1, alreadyAssigned: 1 });
     expect(rows[7]).toBeUndefined();
@@ -133,5 +146,34 @@ describe("planHolderAssignments — podobný název u téhož držitele", () => 
       [{ userId: 5, itemName: "Motorola Moto G86" }]
     );
     expect(plan.rows[0]).toMatchObject({ itemId: 30, warning: "same_name_holder" });
+  });
+});
+
+describe("planHolderAssignments — neaktivní a technické účty", () => {
+  const people: HolderUser[] = [
+    { id: 1, first_name: "Jan", last_name: "Novák" },
+    { id: 6, first_name: "Pavel", last_name: "Novák", active: false },
+    { id: 7, first_name: "Marie", last_name: "Horáková", active: false },
+    { id: 8, first_name: "", last_name: "Sklad" },
+  ];
+  const plan = planHolderAssignments(
+    [item(31, "Pracovník: Horáková Marie"), item(32, "Pracovník: Novák"), item(33, "Pracovník: Sklad")],
+    people,
+    []
+  );
+
+  it("shoda na neaktivní účet se nepřiřadí — skupina bývalých zaměstnanců", () => {
+    expect(plan.rows.find((r) => r.itemId === 31)).toBeUndefined();
+    expect(plan.groups.find((g) => g.label === "Horáková Marie")).toMatchObject({ kind: "inactive", itemIds: [31] });
+  });
+
+  it("aktivní a neaktivní se stejným příjmením → nejednoznačné", () => {
+    expect(plan.rows.find((r) => r.itemId === 32)).toBeUndefined();
+    expect(plan.groups.find((g) => g.label === "Novák")).toMatchObject({ kind: "ambiguous" });
+  });
+
+  it("účet bez křestního jména (technický, pracoviště) nikdy nedá shodu", () => {
+    expect(plan.rows.find((r) => r.itemId === 33)).toBeUndefined();
+    expect(plan.groups.find((g) => g.label === "Sklad")).toMatchObject({ kind: "none" });
   });
 });
