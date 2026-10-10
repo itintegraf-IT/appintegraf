@@ -52,9 +52,9 @@ export function parseLocation(raw: string | null): ParsedLocation {
   return { kind: "text", name: text };
 }
 
-/** Dřívější názvy sloučených místností z popisu „Také: a; b“. */
+/** Dřívější názvy sloučených místností z popisu „Také: a; b“ (na kterémkoli řádku popisu). */
 export function parseRoomAliases(description: string | null): string[] {
-  const match = /^\s*Také:\s*(.+)$/i.exec(description ?? "");
+  const match = /^[ \t]*Také:[ \t]*(.+)$/im.exec(description ?? "");
   if (!match) return [];
   return match[1]
     .split(";")

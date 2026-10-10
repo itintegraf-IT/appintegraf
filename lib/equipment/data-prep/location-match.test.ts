@@ -25,6 +25,10 @@ describe("parseRoomAliases", () => {
     expect(parseRoomAliases(null)).toEqual([]);
     expect(parseRoomAliases("Popis místnosti")).toEqual([]);
   });
+
+  it("„Také:“ může být i na dalším řádku popisu (a za ním další text)", () => {
+    expect(parseRoomAliases("Kancelář vedení\nTaké: Sklad A; Sklad B\nKlíč na vrátnici")).toEqual(["Sklad A", "Sklad B"]);
+  });
 });
 
 const rooms: PlanRoom[] = [
