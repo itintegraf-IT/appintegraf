@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { decideQrLanding } from "./qr-landing";
 
-const full = { canReadItem: true, canReadRooms: true, itemLabel: "100123 — Monitor", roomLabel: "1012 — Kancelář" };
+const full = {
+  hasAnyAccess: true,
+  canReadItem: true,
+  canReadRooms: true,
+  itemLabel: "100123 — Monitor",
+  roomLabel: "1012 — Kancelář",
+};
 
 describe("decideQrLanding", () => {
   it("položka s oprávněním → detail položky", () => {
@@ -48,5 +54,19 @@ describe("decideQrLanding", () => {
 
   it("nenalezeno → hláška", () => {
     expect(decideQrLanding({ type: "not_found" }, full)).toMatchObject({ kind: "message", title: "Kód nebyl nalezen" });
+  });
+
+  it("bez jakéhokoli přístupu k Majetku → u každého kódu stejná hláška (neprozradí, co existuje)", () => {
+    const none = { hasAnyAccess: false, canReadItem: false, canReadRooms: false };
+    const landings = [
+      decideQrLanding({ type: "item", itemId: 501 }, none),
+      decideQrLanding({ type: "room", roomId: 77 }, none),
+      decideQrLanding({ type: "ambiguous", itemId: 501, roomId: 77 }, none),
+      decideQrLanding({ type: "qr_pool", poolId: 3 }, none),
+      decideQrLanding({ type: "wrong_kind", found: "room" }, none),
+      decideQrLanding({ type: "not_found" }, none),
+    ];
+    for (const landing of landings) expect(landing).toEqual(landings[0]);
+    expect(landings[0]).toMatchObject({ kind: "message", title: "Nemáte oprávnění" });
   });
 });

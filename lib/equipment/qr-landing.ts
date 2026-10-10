@@ -6,6 +6,8 @@
 import type { ScanResolution } from "@/lib/equipment/scan-code";
 
 export type QrLandingContext = {
+  /** Má k Majetku vůbec nějaký přístup (čtení modulu nebo zodpovědnost za skupinu). */
+  hasAnyAccess: boolean;
   /** Smí číst položku z výsledku (item / ambiguous). */
   canReadItem: boolean;
   /** Smí číst místnosti (přístup k Majetku). */
@@ -35,6 +37,8 @@ const NO_MODULE_ACCESS: QrLanding = {
 };
 
 export function decideQrLanding(resolution: ScanResolution, ctx: QrLandingContext): QrLanding {
+  // Bez přístupu k Majetku stejná hláška pro každý kód — jinak by šlo zkoušet, které kódy existují.
+  if (!ctx.hasAnyAccess) return NO_MODULE_ACCESS;
   switch (resolution.type) {
     case "item":
       return ctx.canReadItem ? { kind: "redirect", href: `/equipment/${resolution.itemId}` } : NO_ITEM_ACCESS;
