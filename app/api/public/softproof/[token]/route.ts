@@ -21,8 +21,75 @@ import {
   softproofLinkAccess,
   validateSoftproofDecision,
 } from "@/lib/makety-softproof-links";
+import { saveMaketyFileFromBuffer } from "@/lib/makety-files";
+import {
+  shouldAttachRejectPdfToEmail,
+  validateSoftproofRejectPdf,
+} from "@/lib/makety-softproof-reject-pdf";
 
 export const runtime = "nodejs";
+
+type SoftproofRejectAttachment = {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+};
+
+async function parseSoftproofDecisionBody(req: NextRequest): Promise<
+  | {
+      ok: true;
+      action: unknown;
+      reason: unknown;
+      rejectPdf: SoftproofRejectAttachment | null;
+    }
+  | { ok: false; error: string }
+> {
+  const contentType = req.headers.get("content-type") ?? "";
+
+  if (contentType.includes("multipart/form-data")) {
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      return { ok: false, error: "Neplatná data formuláře" };
+    }
+    const action = form.get("action");
+    const reason = form.get("reason");
+    const file = form.get("file");
+
+    let rejectPdf: SoftproofRejectAttachment | null = null;
+    if (file != null && file !== "") {
+      if (!(file instanceof File)) {
+        return { ok: false, error: "Neplatná příloha" };
+      }
+      if (file.size > 0) {
+        const buf = Buffer.from(await file.arrayBuffer());
+        const checked = validateSoftproofRejectPdf({
+          filename: file.name,
+          mimeType: file.type,
+          size: file.size,
+          content: buf,
+        });
+        if (!checked.ok) return { ok: false, error: checked.error };
+        rejectPdf = {
+          filename: checked.filename,
+          content: checked.content,
+          contentType: checked.contentType,
+        };
+      }
+    }
+
+    return { ok: true, action, reason, rejectPdf };
+  }
+
+  let body: { action?: unknown; reason?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return { ok: false, error: "Neplatný JSON" };
+  }
+  return { ok: true, action: body.action, reason: body.reason, rejectPdf: null };
+}
 
 function jsonError(status: number, body: Record<string, unknown>) {
   return NextResponse.json(body, { status });
@@ -177,16 +244,42 @@ export async function POST(
     if ("error" in resolved) return resolved.error;
 
     const { link, maketa, fileRow } = resolved;
-    let body: { action?: unknown; reason?: unknown };
-    try {
-      body = await req.json();
-    } catch {
-      return NextResponse.json({ error: "Neplatný JSON" }, { status: 400 });
+    const parsed = await parseSoftproofDecisionBody(req);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const decision = validateSoftproofDecision(body.action, body.reason);
+    const decision = validateSoftproofDecision(parsed.action, parsed.reason);
     if (!decision.ok) {
       return NextResponse.json({ error: decision.error }, { status: 400 });
+    }
+
+    // PDF příloha jen u zamítnutí; u approve se ignoruje.
+    const rejectPdf =
+      decision.action === "rejected" ? parsed.rejectPdf : null;
+
+    // Uložit PDF před spotřebováním odkazu — při chybě může klient zkusit znovu.
+    let savedRejectFileId: number | null = null;
+    let savedRejectFilename: string | null = null;
+    if (rejectPdf) {
+      try {
+        const saved = await saveMaketyFileFromBuffer({
+          maketaId: maketa.id,
+          uploadedBy: link.created_by,
+          documentType: "client_reject_notes",
+          originalFilename: rejectPdf.filename,
+          content: rejectPdf.content,
+          mimeType: rejectPdf.contentType,
+        });
+        savedRejectFileId = saved.id;
+        savedRejectFilename = saved.original_filename;
+      } catch (e) {
+        console.error("softproof reject PDF persist", e);
+        return NextResponse.json(
+          { error: "Nepodařilo se uložit PDF s připomínkami" },
+          { status: 500 }
+        );
+      }
     }
 
     const consumed = await consumeSoftproofLink({
@@ -201,10 +294,29 @@ export async function POST(
       );
     }
 
+    const emailAttachment =
+      rejectPdf && shouldAttachRejectPdfToEmail(rejectPdf.content.length)
+        ? {
+            filename: rejectPdf.filename,
+            content: rejectPdf.content,
+            contentType: rejectPdf.contentType,
+          }
+        : undefined;
+
     const notifyPreview =
       decision.action === "approved"
         ? `Klient schválil softproof (${fileRow.original_filename}) z odkazu odeslaného na ${link.sent_to_email}.`
-        : `Klient zamítl softproof (${fileRow.original_filename}) z odkazu odeslaného na ${link.sent_to_email}.\n\nDůvod:\n${decision.reason}`;
+        : [
+            `Klient zamítl softproof (${fileRow.original_filename}) z odkazu odeslaného na ${link.sent_to_email}.`,
+            savedRejectFilename
+              ? `PDF připomínek klienta („${savedRejectFilename}“, typ Připomínky klienta) je u zakázky v aplikaci${
+                  emailAttachment ? " a u malých souborů i v e-mailu" : ""
+                }.`
+              : null,
+            `\nDůvod:\n${decision.reason}`,
+          ]
+            .filter(Boolean)
+            .join("\n");
 
     if (decision.action === "rejected") {
       await prisma.makety.update({
@@ -231,6 +343,13 @@ export async function POST(
         filename: fileRow.original_filename,
         to_email: link.sent_to_email,
         reason: decision.reason,
+        ...(savedRejectFileId != null
+          ? {
+              had_reject_pdf: true,
+              reject_pdf_filename: savedRejectFilename,
+              reject_pdf_file_id: savedRejectFileId,
+            }
+          : {}),
       },
     });
 
@@ -253,6 +372,7 @@ export async function POST(
         orderNumber: notifyOrderNumber,
         kind: "client_rejected",
         workType: "grafika",
+        attachment: emailAttachment,
       });
     }
 

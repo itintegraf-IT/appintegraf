@@ -152,6 +152,16 @@ export async function PATCH(
     return NextResponse.json({ error: "Soubor nenalezen" }, { status: 404 });
   }
 
+  if (fileRow.document_type === "client_reject_notes") {
+    return NextResponse.json(
+      {
+        error:
+          "Typ „Připomínky klienta“ nelze měnit — jde o PDF od klienta při zamítnutí softproofu.",
+      },
+      { status: 400 }
+    );
+  }
+
   const fromType = fileRow.document_type;
   await prisma.file_uploads.update({
     where: { id: fileId },

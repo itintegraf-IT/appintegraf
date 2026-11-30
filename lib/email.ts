@@ -661,6 +661,8 @@ export type SendMaketaEmailParams = {
   ctaLabel?: string;
   /** Pokud false, sekce „Zadání“ se nevykreslí. */
   includeBodyPreview?: boolean;
+  /** Volitelná SMTP příloha (např. PDF připomínek při client_rejected). */
+  attachment?: { filename: string; content: Buffer; contentType: string };
 };
 
 /**
@@ -777,6 +779,15 @@ export async function sendMaketaEmail(
       subject: params.subject,
       text: textParts.join("\n\n"),
       html,
+      attachments: params.attachment
+        ? [
+            {
+              filename: params.attachment.filename,
+              content: params.attachment.content,
+              contentType: params.attachment.contentType,
+            },
+          ]
+        : undefined,
     });
 
     return { success: true };

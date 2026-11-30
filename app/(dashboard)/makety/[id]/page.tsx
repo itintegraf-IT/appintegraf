@@ -195,6 +195,32 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
           },
         })
       : null;
+  const clientRejectHadPdf =
+    workType === "grafika" && clientSoftproofDecision?.used_action === "rejected"
+      ? await prisma.makety_file_events.findFirst({
+          where: { maketa_id: id, event_type: "client_rejected" },
+          orderBy: { created_at: "desc" },
+          select: { meta: true },
+        })
+      : null;
+  const rejectPdfMeta =
+    clientRejectHadPdf?.meta &&
+    typeof clientRejectHadPdf.meta === "object" &&
+    !Array.isArray(clientRejectHadPdf.meta)
+      ? (clientRejectHadPdf.meta as Record<string, unknown>)
+      : null;
+  const hadRejectPdf = rejectPdfMeta?.had_reject_pdf === true;
+  const rejectPdfFilename =
+    typeof rejectPdfMeta?.reject_pdf_filename === "string"
+      ? rejectPdfMeta.reject_pdf_filename
+      : null;
+  const rejectPdfFileId =
+    typeof rejectPdfMeta?.reject_pdf_file_id === "number"
+      ? rejectPdfMeta.reject_pdf_file_id
+      : typeof rejectPdfMeta?.reject_pdf_file_id === "string" &&
+          /^\d+$/.test(rejectPdfMeta.reject_pdf_file_id)
+        ? parseInt(rejectPdfMeta.reject_pdf_file_id, 10)
+        : null;
   const awaitingFinalApproval =
     workType === "grafika" ? await isMaketaAwaitingFinalApproval(id) : false;
   const commentParticipants = buildMaketyCommentParticipants({
@@ -501,6 +527,26 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
           {clientSoftproofDecision.reject_reason && (
             <p className="mt-1 whitespace-pre-wrap">
               Důvod: {clientSoftproofDecision.reject_reason}
+            </p>
+          )}
+          {hadRejectPdf && (
+            <p className="mt-1">
+              <span className="font-medium">Připomínky klienta (PDF)</span>
+              {rejectPdfFilename ? `: ${rejectPdfFilename}` : ""}
+              {" — "}
+              uloženo u zakázky (odděleně od softproofu a tiskových dat)
+              {rejectPdfFileId != null ? (
+                <>
+                  {" · "}
+                  <a
+                    href={`/api/makety/${id}/files/${rejectPdfFileId}?download=1`}
+                    className="font-medium underline hover:no-underline"
+                  >
+                    Stáhnout připomínky klienta
+                  </a>
+                </>
+              ) : null}
+              .
             </p>
           )}
         </div>

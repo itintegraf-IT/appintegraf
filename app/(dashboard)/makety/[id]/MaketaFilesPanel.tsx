@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Download, GripVertical, Upload } from "lucide-react";
 import {
-  MAKETY_FILE_KINDS,
+  MAKETY_UPLOADABLE_FILE_KINDS,
+  isClientRejectNotesDocumentType,
   isSoftproofDocumentType,
   maketyFileKindBadgeClass,
   maketyFileKindLabel,
@@ -286,7 +287,7 @@ export function MaketaFilesPanel({
           className="w-full max-w-xs rounded-lg border border-gray-300 px-3 py-2 text-sm"
         >
           <option value="">— vyberte před nahráním —</option>
-          {MAKETY_FILE_KINDS.map((k) => (
+          {MAKETY_UPLOADABLE_FILE_KINDS.map((k) => (
             <option key={k} value={k}>
               {maketyFileKindLabel(k)}
             </option>
@@ -409,11 +410,13 @@ export function MaketaFilesPanel({
                     <span className="break-all font-medium text-gray-800">{f.original_filename}</span>
                   )}
                   <div className="flex flex-wrap items-center gap-2">
-                    {canChangeType ? (
+                    {canChangeType && !isClientRejectNotesDocumentType(f.document_type) ? (
                       <select
                         value={
                           f.document_type &&
-                          MAKETY_FILE_KINDS.includes(f.document_type as MaketyFileKind)
+                          (MAKETY_UPLOADABLE_FILE_KINDS as readonly string[]).includes(
+                            f.document_type
+                          )
                             ? f.document_type
                             : ""
                         }
@@ -425,7 +428,7 @@ export function MaketaFilesPanel({
                         aria-label="Typ souboru"
                       >
                         {!f.document_type && <option value="">Bez typu</option>}
-                        {MAKETY_FILE_KINDS.map((k) => (
+                        {MAKETY_UPLOADABLE_FILE_KINDS.map((k) => (
                           <option key={k} value={k}>
                             {maketyFileKindLabel(k)}
                           </option>
@@ -434,6 +437,11 @@ export function MaketaFilesPanel({
                     ) : (
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${maketyFileKindBadgeClass(f.document_type)}`}
+                        title={
+                          isClientRejectNotesDocumentType(f.document_type)
+                            ? "PDF od klienta při zamítnutí softproofu — není tisková data"
+                            : undefined
+                        }
                       >
                         {maketyFileKindLabel(f.document_type)}
                       </span>

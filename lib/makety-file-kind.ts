@@ -1,9 +1,28 @@
 /** Typ přílohy u makety/grafiky (`file_uploads.document_type`). */
-export const MAKETY_FILE_KINDS = ["softproof", "print_data", "other"] as const;
+export const MAKETY_FILE_KINDS = [
+  "softproof",
+  "print_data",
+  "other",
+  "client_reject_notes",
+] as const;
 export type MaketyFileKind = (typeof MAKETY_FILE_KINDS)[number];
+
+/** Typy, které smí uživatel ručně nahrát / přepnout. */
+export const MAKETY_UPLOADABLE_FILE_KINDS = [
+  "softproof",
+  "print_data",
+  "other",
+] as const;
+export type MaketyUploadableFileKind = (typeof MAKETY_UPLOADABLE_FILE_KINDS)[number];
 
 export function isMaketyFileKind(value: string): value is MaketyFileKind {
   return MAKETY_FILE_KINDS.includes(value as MaketyFileKind);
+}
+
+export function isMaketyUploadableFileKind(
+  value: string
+): value is MaketyUploadableFileKind {
+  return MAKETY_UPLOADABLE_FILE_KINDS.includes(value as MaketyUploadableFileKind);
 }
 
 export function parseMaketyFileKind(
@@ -22,12 +41,18 @@ export function isSoftproofDocumentType(
   return parseMaketyFileKind(raw) === "softproof";
 }
 
-/** Vyžaduje platný typ; při neplatném vrátí chybu. */
+export function isClientRejectNotesDocumentType(
+  raw: string | null | undefined
+): boolean {
+  return parseMaketyFileKind(raw) === "client_reject_notes";
+}
+
+/** Vyžaduje typ povolený pro ruční upload / změnu typu. */
 export function requireMaketyFileKind(
   raw: string | null | undefined
-): { ok: true; kind: MaketyFileKind } | { ok: false; error: string } {
+): { ok: true; kind: MaketyUploadableFileKind } | { ok: false; error: string } {
   const kind = parseMaketyFileKind(raw);
-  if (!kind) {
+  if (!kind || !isMaketyUploadableFileKind(kind)) {
     return {
       ok: false,
       error: "Vyberte typ souboru: softproof, tisková data nebo jiné",
@@ -44,6 +69,8 @@ export function maketyFileKindLabel(kind: string | null | undefined): string {
       return "Tisková data";
     case "other":
       return "Jiné";
+    case "client_reject_notes":
+      return "Připomínky klienta";
     default:
       return "Bez typu";
   }
@@ -57,6 +84,8 @@ export function maketyFileKindBadgeClass(kind: string | null | undefined): strin
       return "bg-violet-100 text-violet-800";
     case "other":
       return "bg-gray-100 text-gray-700";
+    case "client_reject_notes":
+      return "bg-amber-100 text-amber-900 ring-1 ring-amber-300";
     default:
       return "bg-amber-50 text-amber-800";
   }

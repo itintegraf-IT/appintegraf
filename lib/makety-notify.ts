@@ -192,11 +192,12 @@ async function sendMaketaEmailsToUsers(
       jobNumber?: string | null;
       productId?: number | null;
     };
+    attachment?: { filename: string; content: Buffer; contentType: string };
   }
 ): Promise<void> {
   for (const u of users) {
     if (!u.email) continue;
-    await sendMaketaEmail({
+    const base = {
       toEmail: u.email,
       toName: `${u.first_name} ${u.last_name}`.trim() || "Uživateli",
       subject: params.subject,
@@ -206,7 +207,19 @@ async function sendMaketaEmailsToUsers(
       maketaId: params.maketaId,
       workType: params.workType,
       productDetails: params.productDetails,
+    };
+    if (!params.attachment) {
+      await sendMaketaEmail(base);
+      continue;
+    }
+    const withAttach = await sendMaketaEmail({
+      ...base,
+      attachment: params.attachment,
     });
+    // SMTP často odmítne velkou přílohu — text + odkaz do aplikace musí projít.
+    if (!withAttach.success) {
+      await sendMaketaEmail(base);
+    }
   }
 }
 
@@ -239,6 +252,8 @@ export async function notifyMaketaUsers(params: {
   kind: MaketaNotifyKind;
   workType?: MaketyWorkType | string | null;
   excludeUserId?: number;
+  /** Volitelná SMTP příloha (typicky PDF připomínek při client_rejected). */
+  attachment?: { filename: string; content: Buffer; contentType: string };
 }): Promise<void> {
   const set = new Set<number>();
   for (const id of params.userIds) {
@@ -318,6 +333,7 @@ export async function notifyMaketaUsers(params: {
       maketaId: params.maketaId,
       workType,
       productDetails,
+      attachment: params.attachment,
     });
   }
 }
