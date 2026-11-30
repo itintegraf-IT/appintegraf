@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-11-30-makety",
+      "date": "2026-11-30",
+      "title": "Aktualizace systému (30. 11. 2026) — makety",
+      "items": [
+        {
+          "modules": ["makety"],
+          "text": "Makety: při zamítnutí softproofu může klient přiložit PDF připomínek (typ Připomínky klienta); do e-mailu jde příloha do 5 MB, jinak e-mail bez souboru."
+        }
+      ]
+    },
+    {
       "id": "2026-11-27-kiosk-makety-technologie-vyseky",
       "date": "2026-11-27",
       "title": "Aktualizace systému (26.–27. 11. 2026) — kiosk, makety, technologie a výseky",
