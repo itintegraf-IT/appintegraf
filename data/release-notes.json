@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "id": "2026-12-01-iml-makety",
+      "date": "2026-12-01",
+      "title": "Aktualizace systému (1. 12. 2026) — IML a makety",
+      "items": [
+        {
+          "modules": ["iml"],
+          "text": "IML: hledání a řazení zakázek stejně jako u produktů; jednodušší montáže (pole užitků, bez zbytečného banneru/archu/stroje); čistší draft produktu bez automatického „Grafika {kód}“ a kopírování bodů do poznámek."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: kód výsekového nástroje ukládá PRIMARY / ALT_1 v souladu s kartou produktu (UI nepřidává alternativu podruhé)."
+        },
+        {
+          "modules": ["makety"],
+          "text": "Makety: oddělená šablona e-mailu pro připomínku softproofu (cron i ruční odeslání) — jiné subject/intro než první pozvánka."
+        }
+      ]
+    },
+    {
       "id": "2026-11-30-makety",
       "date": "2026-11-30",
       "title": "Aktualizace systému (30. 11. 2026) — makety",
