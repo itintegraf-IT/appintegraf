@@ -16,8 +16,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Neautorizováno" }, { status: 401 });
   }
   const userId = parseInt(session.user.id, 10);
-  if (!(await hasModuleAccess(userId, "iml", "read"))) {
-    return NextResponse.json({ error: "Nemáte oprávnění k modulu IML" }, { status: 403 });
+  if (!(await hasModuleAccess(userId, "iml", "admin"))) {
+    return NextResponse.json(
+      { error: "Export montáží mohou jen administrátoři modulu IML" },
+      { status: 403 }
+    );
   }
 
   const format = new URL(req.url).searchParams.get("format") || "csv";

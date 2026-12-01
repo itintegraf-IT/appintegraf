@@ -12,10 +12,11 @@ export default async function ImlTechnologiePage() {
   if (!(await hasModuleAccess(userId, "iml", "read"))) {
     redirect("/");
   }
+  const canExport = await hasModuleAccess(userId, "iml", "admin");
 
   return (
     <Suspense fallback={<div className="p-8 text-center text-gray-500">Načítání…</div>}>
-      <ImlTechnologieListClient />
+      <ImlTechnologieListClient canExport={canExport} />
     </Suspense>
   );
 }

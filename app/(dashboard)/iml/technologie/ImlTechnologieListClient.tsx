@@ -57,7 +57,11 @@ function PreviewThumb({ id, updatedAt }: { id: number; updatedAt: string | null 
   );
 }
 
-export function ImlTechnologieListClient() {
+export function ImlTechnologieListClient({
+  canExport = false,
+}: {
+  canExport?: boolean;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [items, setItems] = useState<Item[]>([]);
@@ -116,12 +120,30 @@ export function ImlTechnologieListClient() {
             Rozkresy označené jako IML — prohlížení a hledání (bez úprav)
           </p>
         </div>
-        <Link
-          href="/iml"
-          className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          Přehled IML
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {canExport && (
+            <>
+              <a
+                href="/api/iml/technologie/export?format=csv"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Export CSV
+              </a>
+              <a
+                href="/api/iml/technologie/export?format=xlsx"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Export Excel
+              </a>
+            </>
+          )}
+          <Link
+            href="/iml"
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+          >
+            Přehled IML
+          </Link>
+        </div>
       </div>
 
       <form
