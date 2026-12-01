@@ -85,13 +85,7 @@ export default function ImlProductCombobox({
         }}
         onFocus={() => {
           setOpen(true);
-          // Nehledat podle celého labelu („Žádný produkt“) — hint z PDF / IG kód, jinak celý seznam.
-          setQuery(
-            defaultQuery.trim() ||
-              selected?.ig_code?.trim() ||
-              selected?.client_code?.trim() ||
-              ""
-          );
+          setQuery(selected ? formatProductLabel(selected) : defaultQuery);
         }}
         className={`w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50 ${inputClassName}`}
       />

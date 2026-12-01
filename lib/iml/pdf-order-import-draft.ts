@@ -6,14 +6,6 @@ export const PDF_ORDER_IMPORT_DRAFT_VERSION = 1 as const;
 
 export const PDF_ORDER_IMPORT_RETURN_PATH = "/iml/orders/import?mode=pdf";
 
-export type PdfOrderImportDraftMatchedProduct = {
-  id: number;
-  ig_code: string | null;
-  client_code: string | null;
-  client_name: string | null;
-  ig_short_name: string | null;
-};
-
 export type PdfOrderImportDraftRow = {
   itemNo: string;
   description: string;
@@ -25,8 +17,6 @@ export type PdfOrderImportDraftRow = {
   productId: string;
   productLabel: string | null;
   matchedBy: "client_code" | "ig_code" | null;
-  /** Snapshot z párování — pro select i když produkt není u zákazníka objednávky. */
-  matchedProduct?: PdfOrderImportDraftMatchedProduct | null;
   source: "pdf" | "manual";
 };
 

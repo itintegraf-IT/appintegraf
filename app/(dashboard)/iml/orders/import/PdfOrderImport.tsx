@@ -7,14 +7,7 @@ import { FileText, Upload, AlertTriangle, Plus } from "lucide-react";
 import { ORDER_PDF_TEMPLATES } from "@/lib/iml/order-pdf/registry";
 import { CONFIRM_WITHOUT_JOB_NUMBER_MESSAGE } from "@/lib/iml/order-job-number";
 import ImlProductCombobox from "@/app/(dashboard)/iml/_components/ImlProductCombobox";
-import {
-  formatProductLabel,
-  type ImlSearchableProduct,
-} from "@/lib/iml-product-search";
-import {
-  buildMatchedProductSelectOption,
-  type MatchedProductSnapshot,
-} from "@/lib/iml/order-pdf/product-match";
+import type { ImlSearchableProduct } from "@/lib/iml-product-search";
 import {
   clearPdfOrderImportDraft,
   loadPdfOrderImportDraft,
@@ -45,7 +38,6 @@ type PreviewItem = {
   productId: number | null;
   productLabel: string | null;
   matchedBy: "client_code" | "ig_code" | null;
-  matchedProduct: MatchedProductSnapshot | null;
 };
 
 type PreviewResponse = {
@@ -75,7 +67,6 @@ type EditableRow = {
   productId: string;
   productLabel: string | null;
   matchedBy: "client_code" | "ig_code" | null;
-  matchedProduct: MatchedProductSnapshot | null;
   source: "pdf" | "manual";
 };
 
@@ -93,6 +84,10 @@ function nextItemNo(rows: EditableRow[]): string {
   return String(max + 1).padStart(5, "0");
 }
 
+function productDisplayLabel(p: ProductOption): string {
+  return p.client_name || p.ig_short_name || p.ig_code || `#${p.id}`;
+}
+
 function emptyManualRow(existing: EditableRow[]): EditableRow {
   return {
     itemNo: nextItemNo(existing),
@@ -105,7 +100,6 @@ function emptyManualRow(existing: EditableRow[]): EditableRow {
     productId: "",
     productLabel: null,
     matchedBy: null,
-    matchedProduct: null,
     source: "manual",
   };
 }
@@ -115,7 +109,6 @@ export function PdfOrderImport() {
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const restoreDoneRef = useRef(false);
-  const hydratedProductIdsRef = useRef<Set<number>>(new Set());
   const [templateKey, setTemplateKey] = useState("auto");
   const [file, setFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -171,12 +164,7 @@ export function PdfOrderImport() {
     setTemplateKey(draft.templateKey);
     setForm(draft.form);
     setConfirmedWithoutJobNumber(draft.confirmedWithoutJobNumber);
-    setRows(
-      draft.rows.map((r) => ({
-        ...r,
-        matchedProduct: r.matchedProduct ?? null,
-      }))
-    );
+    setRows(draft.rows);
     setPreview(draft.preview as PreviewResponse);
     setWarnings(draft.warnings);
     setDuplicate(draft.duplicate);
@@ -224,14 +212,7 @@ export function PdfOrderImport() {
       }
       if (!product || cancelled) return;
 
-      const snapshot: MatchedProductSnapshot = {
-        id: product.id,
-        ig_code: product.ig_code,
-        client_code: product.client_code,
-        client_name: product.client_name,
-        ig_short_name: product.ig_short_name,
-      };
-      const label = formatProductLabel(snapshot);
+      const label = productDisplayLabel(product);
       setRows((prev) => {
         const targetIndex = pendingAssign.itemNo
           ? prev.findIndex((r) => r.itemNo === pendingAssign.itemNo && r.source === "manual")
@@ -247,7 +228,6 @@ export function PdfOrderImport() {
           yourMaterialNo: current.yourMaterialNo || product!.ig_code,
           customerMaterialNo: current.customerMaterialNo || product!.client_code,
           matchedBy: null,
-          matchedProduct: snapshot,
         };
         return next;
       });
@@ -273,7 +253,6 @@ export function PdfOrderImport() {
               yourMaterialNo: current.yourMaterialNo || product!.ig_code,
               customerMaterialNo: current.customerMaterialNo || product!.client_code,
               matchedBy: null,
-              matchedProduct: snapshot,
             };
             return next;
           })(),
@@ -293,71 +272,8 @@ export function PdfOrderImport() {
     [customerProducts]
   );
 
-  const productIdsNeedingHydration = useMemo(() => {
-    const ids: number[] = [];
-    for (const r of rows) {
-      const id = r.productId ? parseInt(r.productId, 10) : NaN;
-      if (
-        Number.isFinite(id) &&
-        !customerProductIds.has(id) &&
-        !hydratedProductIdsRef.current.has(id) &&
-        (r.matchedProduct == null || r.matchedProduct.id !== id)
-      ) {
-        ids.push(id);
-      }
-    }
-    return [...new Set(ids)].sort((a, b) => a - b).join(",");
-  }, [rows, customerProductIds]);
-
-  /** Doplní matchedProduct u řádků spárovaných mimo seznam zákazníka (starý draft). */
-  useEffect(() => {
-    if (!productIdsNeedingHydration) return;
-    const ids = productIdsNeedingHydration.split(",").map((s) => parseInt(s, 10));
-    for (const id of ids) hydratedProductIdsRef.current.add(id);
-    let cancelled = false;
-    void (async () => {
-      const updates = new Map<number, MatchedProductSnapshot>();
-      await Promise.all(
-        ids.map(async (id) => {
-          try {
-            const res = await fetch(`/api/iml/products/${id}`);
-            if (!res.ok) return;
-            const data = await res.json();
-            updates.set(id, {
-              id: data.id,
-              ig_code: data.ig_code ?? null,
-              client_code: data.client_code ?? null,
-              client_name: data.client_name ?? null,
-              ig_short_name: data.ig_short_name ?? null,
-            });
-          } catch {
-            /* ignore */
-          }
-        })
-      );
-      if (cancelled || updates.size === 0) return;
-      setRows((prev) =>
-        prev.map((r) => {
-          const id = r.productId ? parseInt(r.productId, 10) : NaN;
-          const snap = updates.get(id);
-          if (!snap) return r;
-          return {
-            ...r,
-            matchedProduct: snap,
-            productLabel: formatProductLabel(snap),
-          };
-        })
-      );
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [productIdsNeedingHydration]);
-
   const acceptFile = (f: File | null) => {
     clearPdfOrderImportDraft();
-    hydratedProductIdsRef.current = new Set();
     setRestoredBanner(false);
     setPendingAssign(null);
     setFile(f);
@@ -414,7 +330,6 @@ export function PdfOrderImport() {
           productId: it.productId != null ? String(it.productId) : "",
           productLabel: it.productLabel,
           matchedBy: it.matchedBy,
-          matchedProduct: it.matchedProduct ?? null,
           source: "pdf" as const,
         }))
       );
@@ -431,42 +346,19 @@ export function PdfOrderImport() {
       const current = next[index];
       if (!current) return prev;
       let updated: EditableRow = { ...current, [key]: value };
-      if (key === "productId") {
-        if (!value) {
+      if (key === "productId" && current.source === "manual") {
+        const pid = parseInt(value, 10);
+        const p = customerProducts.find((x) => x.id === pid);
+        if (p) {
+          const label = productDisplayLabel(p);
           updated = {
             ...updated,
-            productLabel: null,
+            description: current.description.trim() ? current.description : label,
+            yourMaterialNo: current.yourMaterialNo || p.ig_code,
+            customerMaterialNo: current.customerMaterialNo || p.client_code,
+            productLabel: label,
             matchedBy: null,
-            matchedProduct: null,
           };
-        } else {
-          const pid = parseInt(value, 10);
-          const p = customerProducts.find((x) => x.id === pid);
-          if (p) {
-            const snapshot: MatchedProductSnapshot = {
-              id: p.id,
-              ig_code: p.ig_code,
-              client_code: p.client_code,
-              client_name: p.client_name,
-              ig_short_name: p.ig_short_name,
-            };
-            const label = formatProductLabel(snapshot);
-            updated = {
-              ...updated,
-              productLabel: label,
-              matchedBy: null,
-              matchedProduct: snapshot,
-              ...(current.source === "manual"
-                ? {
-                    description: current.description.trim()
-                      ? current.description
-                      : label,
-                    yourMaterialNo: current.yourMaterialNo || p.ig_code,
-                    customerMaterialNo: current.customerMaterialNo || p.client_code,
-                  }
-                : {}),
-            };
-          }
         }
       }
       next[index] = updated;
@@ -559,16 +451,17 @@ export function PdfOrderImport() {
     const showFallbackOption = selectedId != null && !customerProductIds.has(selectedId);
     const rowProducts: ImlSearchableProduct[] = showFallbackOption
       ? [
-          buildMatchedProductSelectOption(selectedId!, row.matchedProduct, row),
+          {
+            id: selectedId!,
+            ig_code: row.yourMaterialNo,
+            client_code: row.customerMaterialNo,
+            client_name: row.productLabel,
+            ig_short_name: row.productLabel,
+          },
           ...customerProducts,
         ]
       : customerProducts;
-    const searchHint =
-      row.matchedProduct?.ig_code?.trim() ||
-      row.yourMaterialNo?.trim() ||
-      row.customerMaterialNo?.trim() ||
-      row.matchedProduct?.client_code?.trim() ||
-      "";
+    const searchHint = row.yourMaterialNo?.trim() || row.customerMaterialNo?.trim() || "";
     return (
       <tr
         key={`${row.source}-${row.itemNo}-${index}`}
