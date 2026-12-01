@@ -1,8 +1,18 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
-import { Eye, Pencil, Trash2, Download, Printer } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Download,
+  Eye,
+  Pencil,
+  Printer,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { ImlVariableExportModal } from "./ImlVariableExportModal";
 import { ImlOrderTemplateExportButton } from "./ImlOrderTemplateExportButton";
 import { useListFilters } from "@/lib/navigation/use-list-filters";
@@ -12,10 +22,18 @@ import {
   IML_ORDER_STATUS_EXPORTED,
   imlOrderStatusLabel,
 } from "@/lib/iml-constants";
+import {
+  isOrderListSortKey,
+  type OrderListSortDir,
+  type OrderListSortKey,
+} from "@/lib/iml/order-list-query";
 
 const ORDER_LIST_FILTER_DEFAULTS = {
   customer_id: "",
   status: "",
+  search: "",
+  sort: "",
+  dir: "",
 };
 
 type ListMeta = {
@@ -55,14 +73,68 @@ function isSelectableForExport(status: string): boolean {
   return status !== IML_ORDER_STATUS_EXPORTED;
 }
 
+function OrderSortHeader({
+  label,
+  column,
+  sort,
+  dir,
+  onCycle,
+  align = "left",
+}: {
+  label: string;
+  column: OrderListSortKey;
+  sort: string;
+  dir: string;
+  onCycle: (column: OrderListSortKey) => void;
+  align?: "left" | "right";
+}) {
+  const active = sort === column && (dir === "asc" || dir === "desc");
+  const sortDir = (active ? dir : "") as OrderListSortDir | "";
+  const Icon =
+    sortDir === "asc" ? ArrowUp : sortDir === "desc" ? ArrowDown : ArrowUpDown;
+  return (
+    <th
+      className={`px-3 py-3 text-xs font-semibold text-gray-700 ${
+        align === "right" ? "text-right" : "text-left"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => onCycle(column)}
+        className={`inline-flex items-center gap-1 hover:text-red-700 ${
+          active ? "text-red-700" : "text-gray-700"
+        } ${align === "right" ? "flex-row-reverse" : ""}`}
+        title={
+          sortDir === "asc"
+            ? "Seřazeno vzestupně — klik pro sestupně"
+            : sortDir === "desc"
+              ? "Seřazeno sestupně — klik pro výchozí"
+              : "Kliknutím seřadit"
+        }
+      >
+        {label}
+        <Icon
+          className={`h-3.5 w-3.5 ${active ? "text-red-700" : "text-gray-400"}`}
+          aria-hidden
+        />
+      </button>
+    </th>
+  );
+}
+
 export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
-  const { filters, setFilter, listHref } = useListFilters({
+  const { filters, setFilter, setFilters, listHref } = useListFilters({
     defaults: ORDER_LIST_FILTER_DEFAULTS,
   });
 
   const filterCustomer = filters.customer_id;
   const filterStatus = filters.status;
+  const search = filters.search;
+  const filterSort = filters.sort;
+  const filterDir = filters.dir;
 
+  const [searchInput, setSearchInput] = useState(search);
+  const searchFocusedRef = useRef(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,18 +145,52 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [statusSavingId, setStatusSavingId] = useState<number | null>(null);
 
+  useEffect(() => {
+    if (searchFocusedRef.current) return;
+    setSearchInput(search);
+  }, [search]);
+
+  useEffect(() => {
+    if (searchInput === search) return;
+    const t = setTimeout(() => setFilter("search", searchInput), 300);
+    return () => clearTimeout(t);
+  }, [searchInput, search, setFilter]);
+
+  const cycleSort = useCallback(
+    (columnId: OrderListSortKey) => {
+      if (!isOrderListSortKey(columnId)) return;
+      if (filterSort !== columnId) {
+        setFilters({ sort: columnId, dir: "asc" });
+        return;
+      }
+      if (filterDir === "asc") {
+        setFilters({ sort: columnId, dir: "desc" });
+        return;
+      }
+      if (filterDir === "desc") {
+        setFilters({ sort: "", dir: "" });
+        return;
+      }
+      setFilters({ sort: columnId, dir: "asc" });
+    },
+    [filterSort, filterDir, setFilters]
+  );
+
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     const params = new URLSearchParams();
     if (filterCustomer) params.set("customer_id", filterCustomer);
     if (filterStatus) params.set("status", filterStatus);
+    if (search) params.set("search", search);
+    if (filterSort) params.set("sort", filterSort);
+    if (filterDir) params.set("dir", filterDir);
     const res = await fetch(`/api/iml/orders?${params}`);
     if (res.ok) {
       const data = await res.json();
       setOrders(data.orders ?? []);
     }
     setLoading(false);
-  }, [filterCustomer, filterStatus]);
+  }, [filterCustomer, filterStatus, search, filterSort, filterDir]);
 
   useEffect(() => {
     fetch("/api/iml/customers")
@@ -179,10 +285,28 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void fetchOrders();
+            if (searchInput !== search) setFilter("search", searchInput);
+            else void fetchOrders();
           }}
           className="flex flex-wrap gap-3"
         >
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="search"
+              placeholder="Hledat číslo / zakázku / zákazníka…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              onFocus={() => {
+                searchFocusedRef.current = true;
+              }}
+              onBlur={() => {
+                searchFocusedRef.current = false;
+                if (searchInput !== search) setFilter("search", searchInput);
+              }}
+              className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm"
+            />
+          </div>
           <select
             value={filterCustomer}
             onChange={(e) => setFilter("customer_id", e.target.value)}
@@ -211,7 +335,7 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
             type="submit"
             className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
           >
-            Filtrovat
+            Hledat
           </button>
           {canRead && (
             <>
@@ -272,18 +396,61 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                 )}
               </th>
               <th className="w-14 px-2 py-3 text-left text-xs font-semibold text-gray-700">Náhled</th>
-              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Číslo</th>
-              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Zakázka</th>
-              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Zákazník</th>
-              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Přijato</th>
-              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Expedice</th>
-              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Stav</th>
+              <OrderSortHeader
+                label="Číslo"
+                column="order_number"
+                sort={filterSort}
+                dir={filterDir}
+                onCycle={cycleSort}
+              />
+              <OrderSortHeader
+                label="Zakázka"
+                column="job_number"
+                sort={filterSort}
+                dir={filterDir}
+                onCycle={cycleSort}
+              />
+              <OrderSortHeader
+                label="Zákazník"
+                column="customer"
+                sort={filterSort}
+                dir={filterDir}
+                onCycle={cycleSort}
+              />
+              <OrderSortHeader
+                label="Přijato"
+                column="order_date"
+                sort={filterSort}
+                dir={filterDir}
+                onCycle={cycleSort}
+              />
+              <OrderSortHeader
+                label="Expedice"
+                column="expected_ship_date"
+                sort={filterSort}
+                dir={filterDir}
+                onCycle={cycleSort}
+              />
+              <OrderSortHeader
+                label="Stav"
+                column="status"
+                sort={filterSort}
+                dir={filterDir}
+                onCycle={cycleSort}
+              />
               <th className="px-3 py-3 text-right text-xs font-semibold text-gray-700">Ks</th>
               <th className="max-w-[140px] px-3 py-3 text-left text-xs font-semibold text-gray-700">
                 Produkt / formát
               </th>
               <th className="max-w-[180px] px-3 py-3 text-left text-xs font-semibold text-gray-700">Pantone</th>
-              <th className="px-3 py-3 text-right text-xs font-semibold text-gray-700">Celkem</th>
+              <OrderSortHeader
+                label="Celkem"
+                column="total"
+                sort={filterSort}
+                dir={filterDir}
+                onCycle={cycleSort}
+                align="right"
+              />
               <th className="min-w-[200px] px-3 py-3 text-right text-xs font-semibold text-gray-700">Akce</th>
             </tr>
           </thead>

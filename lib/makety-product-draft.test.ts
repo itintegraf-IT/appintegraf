@@ -25,6 +25,46 @@ describe("buildMaketyProductDraft client_name", () => {
     expect(draft.client_name).toBe("Piknik vejce duo pikant");
   });
 
+  it("negeneruje ig_short_name jako Grafika {kód}", () => {
+    const draft = buildMaketyProductDraft({
+      customer_id: 1,
+      product_id: null,
+      die_cut_id: null,
+      label_code: "02-01-518",
+      body: "v příloze posílám další grafiku",
+    });
+    expect(draft.ig_short_name).toBeNull();
+  });
+
+  it("nekopíruje body do production_notes", () => {
+    const draft = buildMaketyProductDraft({
+      customer_id: 1,
+      product_id: null,
+      die_cut_id: null,
+      label_code: "02-01-518",
+      body: "v příloze posílám další grafiku pro Delimax. Pozor!",
+    });
+    expect(draft.production_notes).toBeNull();
+  });
+
+  it("ponechá ig_short_name z napojeného produktu", () => {
+    const draft = buildMaketyProductDraft({
+      customer_id: 1,
+      product_id: 10,
+      die_cut_id: null,
+      label_code: "02-01-518",
+      body: "x",
+      product: {
+        ig_code: "02-01-518",
+        client_code: null,
+        ig_short_name: "Existující zkratka",
+        client_name: null,
+      },
+    });
+    expect(draft.ig_short_name).toBe("Existující zkratka");
+    expect(draft.production_notes).toBeNull();
+  });
+
   it("bez product_name fallback na product.client_name", () => {
     const draft = buildMaketyProductDraft({
       customer_id: 1,
@@ -106,8 +146,9 @@ describe("supplementProductFromDraft", () => {
     );
     expect(update.client_code).toBeUndefined();
     expect(update.client_name).toBeUndefined();
-    expect(update.ig_short_name).toBe(draft.ig_short_name);
-    expect(update.production_notes).toBe(draft.production_notes);
+    // Draft už nedoplňuje umělé ig_short_name / production_notes z body.
+    expect(update.ig_short_name).toBeUndefined();
+    expect(update.production_notes).toBeUndefined();
     expect(update.iml_die_cuts).toEqual({ connect: { id: 5 } });
     expect(update.iml_customers).toEqual({ connect: { id: 2 } });
   });

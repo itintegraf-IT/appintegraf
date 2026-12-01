@@ -103,10 +103,10 @@ export function buildMaketyProductDraft(input: {
     input.product?.ig_code?.trim() ||
     null;
   const client_code = input.product?.client_code?.trim() || ig_code;
-  const ig_short_name =
-    input.product?.ig_short_name?.trim() ||
-    (ig_code ? `Grafika ${ig_code}` : null);
-  const production_notes = input.body.trim().slice(0, 5000) || null;
+  // Zkrácený název jen z katalogu — ne generovat „Grafika {kód}“.
+  const ig_short_name = input.product?.ig_short_name?.trim() || null;
+  // Popis zadání grafiky (body) není výrobní poznámka IML — nekopírovat.
+  const production_notes = null;
   const client_name =
     input.product_name?.trim() ||
     input.product?.client_name?.trim() ||

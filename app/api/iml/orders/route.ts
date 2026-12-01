@@ -13,6 +13,10 @@ import {
   validateOrderItemsProductStatus,
 } from "@/lib/iml-order-utils";
 import { requireJobNumberOrConfirm } from "@/lib/iml/order-job-number";
+import {
+  buildOrderListOrderBy,
+  buildOrderListWhere,
+} from "@/lib/iml/order-list-query";
 
 function parseOptionalDate(v: unknown): Date | null {
   if (v == null || v === "") return null;
@@ -32,16 +36,19 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url);
-  const customerId = searchParams.get("customer_id");
-  const status = searchParams.get("status");
-
-  const where: Record<string, unknown> = {};
-  if (customerId) where.customer_id = parseInt(customerId, 10);
-  if (status) where.status = status;
+  const where = buildOrderListWhere({
+    customerId: searchParams.get("customer_id"),
+    status: searchParams.get("status"),
+    search: searchParams.get("search"),
+  });
+  const orderBy = buildOrderListOrderBy(
+    searchParams.get("sort"),
+    searchParams.get("dir")
+  );
 
   const orders = await prisma.iml_orders.findMany({
     where,
-    orderBy: { order_date: "desc" },
+    orderBy,
     take: 200,
     include: {
       iml_customers: { select: { id: true, name: true } },
