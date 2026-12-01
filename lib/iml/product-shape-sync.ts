@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
+import {
+  formatDieCutToolCodeForStorage,
+  imlToolDisplayCode,
+} from "@/lib/iml/product-list-columns";
 
 /** Denormalizovaná pole produktu z tvaru / nástroje / montáže (Cicero, XML). Bez FK. */
 export type ShapeSyncScalars = {
@@ -16,6 +20,7 @@ export type ShapeSyncScalars = {
 /**
  * Denormalizovaná pole produktu z tvaru / nástroje / montáže.
  * FK (`shape_id` atd.) sem nepatří — Prisma 7 je chce přes relations.
+ * `die_cut_tool_code` = vybraný nástroj [/ ALT_1], stejně jako na kartě produktu.
  */
 export async function buildProductFieldsFromShapeSelection(params: {
   shapeId: number | null;
@@ -30,7 +35,18 @@ export async function buildProductFieldsFromShapeSelection(params: {
 
   const shape = await prisma.iml_shape_catalog.findUnique({
     where: { id: params.shapeId },
-    select: { shape_code: true, width_mm: true, height_mm: true },
+    select: {
+      shape_code: true,
+      width_mm: true,
+      height_mm: true,
+      tool_assignments: {
+        where: { priority: "ALT_1" },
+        take: 1,
+        select: {
+          tool: { select: { tool_code_orig: true, tool_code_new: true } },
+        },
+      },
+    },
   });
   if (!shape) return data;
 
@@ -39,13 +55,18 @@ export async function buildProductFieldsFromShapeSelection(params: {
   data.format_height_mm = shape.height_mm;
   data.product_format = `${Number(shape.width_mm)}×${Number(shape.height_mm)}`;
 
+  const altCode = imlToolDisplayCode(shape.tool_assignments?.[0]?.tool);
+
   if (params.toolId != null) {
     const tool = await prisma.iml_tool_catalog.findUnique({
       where: { id: params.toolId },
       select: { tool_code_orig: true, tool_code_new: true },
     });
     if (tool) {
-      data.die_cut_tool_code = tool.tool_code_orig || tool.tool_code_new;
+      data.die_cut_tool_code = formatDieCutToolCodeForStorage(
+        tool.tool_code_orig || tool.tool_code_new,
+        altCode
+      );
     }
   } else {
     data.die_cut_tool_code = null;
@@ -72,7 +93,7 @@ export async function buildProductFieldsFromShapeSelection(params: {
       data.positions_on_sheet = count;
       data.labels_per_sheet = count;
       if (imp.is_cut_only && params.toolId == null) {
-        data.die_cut_tool_code = "Řezání";
+        data.die_cut_tool_code = formatDieCutToolCodeForStorage("Řezání", altCode);
       }
     }
   }
@@ -278,20 +299,45 @@ export async function resyncProductsForShape(shapeId: number): Promise<number> {
   return updated;
 }
 
-/** Obnoví die_cut_tool_code u produktů s daným selected_tool_id. */
+/** Obnoví die_cut_tool_code u produktů s daným selected_tool_id (včetně ALT_1). */
 export async function resyncProductsForTool(toolId: number): Promise<number> {
+  const products = await prisma.iml_products.findMany({
+    where: { selected_tool_id: toolId },
+    select: { id: true, shape_id: true, selected_imposition_id: true },
+  });
+  if (products.length === 0) return 0;
+
   const tool = await prisma.iml_tool_catalog.findUnique({
     where: { id: toolId },
     select: { tool_code_orig: true, tool_code_new: true },
   });
   if (!tool) return 0;
 
-  const code = tool.tool_code_orig || tool.tool_code_new;
-  const result = await prisma.iml_products.updateMany({
-    where: { selected_tool_id: toolId },
-    data: { die_cut_tool_code: code },
-  });
-  return result.count;
+  const fallbackCode = tool.tool_code_orig || tool.tool_code_new;
+  let updated = 0;
+
+  for (const product of products) {
+    if (product.shape_id == null) {
+      await prisma.iml_products.update({
+        where: { id: product.id },
+        data: { die_cut_tool_code: fallbackCode },
+      });
+      updated++;
+      continue;
+    }
+    const scalars = await buildProductFieldsFromShapeSelection({
+      shapeId: product.shape_id,
+      toolId,
+      impositionId: product.selected_imposition_id,
+    });
+    await prisma.iml_products.update({
+      where: { id: product.id },
+      data: { die_cut_tool_code: scalars.die_cut_tool_code ?? fallbackCode },
+    });
+    updated++;
+  }
+
+  return updated;
 }
 
 /** Obnoví montážní skaláry u produktů s daným selected_imposition_id (užitek dle shape_id). */

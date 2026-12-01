@@ -11,6 +11,8 @@ import {
   parseStoredColumnWidths,
   getDefaultColumnWidth,
   formatDieCutToolListCell,
+  formatDieCutToolCodeForStorage,
+  formatDieCutToolListCellFromProduct,
   dieCutToolListCellTitle,
   altDieCutToolCodeFromShape,
 } from "./product-list-columns";
@@ -25,6 +27,37 @@ describe("formatDieCutToolListCell", () => {
     expect(formatDieCutToolListCell("A43A", null)).toBe("A43A");
     expect(formatDieCutToolListCell("A43A", "A43A")).toBe("A43A");
     expect(formatDieCutToolListCell("", "")).toBe("-");
+  });
+
+  it("storage vrací null místo pomlčky", () => {
+    expect(formatDieCutToolCodeForStorage("0028A", "M-06")).toBe("0028A / M-06");
+    expect(formatDieCutToolCodeForStorage("", "")).toBeNull();
+  });
+
+  it("FromProduct nepřidá ALT, když je už v uloženém poli", () => {
+    expect(
+      formatDieCutToolListCellFromProduct({
+        die_cut_tool_code: "0028A / M-06",
+        iml_shape_catalog: {
+          tool_assignments: [
+            { tool: { tool_code_orig: "M-06", tool_code_new: null } },
+          ],
+        },
+      })
+    ).toBe("0028A / M-06");
+  });
+
+  it("FromProduct doplní ALT u starého single-code pole", () => {
+    expect(
+      formatDieCutToolListCellFromProduct({
+        die_cut_tool_code: "0028A",
+        iml_shape_catalog: {
+          tool_assignments: [
+            { tool: { tool_code_orig: "M-06", tool_code_new: null } },
+          ],
+        },
+      })
+    ).toBe("0028A / M-06");
   });
 
   it("tooltip s popisky při obou kódech", () => {

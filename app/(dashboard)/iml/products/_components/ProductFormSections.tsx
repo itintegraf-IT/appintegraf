@@ -21,6 +21,10 @@ import {
   imlItemStatusLabel,
 } from "@/lib/iml-constants";
 import { formatProductFormatFromMm } from "@/lib/iml/product-format";
+import {
+  formatDieCutToolCodeForStorage,
+  imlToolDisplayCode,
+} from "@/lib/iml/product-list-columns";
 import { MaterialSelect } from "../../_components/MaterialSelect";
 import ProductPantoneEditor, {
   type ProductColorRow,
@@ -232,11 +236,15 @@ export default function ProductFormSections({
     const primary =
       shape.tool_assignments.find((a) => a.priority === "PRIMARY") ??
       shape.tool_assignments[0];
+    const alt = shape.tool_assignments.find((a) => a.priority === "ALT_1");
     if (primary) {
       setField("selected_tool_id", String(primary.tool.id));
       setField(
         "die_cut_tool_code",
-        primary.tool.tool_code_orig || primary.tool.tool_code_new
+        formatDieCutToolCodeForStorage(
+          imlToolDisplayCode(primary.tool),
+          imlToolDisplayCode(alt?.tool)
+        ) ?? ""
       );
       setField("selected_imposition_id", "");
       setField("assembly_code", "");
@@ -260,8 +268,15 @@ export default function ProductFormSections({
     setField("positions_on_sheet", "");
     setField("labels_per_sheet", "");
     const a = shapeTools.find((x) => String(x.tool.id) === idStr);
+    const alt = shapeTools.find((x) => x.priority === "ALT_1");
     if (a) {
-      setField("die_cut_tool_code", a.tool.tool_code_orig || a.tool.tool_code_new);
+      setField(
+        "die_cut_tool_code",
+        formatDieCutToolCodeForStorage(
+          imlToolDisplayCode(a.tool),
+          imlToolDisplayCode(alt?.tool)
+        ) ?? ""
+      );
     } else if (!idStr) {
       setField("die_cut_tool_code", "");
     }

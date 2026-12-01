@@ -289,6 +289,25 @@ export function formatDieCutToolListCell(
   return `${p} / ${a}`;
 }
 
+/** Pro DB / sync: stejný formát jako buňka, prázdné → null (ne „-“). */
+export function formatDieCutToolCodeForStorage(
+  primary: string | null | undefined,
+  alt: string | null | undefined
+): string | null {
+  const formatted = formatDieCutToolListCell(primary, alt);
+  return formatted === "-" ? null : formatted;
+}
+
+/** Primární kód z uloženého pole (část před „ / “). */
+export function primaryDieCutToolCodeFromStored(
+  stored: string | null | undefined
+): string | null {
+  const s = (stored ?? "").trim();
+  if (!s) return null;
+  const idx = s.indexOf(" / ");
+  return (idx === -1 ? s : s.slice(0, idx)).trim() || null;
+}
+
 /** Tooltip pro sloupec výsekového nástroje. */
 export function dieCutToolListCellTitle(
   primary: string | null | undefined,
@@ -302,14 +321,27 @@ export function dieCutToolListCellTitle(
   return a || undefined;
 }
 
-export function formatDieCutToolListCellFromProduct(row: ProductListRow): string {
+type DieCutToolListSource = Pick<ProductListRow, "die_cut_tool_code" | "iml_shape_catalog">;
+
+export function formatDieCutToolListCellFromProduct(row: DieCutToolListSource): string {
+  const stored = (row.die_cut_tool_code ?? "").trim();
+  // Sync už ukládá „PRIMARY / ALT_1“ — nepřidávat ALT znovu.
+  if (stored.includes(" / ")) return stored;
   return formatDieCutToolListCell(
     row.die_cut_tool_code,
     altDieCutToolCodeFromShape(row.iml_shape_catalog)
   );
 }
 
-export function dieCutToolListCellTitleFromProduct(row: ProductListRow): string | undefined {
+export function dieCutToolListCellTitleFromProduct(
+  row: DieCutToolListSource
+): string | undefined {
+  const stored = (row.die_cut_tool_code ?? "").trim();
+  if (stored.includes(" / ")) {
+    const [p, ...rest] = stored.split(" / ").map((s) => s.trim()).filter(Boolean);
+    const a = rest.join(" / ") || null;
+    return dieCutToolListCellTitle(p, a);
+  }
   return dieCutToolListCellTitle(
     row.die_cut_tool_code,
     altDieCutToolCodeFromShape(row.iml_shape_catalog)

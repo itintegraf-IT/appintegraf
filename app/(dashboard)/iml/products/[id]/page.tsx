@@ -35,8 +35,7 @@ import {
 } from "@/lib/iml-constants";
 import { formatProductFormatFromMm } from "@/lib/iml/product-format";
 import {
-  altDieCutToolCodeFromShape,
-  formatDieCutToolListCell,
+  formatDieCutToolListCellFromProduct,
 } from "@/lib/iml/product-list-columns";
 import { formatPrintColorsSummaryForDisplay } from "@/lib/iml-print-colors-summary";
 import { normalizePantoneCode, resolvePantoneSwatchHex } from "@/lib/iml-pantone";
@@ -200,10 +199,10 @@ export default async function ImlProductDetailPage({
           <InfoField label="Kód tvaru etikety" value={fmt(product.label_shape_code)} />
           <InfoField
             label="Kód výsekového nástroje"
-            value={formatDieCutToolListCell(
-              product.die_cut_tool_code,
-              altDieCutToolCodeFromShape(product.iml_shape_catalog)
-            )}
+            value={formatDieCutToolListCellFromProduct({
+              die_cut_tool_code: product.die_cut_tool_code,
+              iml_shape_catalog: product.iml_shape_catalog,
+            })}
           />
           <InfoField label="Kód montáže" value={fmt(product.assembly_code)} />
           <InfoField label="Pozic na archu" value={fmtNum(product.positions_on_sheet)} />

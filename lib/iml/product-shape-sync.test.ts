@@ -99,6 +99,7 @@ describe("buildProductFieldsFromShapeSelection po validaci", () => {
       shape_code: "014-IML-LID",
       width_mm: 114.2,
       height_mm: 114.2,
+      tool_assignments: [],
     });
     findTool.mockResolvedValue({
       tool_code_orig: "0009A",
@@ -123,5 +124,34 @@ describe("buildProductFieldsFromShapeSelection po validaci", () => {
     expect(synced.positions_on_sheet).toBe(48);
     expect(synced.labels_per_sheet).toBe(48);
     expect(synced.product_format).toBe("114.2×114.2");
+  });
+
+  it("die_cut_tool_code spojí vybraný nástroj s ALT_1", async () => {
+    findShape.mockResolvedValue({
+      shape_code: "GTBP",
+      width_mm: 50,
+      height_mm: 50,
+      tool_assignments: [
+        { tool: { tool_code_orig: "M-06", tool_code_new: "IML006" } },
+      ],
+    });
+    findTool.mockResolvedValue({
+      tool_code_orig: "0028A",
+      tool_code_new: "IML028",
+    });
+    findImposition.mockResolvedValue({
+      imposition_code: "0028A-SOLO",
+      positions_count: 12,
+      is_cut_only: false,
+      shapes: [],
+    });
+
+    const synced = await buildProductFieldsFromShapeSelection({
+      shapeId: 2,
+      toolId: 11,
+      impositionId: 21,
+    });
+
+    expect(synced.die_cut_tool_code).toBe("0028A / M-06");
   });
 });
