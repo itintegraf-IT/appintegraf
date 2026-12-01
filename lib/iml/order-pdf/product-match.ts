@@ -68,3 +68,55 @@ export function matchProductByCodes(
 export function productLabel(p: ProductCodeRow): string {
   return `${p.ig_code ?? `#${p.id}`} — ${p.client_name ?? p.ig_short_name ?? "Bez názvu"}`;
 }
+
+/** Snapshot spárovaného produktu pro UI select (i mimo seznam zákazníka objednávky). */
+export type MatchedProductSnapshot = {
+  id: number;
+  ig_code: string | null;
+  client_code: string | null;
+  client_name: string | null;
+  ig_short_name: string | null;
+};
+
+export function toMatchedProductSnapshot(p: ProductCodeRow): MatchedProductSnapshot {
+  return {
+    id: p.id,
+    ig_code: p.ig_code,
+    client_code: p.client_code,
+    client_name: p.client_name,
+    ig_short_name: p.ig_short_name,
+  };
+}
+
+/**
+ * Option do product selectu, když spárovaný produkt není v seznamu zákazníka objednávky.
+ * Preferuje snapshot z API; u starých draftů oddělí kód z productLabel.
+ */
+export function buildMatchedProductSelectOption(
+  productId: number,
+  matched: MatchedProductSnapshot | null | undefined,
+  row: {
+    yourMaterialNo?: string | null;
+    customerMaterialNo?: string | null;
+    productLabel?: string | null;
+  }
+): MatchedProductSnapshot {
+  if (matched && matched.id === productId) {
+    return { ...matched };
+  }
+  const label = row.productLabel?.trim() ?? "";
+  const sep = label.indexOf(" — ");
+  const fromLabelCode = sep > 0 ? label.slice(0, sep).trim() : "";
+  const fromLabelName = sep > 0 ? label.slice(sep + 3).trim() : label;
+  const ig =
+    row.yourMaterialNo?.trim() ||
+    (fromLabelCode && !fromLabelCode.startsWith("#") ? fromLabelCode : null) ||
+    null;
+  return {
+    id: productId,
+    ig_code: ig,
+    client_code: row.customerMaterialNo?.trim() || null,
+    client_name: fromLabelName || null,
+    ig_short_name: null,
+  };
+}

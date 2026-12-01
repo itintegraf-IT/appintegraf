@@ -12,6 +12,8 @@ import {
   buildProductCodeIndexes,
   matchProductByCodes,
   productLabel,
+  toMatchedProductSnapshot,
+  type MatchedProductSnapshot,
 } from "@/lib/iml/order-pdf/product-match";
 import { requireJobNumberOrConfirm } from "@/lib/iml/order-job-number";
 
@@ -35,6 +37,7 @@ type PreviewItem = {
   productId: number | null;
   productLabel: string | null;
   matchedBy: "client_code" | "ig_code" | null;
+  matchedProduct: MatchedProductSnapshot | null;
 };
 
 async function handlePreview(req: NextRequest): Promise<NextResponse> {
@@ -117,6 +120,7 @@ async function handlePreview(req: NextRequest): Promise<NextResponse> {
       productId: matched?.id ?? null,
       productLabel: matched ? productLabel(matched) : null,
       matchedBy,
+      matchedProduct: matched ? toMatchedProductSnapshot(matched) : null,
     };
   });
 
