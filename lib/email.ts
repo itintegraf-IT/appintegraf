@@ -813,8 +813,8 @@ export type SendMaketySoftproofEmailParams = {
   templateOverride?: SoftproofTemplate;
   /** Volitelná příloha (malé soubory); jinak stačí odkaz. */
   attachment?: { filename: string; content: Buffer; contentType: string };
-  /** Prefix předmětu (např. „Připomínka: “). */
-  subjectPrefix?: string;
+  /** Použít šablonu připomínky (jiný předmět + úvod). */
+  asReminder?: boolean;
 };
 
 /**
@@ -851,6 +851,7 @@ export async function sendMaketySoftproofEmail(
     template,
     vars,
     extraMessage: params.message,
+    variant: params.asReminder ? "reminder" : "initial",
     previewImageCid:
       params.attachment?.contentType.startsWith("image/") ? "softproof-preview" : undefined,
     previewPdfNote:
@@ -876,7 +877,7 @@ export async function sendMaketySoftproofEmail(
     await transporter.sendMail({
       from: formatSmtpFrom(settings, "makety"),
       to: params.toEmail,
-      subject: `${params.subjectPrefix ?? ""}${built.subject}`,
+      subject: built.subject,
       text: built.text,
       html: built.html,
       attachments: params.attachment

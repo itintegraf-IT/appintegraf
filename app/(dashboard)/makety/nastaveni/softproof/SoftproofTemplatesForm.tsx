@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import type { SoftproofTemplate } from "@/lib/makety-softproof-templates";
 import { DEFAULT_SOFTPROOF_TEMPLATES } from "@/lib/makety-softproof-templates";
 
-const FIELDS: Array<{ key: keyof SoftproofTemplate; label: string; rows?: number }> = [
+type FieldDef = { key: keyof SoftproofTemplate; label: string; rows?: number };
+
+const EMAIL_FIELDS: FieldDef[] = [
   { key: "subject", label: "Předmět e-mailu" },
   { key: "greeting", label: "Oslovení" },
   { key: "intro", label: "Úvodní věta" },
@@ -12,6 +14,18 @@ const FIELDS: Array<{ key: keyof SoftproofTemplate; label: string; rows?: number
   { key: "ctaLabel", label: "Text tlačítka v e-mailu" },
   { key: "validityNote", label: "Poznámka k platnosti odkazu", rows: 3 },
   { key: "footer", label: "Patička e-mailu" },
+];
+
+const REMINDER_FIELDS: FieldDef[] = [
+  { key: "reminderSubject", label: "Předmět připomínky" },
+  {
+    key: "reminderIntro",
+    label: "Úvodní věta připomínky (jasně, že nejde o novou grafiku)",
+    rows: 4,
+  },
+];
+
+const PAGE_FIELDS: FieldDef[] = [
   { key: "pageTitle", label: "Nadpis veřejné stránky" },
   { key: "pageHint", label: "Nápověda na stránce", rows: 3 },
   { key: "downloadLabel", label: "Tlačítko stažení" },
@@ -22,6 +36,40 @@ const FIELDS: Array<{ key: keyof SoftproofTemplate; label: string; rows?: number
   { key: "expiredMessage", label: "Text po vypršení odkazu", rows: 3 },
 ];
 
+function TemplateFieldInputs({
+  fields,
+  current,
+  patch,
+}: {
+  fields: FieldDef[];
+  current: SoftproofTemplate;
+  patch: (partial: Partial<SoftproofTemplate>) => void;
+}) {
+  return (
+    <>
+      {fields.map((f) => (
+        <label key={f.key} className="block text-sm font-medium text-gray-700">
+          {f.label}
+          {f.rows ? (
+            <textarea
+              rows={f.rows}
+              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              value={String(current[f.key] ?? "")}
+              onChange={(e) => patch({ [f.key]: e.target.value })}
+            />
+          ) : (
+            <input
+              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              value={String(current[f.key] ?? "")}
+              onChange={(e) => patch({ [f.key]: e.target.value })}
+            />
+          )}
+        </label>
+      ))}
+    </>
+  );
+}
+
 export function SoftproofTemplatesForm() {
   const [templates, setTemplates] = useState<SoftproofTemplate[]>([]);
   const [activeLocale, setActiveLocale] = useState("cs");
@@ -31,6 +79,7 @@ export function SoftproofTemplatesForm() {
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [newLocale, setNewLocale] = useState("");
   const [newLabel, setNewLabel] = useState("");
+  const [testAsReminder, setTestAsReminder] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,7 +160,11 @@ export function SoftproofTemplatesForm() {
       const res = await fetch("/api/admin/softproof-templates/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ locale: current.locale, template: current }),
+        body: JSON.stringify({
+          locale: current.locale,
+          template: current,
+          asReminder: testAsReminder,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -122,11 +175,12 @@ export function SoftproofTemplatesForm() {
         return;
       }
       const to = typeof data.toEmail === "string" ? data.toEmail : "";
+      const kind = testAsReminder ? "připomínka" : "první mail";
       setMessage({
         type: "ok",
         text: to
-          ? `Testovací e-mail (${current.label}) odeslán na ${to}`
-          : `Testovací e-mail (${current.label}) odeslán`,
+          ? `Testovací e-mail (${current.label}, ${kind}) odeslán na ${to}`
+          : `Testovací e-mail (${current.label}, ${kind}) odeslán`,
       });
     } catch {
       setMessage({ type: "err", text: "Síťová chyba" });
@@ -183,25 +237,20 @@ export function SoftproofTemplatesForm() {
             />
             Aktivní (nabízí se při odeslání)
           </label>
-          {FIELDS.map((f) => (
-            <label key={f.key} className="block text-sm font-medium text-gray-700">
-              {f.label}
-              {f.rows ? (
-                <textarea
-                  rows={f.rows}
-                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                  value={String(current[f.key] ?? "")}
-                  onChange={(e) => patch({ [f.key]: e.target.value })}
-                />
-              ) : (
-                <input
-                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                  value={String(current[f.key] ?? "")}
-                  onChange={(e) => patch({ [f.key]: e.target.value })}
-                />
-              )}
-            </label>
-          ))}
+          <p className="pt-2 text-sm font-semibold text-gray-800">E-mail — první odeslání</p>
+          <TemplateFieldInputs fields={EMAIL_FIELDS} current={current} patch={patch} />
+
+          <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 space-y-3">
+            <p className="text-sm font-semibold text-amber-950">E-mail připomínky</p>
+            <p className="text-xs text-amber-900/80">
+              Cron po expiraci odkazu a ruční „Odeslat jako připomínku“. Oslovení, právní text a CTA
+              zůstávají ze sekce výše.
+            </p>
+            <TemplateFieldInputs fields={REMINDER_FIELDS} current={current} patch={patch} />
+          </div>
+
+          <p className="pt-2 text-sm font-semibold text-gray-800">Veřejná stránka softproofu</p>
+          <TemplateFieldInputs fields={PAGE_FIELDS} current={current} patch={patch} />
         </div>
       )}
 
@@ -242,7 +291,7 @@ export function SoftproofTemplatesForm() {
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => void save()}
@@ -259,6 +308,15 @@ export function SoftproofTemplatesForm() {
         >
           {testing ? "Odesílám test…" : "Odeslat test na můj e-mail"}
         </button>
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          <input
+            type="checkbox"
+            checked={testAsReminder}
+            onChange={(e) => setTestAsReminder(e.target.checked)}
+            disabled={saving || testing}
+          />
+          Testovat jako připomínku
+        </label>
       </div>
     </div>
   );

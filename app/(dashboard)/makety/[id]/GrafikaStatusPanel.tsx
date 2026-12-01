@@ -221,6 +221,7 @@ export function GrafikaStatusPanel({
     message: string;
     locale: string;
     reminderEnabled: boolean;
+    asReminder: boolean;
   }) => {
     const needAck =
       (!resendMode && needsOverrideAck) || (resendMode && softproofViaOverride);
@@ -242,6 +243,7 @@ export function GrafikaStatusPanel({
           message: payload.message || undefined,
           locale: payload.locale,
           reminderEnabled: payload.reminderEnabled,
+          asReminder: payload.asReminder,
           acknowledgeOverride: needAck || undefined,
         }),
       });
@@ -487,6 +489,7 @@ export function GrafikaStatusPanel({
         defaultEmail={dialogDefaultEmail}
         initialFileId={resendMode ? lastSoftproofPrefill?.fileId : null}
         initialLocale={resendMode ? lastSoftproofPrefill?.locale : null}
+        defaultAsReminder={resendMode}
         title={
           resendMode
             ? "Znovu odeslat softproof klientovi"

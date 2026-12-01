@@ -130,9 +130,7 @@ export async function runMaketySoftproofReminders(): Promise<SoftproofReminderRu
         pageUrl,
         fileName: fileRow.original_filename,
         locale: link.locale,
-        subjectPrefix: "Připomínka: ",
-        message:
-          "Připomínáme schválení softproofu. Předchozí odkaz vypršel — použijte prosím nový odkaz v tomto e-mailu.",
+        asReminder: true,
       });
 
       if (!sent.success) {

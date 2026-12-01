@@ -66,6 +66,7 @@ export async function POST(
     message?: string;
     locale?: string;
     reminderEnabled?: boolean;
+    asReminder?: boolean;
   };
   try {
     body = await req.json();
@@ -211,6 +212,7 @@ export async function POST(
     locale,
     message: message || undefined,
     attachment: attach,
+    asReminder: body.asReminder === true,
   });
 
   if (!sent.success) {
