@@ -140,6 +140,43 @@ Celkem DPH`;
     expect(r.items[1].deliveryDate).toBe("2026-11-25");
     expect(r.warnings.filter((w) => /množství/i.test(w))).toEqual([]);
   });
+
+  it("layout C: IG zlomený přes řádek (mezera v kódu) se normalizuje", () => {
+    // VO-2026-002314: víčka s IG uprostřed zlomu → „02-02- 358“ / „02- 02-200“
+    const text = `OBJEDNÁVKA \tVO-2026-002314
+Datum: \t24.11.2026
+PS PLASTY CZ s.r.o.
+Popis\tČíslo \tCena za jedn. \tCena celkem\tMnožství\tPožadované
+datum dodání
+17208 \tks\t59 220,00 \t0,1460 \t8 646,1200\t11.12.2026\tIML na kelímek PG 23 - 225ml Česká chuť
+Salámová pikantní pomazánka \t150g ATLANTIK 02-01-358 (02/24)
+17209 \tks\t59 220,00 \t0,0730 \t4 323,0600\t11.12.2026\tIML na víčko na kelímek PG \t23 - 225ml Česká chuť
+Salámová pikantní pomazánka \t150g ATLANTIK 02-02-
+358 (02/24)
+13635 \tks\t69 090,00 \t0,1500 \t10 363,5000\t11.12.2026\tIML na kelímek PG 23 - 225ml Česká chuť
+Sýrovo-česneková pomazánka \t150g GASTRO-MENU 02-01-200 (01/22)
+13636 \tks\t69 090,00 \t0,0750 \t5 181,7500\t11.12.2026\tIML na víčko na kelímek PG \t23 - 225ml Česká chuť
+Sýrovo-česneková pomazánka \t150g GASTRO-MENU 02-
+02-200 (01/22)
+Cena celkem bez DPH
+Celkem DPH`;
+
+    const r = parsePsPlastyOrderText(text);
+    expect(r.orderNumber).toBe("VO-2026-002314");
+    expect(r.items).toHaveLength(4);
+
+    const byCustomer = Object.fromEntries(
+      r.items.map((it) => [it.customerMaterialNo, it])
+    );
+    expect(byCustomer["17208"]?.yourMaterialNo).toBe("02-01-358");
+    expect(byCustomer["17208"]?.itemNo).toBe("02-01-358");
+    expect(byCustomer["17209"]?.yourMaterialNo).toBe("02-02-358");
+    expect(byCustomer["17209"]?.itemNo).toBe("02-02-358");
+    expect(byCustomer["13635"]?.yourMaterialNo).toBe("02-01-200");
+    expect(byCustomer["13636"]?.yourMaterialNo).toBe("02-02-200");
+    expect(byCustomer["13636"]?.itemNo).toBe("02-02-200");
+    expect(r.warnings.filter((w) => /Kód IG/i.test(w))).toEqual([]);
+  });
 });
 
 describe("parseSfaOrderText", () => {

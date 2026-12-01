@@ -23,7 +23,8 @@ import { normalizeLines, parseCzDate, parseCzNumber } from "./parse-utils";
  *   s ručkou bílou 02-03-253 (11/26) AK1
  */
 
-const IG_CODE_IN_TEXT = /\b(\d{2}-\d{2}-\d{3})\b/;
+/** IG NN-NN-NNN; mezery kolem „-“ kvůli zlomu řádku v PDF (např. „02-02- 358“). */
+const IG_CODE_IN_TEXT = /\b(\d{2})\s*-\s*(\d{2})\s*-\s*(\d{3})\b/;
 
 const PRICE_LINE =
   /^(\d+,\d+)\s+([\d\s]+,\d+)\s+(\d+,\d+)\s+([\d\s]+(?:,\d+)?)\s*%?\s*([\d\s]+,\d+)$/;
@@ -40,7 +41,7 @@ const CUSTOMER_NO_LINE = /^(\d{5})$/;
 
 function extractIgCodeFromDescription(text: string): string | null {
   const m = text.match(IG_CODE_IN_TEXT);
-  return m ? m[1] : null;
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
 function emptyItem(itemNo: string, description: string): ParsedPdfOrderItem {
