@@ -351,6 +351,18 @@ export function ImpositionsClient({
             ))}
           </select>
         </label>
+        <a
+          href="/api/iml/impositions/export?format=csv"
+          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          Export CSV
+        </a>
+        <a
+          href="/api/iml/impositions/export?format=xlsx"
+          className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          Export Excel
+        </a>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
