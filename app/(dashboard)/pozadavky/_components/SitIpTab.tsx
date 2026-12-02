@@ -51,6 +51,7 @@ type IpItem = {
   label: string | null;
   mac_address: string | null;
   description: string | null;
+  note: string | null;
   subnet: { id: number; cidr: string; vlan: { id: number; vlan_number: number; name: string } };
   request: {
     id: number;
@@ -66,6 +67,17 @@ type IpItem = {
     direction: string | null;
   }[];
 };
+
+function ipHasExtraDetail(ip: IpItem): boolean {
+  return Boolean(
+    ip.description?.trim() ||
+      ip.mac_address?.trim() ||
+      ip.note?.trim() ||
+      ip.device_kind ||
+      ip.label ||
+      ip.ports.length
+  );
+}
 
 export function SitIpTab() {
   const [vlans, setVlans] = useState<VlanItem[]>([]);
@@ -108,6 +120,11 @@ export function SitIpTab() {
 
   /** VLAN id → rozbaleno v přehledu IP */
   const [expandedVlans, setExpandedVlans] = useState<Record<number, boolean>>({});
+  const [ipHoverTip, setIpHoverTip] = useState<{
+    ip: IpItem;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const loadVlans = useCallback(async () => {
     const res = await fetch("/api/it-network/vlans");
@@ -230,6 +247,7 @@ export function SitIpTab() {
   const collapseAll = () => setExpandedVlans({});
 
   const openEdit = (ip: IpItem) => {
+    setIpHoverTip(null);
     setEditIp(ip);
     setEditKind(ip.device_kind || "");
     setEditLabel(ip.label || "");
@@ -730,6 +748,24 @@ export function SitIpTab() {
                             <tr
                               key={ip.id}
                               className="border-b last:border-0 hover:bg-gray-50"
+                              onMouseEnter={(e) => {
+                                if (!ipHasExtraDetail(ip)) {
+                                  setIpHoverTip(null);
+                                  return;
+                                }
+                                const rect = (
+                                  e.currentTarget as HTMLTableRowElement
+                                ).getBoundingClientRect();
+                                setIpHoverTip({
+                                  ip,
+                                  x: Math.min(
+                                    rect.left + 24,
+                                    window.innerWidth - 320
+                                  ),
+                                  y: rect.bottom + 6,
+                                });
+                              }}
+                              onMouseLeave={() => setIpHoverTip(null)}
                             >
                               <td className="px-3 py-2 font-mono">{ip.ip_address}</td>
                               <td className="px-3 py-2">
@@ -813,6 +849,58 @@ export function SitIpTab() {
           </div>
         )}
       </div>
+
+      {ipHoverTip && (
+        <div
+          className="pointer-events-none fixed z-[60] w-72 rounded-lg border border-gray-200 bg-white p-3 text-sm shadow-lg"
+          style={{
+            left: ipHoverTip.x,
+            top: Math.min(ipHoverTip.y, window.innerHeight - 200),
+          }}
+        >
+          <div className="font-mono text-xs font-semibold text-gray-900">
+            {ipHoverTip.ip.ip_address}
+          </div>
+          {(ipHoverTip.ip.device_kind || ipHoverTip.ip.label) && (
+            <div className="mt-1 font-medium text-gray-800">
+              {[ipHoverTip.ip.device_kind, ipHoverTip.ip.label]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+          )}
+          {ipHoverTip.ip.mac_address ? (
+            <div className="mt-1.5 text-xs text-gray-600">
+              <span className="font-medium text-gray-500">MAC:</span>{" "}
+              <span className="font-mono">{ipHoverTip.ip.mac_address}</span>
+            </div>
+          ) : null}
+          {ipHoverTip.ip.description ? (
+            <div className="mt-1.5 whitespace-pre-wrap text-xs text-gray-700">
+              <span className="font-medium text-gray-500">Popis:</span>{" "}
+              {ipHoverTip.ip.description}
+            </div>
+          ) : null}
+          {ipHoverTip.ip.note ? (
+            <div className="mt-1.5 whitespace-pre-wrap text-xs text-gray-700">
+              <span className="font-medium text-gray-500">Poznámka:</span>{" "}
+              {ipHoverTip.ip.note}
+            </div>
+          ) : null}
+          {ipHoverTip.ip.ports.length > 0 ? (
+            <div className="mt-1.5 text-xs text-gray-700">
+              <span className="font-medium text-gray-500">Porty:</span>{" "}
+              {ipHoverTip.ip.ports
+                .map(
+                  (p) =>
+                    `${p.service_name || "služba"}${p.port ? `:${p.port}` : ""}${
+                      p.protocol ? `/${p.protocol}` : ""
+                    }`
+                )
+                .join("; ")}
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {editVlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
