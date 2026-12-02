@@ -112,6 +112,11 @@ async function handlePreview(req: NextRequest): Promise<NextResponse> {
           `${it.yourMaterialNo ? ` ani kódu IG "${it.yourMaterialNo}"` : ""}.`
       );
     }
+    if (it.quantity == null) {
+      warnings.push(
+        `Položka ${it.itemNo}${it.description ? ` (${it.description})` : ""}: chybí množství — zkontrolujte PDF.`
+      );
+    }
     return {
       ...it,
       productId: matched?.id ?? null,

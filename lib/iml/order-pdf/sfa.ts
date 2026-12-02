@@ -26,6 +26,16 @@ import { normalizeLines, parseDashDate } from "./parse-utils";
  *   Formaggio - 301821
  *   27.000  Pcs  13-11-2026
  *
+ * NL multiline (jen Product/kód, zalomený popis — IK261797 Reduced Fat):
+ *   402777  IML Cup 180ml Morrison Brussels Paté
+ *   Reduced Fat 2019
+ *   40.000  Pcs  15-12-2026
+ *
+ * NL s tokenem „SFA“ mezi Product a SFAcode (single i multiline):
+ *   404180 SFA  404180  IML Cup 180ml ALDI UK Brussels Paté
+ *   Reduced Fat
+ *   270.000  Pcs  15-12-2026
+ *
  * Množství "25.000" = 25000 (tečka = tisíce).
  */
 
@@ -34,13 +44,23 @@ const ORDER_NO_CAPTURE = /^((?:IK|ODA)\d+)/i;
 const ORDER_NO_FALLBACK = /\b((?:IK|ODA)\d{5,})\b/i;
 const OUR_ORDERNO = /Our orderno\.?\s*:?\s*((?:IK|ODA)\S+)/i;
 
+/** Volitelný token „SFA“ mezi Product a SFAcode (některá PDF). */
+const OPT_SFA = String.raw`(?:SFA\s+)?`;
+
 /** Product = IG + typ (etiketa/dno…), SFAcode, začátek popisu. */
 const ITEM_START_IG =
   /^(\d{2}-\d{2}-\d{3})\s+\S+\s+(\d{5,8})\s+(.+)$/i;
-/** Product + SFAcode + začátek popisu (bez qty — zalomený popis). */
-const ITEM_START_DUAL = /^(\d{5,8})\s+(\d{5,8})\s+(.+)$/i;
+/** Product + SFAcode (+ volitelné SFA) + začátek popisu (bez qty — zalomený popis). */
+const ITEM_START_DUAL = new RegExp(
+  String.raw`^(\d{5,8})\s+${OPT_SFA}(\d{5,8})\s+(.+)$`,
+  "i"
+);
+/** Jeden kód + začátek popisu (bez qty) — IT / NL když chybí druhý sloupec. */
+const ITEM_START_SINGLE = /^(\d{5,8})\s+(.+)$/i;
 const QTY_DELIVERY_LINE =
   /^([\d.]+)\s+Pcs\s+(\d{1,2}-\d{1,2}-\d{4})$/i;
+/** Jakýkoli řádek s množstvím Pcs + datem dodání (single-line položka nebo qty-only). */
+const QTY_SIGNAL = /([\d.]+)\s+Pcs\s+(\d{1,2}-\d{1,2}-\d{4})/i;
 
 function parseQty(raw: string): number | null {
   const cleaned = raw.trim().replace(/\./g, "").replace(",", ".");
@@ -129,9 +149,11 @@ export function parseSfaOrderText(text: string): ParsedPdfOrder {
     if (m) orderDate = parseDashDate(m[1]);
   }
 
-  // NL: Product + SFAcode (dvě čísla). IT: jeden kód.
-  const itemReDual =
-    /^(\d{5,8})\s+(\d{5,8})\s+(.+?)\s+([\d.]+)\s+Pcs\s+(\d{1,2}-\d{1,2}-\d{4})$/i;
+  // NL: Product + SFAcode (dvě čísla, volitelně „SFA“ mezi). IT: jeden kód.
+  const itemReDual = new RegExp(
+    String.raw`^(\d{5,8})\s+${OPT_SFA}(\d{5,8})\s+(.+?)\s+([\d.]+)\s+Pcs\s+(\d{1,2}-\d{1,2}-\d{4})$`,
+    "i"
+  );
   const itemReSingle =
     /^(\d{5,8})\s+(.+?)\s+([\d.]+)\s+Pcs\s+(\d{1,2}-\d{1,2}-\d{4})$/i;
 
@@ -143,6 +165,11 @@ export function parseSfaOrderText(text: string): ParsedPdfOrder {
 
   const pushPending = (quantity: number | null, deliveryDate: string | null) => {
     if (!pending) return;
+    if (quantity == null) {
+      warnings.push(
+        `Položka ${pending.customerMaterialNo || pending.yourMaterialNo} („${pending.description.slice(0, 60)}“): chybí množství (zalomený řádek se nepodařilo dokončit).`
+      );
+    }
     items.push({
       itemNo: String(items.length + 1).padStart(5, "0"),
       description: pending.description.trim(),
@@ -216,9 +243,27 @@ export function parseSfaOrderText(text: string): ParsedPdfOrder {
       continue;
     }
 
+    const singleStart = line.match(ITEM_START_SINGLE);
+    if (singleStart) {
+      pushPending(null, null);
+      const code = singleStart[1];
+      pending = {
+        yourMaterialNo: code,
+        customerMaterialNo: code,
+        description: singleStart[2].trim(),
+      };
+      continue;
+    }
+
     const qtyLine = line.match(QTY_DELIVERY_LINE);
-    if (qtyLine && pending) {
-      pushPending(parseQty(qtyLine[1]), parseDashDate(qtyLine[2]));
+    if (qtyLine) {
+      if (pending) {
+        pushPending(parseQty(qtyLine[1]), parseDashDate(qtyLine[2]));
+      } else {
+        warnings.push(
+          `V PDF je řádek s množstvím „${line}“, ale nepodařilo se ho přiřadit k položce — položka mohla být přeskočena.`
+        );
+      }
       continue;
     }
 
@@ -237,6 +282,15 @@ export function parseSfaOrderText(text: string): ParsedPdfOrder {
     }
   }
   pushPending(null, null);
+
+  // Kontrola: počet signálů množství v textu vs. načtené položky s qty.
+  const qtySignalCount = lines.filter((l) => QTY_SIGNAL.test(l)).length;
+  const itemsWithQty = items.filter((it) => it.quantity != null).length;
+  if (qtySignalCount > itemsWithQty) {
+    warnings.push(
+      `PDF vypadá na ${qtySignalCount} položek s množstvím, ale načteno bylo jen ${itemsWithQty}. Zkontrolujte, zda nechybí řádky (např. zalomený popis).`
+    );
+  }
 
   if (!orderNumber) warnings.push("V PDF se nepodařilo najít číslo objednávky (IK…/ODA…).");
   if (!orderDate) warnings.push("V PDF se nepodařilo najít datum objednávky.");

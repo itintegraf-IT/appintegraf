@@ -267,6 +267,84 @@ Kumars CP CHIC 500G
     expect(r.warnings).toEqual([]);
   });
 
+  it("parsuje SFA IK261797 včetně single-code multiline a SFA mezi kódy", () => {
+    const text = `SFA Packaging B.V.
+PURCHASE ORDER
+Page : 1 / 1
+IK261797
+1805
+25-11-2026
+EUR
+Product \tSFAcode \tDescription \tQuantity \tUnit \tDelivery
+402682 \tIML Cup 180ml Morrison Brussels Paté \t105.000 \tPcs \t15-12-2026
+403163 \tIML Lid 180ml Morrisons Brussels Paté \t105.000 \tPcs \t15-12-2026
+402777 \tIML Cup 180ml Morrison Brussels Paté
+Reduced Fat 2019
+40.000 \tPcs \t15-12-2026
+403167 \tIML Lid 180ml Morrisons Brussels Paté
+Reduced Fat
+40.000 \tPcs \t15-12-2026
+403849 \t403849 \tIML Cup 180ml Coop Brussels Paté \t50.000 \tPcs \t15-12-2026
+403850 \t403850 \tIML Lid 180ml Coop Brussels Paté \t50.000 \tPcs \t15-12-2026
+404176 SFA \t404176 \tIML Cup 180ml ALDI UK Brussels Paté \t400.000 \tPcs \t15-12-2026
+404177 SFA \t404177 \tIML Lid 180ml ALDI UK Brussels Paté \t400.000 \tPcs \t15-12-2026
+404178 SFA \t404178 \tIML Cup 180ml ALDI UK Ardennes Paté \t135.000 \tPcs \t15-12-2026
+404179 SFA \t404179 \tIML Lid 180ml ALDI UK Ardennes Paté \t135.000 \tPcs \t15-12-2026
+404180 SFA \t404180 \tIML Cup 180ml ALDI UK Brussels Paté
+Reduced Fat
+270.000 \tPcs \t15-12-2026
+404181 SFA \t404181 \tIML Lid 180ml ALDI UK Brussels Paté
+Reduced Fat
+270.000 \tPcs \t15-12-2026`;
+
+    const r = parseSfaOrderText(text);
+    expect(r.orderNumber).toBe("IK261797");
+    expect(r.orderDate).toBe("2026-11-25");
+    expect(r.items).toHaveLength(12);
+    expect(r.items.map((it) => it.customerMaterialNo)).toEqual([
+      "402682",
+      "403163",
+      "402777",
+      "403167",
+      "403849",
+      "403850",
+      "404176",
+      "404177",
+      "404178",
+      "404179",
+      "404180",
+      "404181",
+    ]);
+    expect(r.items[2]?.quantity).toBe(40000);
+    expect(r.items[2]?.description).toContain("Reduced Fat 2019");
+    expect(r.items[3]?.quantity).toBe(40000);
+    expect(r.items[3]?.description).toContain("Reduced Fat");
+    expect(r.items[6]?.yourMaterialNo).toBe("404176");
+    expect(r.items[6]?.customerMaterialNo).toBe("404176");
+    expect(r.items[6]?.quantity).toBe(400000);
+    expect(r.items[10]?.quantity).toBe(270000);
+    expect(r.items[10]?.description).toContain("Reduced Fat");
+    expect(r.items[11]?.quantity).toBe(270000);
+    expect(r.warnings.filter((w) => /přeskoč|vypadá na/i.test(w))).toEqual([]);
+  });
+
+  it("varuje při orphaned qty řádku bez položky", () => {
+    const text = `SFA Packaging B.V.
+PURCHASE ORDER
+IK261000
+20-10-2025
+EUR
+Product \tSFAcode \tDescription \tQuantity \tUnit \tDelivery
+403583 \t403583 \tIML bak 750ml Test \t25.000 \tPcs \t13-11-2025
+40.000 \tPcs \t15-12-2026`;
+
+    const r = parseSfaOrderText(text);
+    expect(r.items).toHaveLength(1);
+    expect(r.warnings.some((w) => /množstvím|přiřadit k položce|vypadá na/i.test(w))).toBe(
+      true
+    );
+  });
+
   it("parsuje SFA dual multiline se zalomeným popisem (IK261735)", () => {
     const text = `SFA Packaging B.V.
 PURCHASE ORDER
