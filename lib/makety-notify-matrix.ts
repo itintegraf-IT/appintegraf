@@ -6,9 +6,10 @@ export type MaketaPartyRole = "grafik" | "prepress" | "zadavatel" | "final" | "o
  * In-app notifikace zůstávají bez této filtrace.
  *
  * Spec: grafik jen zamítnutí; prepress jen hotovo grafikem; zadavatel schválení Michalem + výsledek u klienta.
+ * client_rejected: grafik (oprava) + zadavatel + finální schvalovatel.
  */
 const GRAFIKA_EMAIL_MATRIX: Partial<Record<string, MaketaPartyRole[]>> = {
-  client_rejected: ["grafik", "zadavatel"],
+  client_rejected: ["grafik", "zadavatel", "final"],
   returned_to_dtp: ["grafik"],
   data_problem: ["zadavatel"],
   awaiting_prepress: ["prepress"],

@@ -367,7 +367,11 @@ export async function POST(
     } else {
       await notifyMaketaUsers({
         maketaId: maketa.id,
-        userIds: [maketa.assignee_user_id, maketa.created_by],
+        userIds: [
+          maketa.assignee_user_id,
+          maketa.created_by,
+          maketa.final_approver_user_id,
+        ],
         bodyPreview: notifyPreview,
         orderNumber: notifyOrderNumber,
         kind: "client_rejected",
