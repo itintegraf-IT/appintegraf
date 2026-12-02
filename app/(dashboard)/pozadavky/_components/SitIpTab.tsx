@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, Network, Pencil, Plus, RefreshCw } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Network,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 
 const DEVICE_KINDS = [
   "Server",
@@ -41,6 +49,7 @@ type IpItem = {
   status: string;
   device_kind: string | null;
   label: string | null;
+  mac_address: string | null;
   description: string | null;
   subnet: { id: number; cidr: string; vlan: { id: number; vlan_number: number; name: string } };
   request: {
@@ -80,8 +89,23 @@ export function SitIpTab() {
   const [editIp, setEditIp] = useState<IpItem | null>(null);
   const [editKind, setEditKind] = useState("");
   const [editLabel, setEditLabel] = useState("");
+  const [editMac, setEditMac] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editSaving, setEditSaving] = useState(false);
+
+  const [editVlan, setEditVlan] = useState<VlanItem | null>(null);
+  const [editVlanNumber, setEditVlanNumber] = useState("");
+  const [editVlanName, setEditVlanName] = useState("");
+  const [editVlanDesc, setEditVlanDesc] = useState("");
+  const [editVlanSaving, setEditVlanSaving] = useState(false);
+
+  const [editSubnet, setEditSubnet] = useState<(SubnetStat & { vlan_id: number }) | null>(
+    null
+  );
+  const [editSubnetVlanId, setEditSubnetVlanId] = useState("");
+  const [editSubnetGateway, setEditSubnetGateway] = useState("");
+  const [editSubnetSaving, setEditSubnetSaving] = useState(false);
+
   /** VLAN id → rozbaleno v přehledu IP */
   const [expandedVlans, setExpandedVlans] = useState<Record<number, boolean>>({});
 
@@ -209,6 +233,7 @@ export function SitIpTab() {
     setEditIp(ip);
     setEditKind(ip.device_kind || "");
     setEditLabel(ip.label || "");
+    setEditMac(ip.mac_address || "");
     setEditDesc(ip.description || "");
     setError("");
     setMsg("");
@@ -229,6 +254,7 @@ export function SitIpTab() {
             : {
                 device_kind: editKind || null,
                 label: editLabel || null,
+                mac_address: editMac || null,
                 description: editDesc || null,
               }
         ),
@@ -272,6 +298,117 @@ export function SitIpTab() {
     setCidr("");
     setGateway("");
     setMsg(`Subnet ${data.item.cidr} založen (IP generovány jako volné)`);
+    await reload();
+  };
+
+  const openEditVlan = (v: VlanItem) => {
+    setEditVlan(v);
+    setEditVlanNumber(String(v.vlan_number));
+    setEditVlanName(v.name);
+    setEditVlanDesc(v.description || "");
+    setError("");
+    setMsg("");
+  };
+
+  const saveEditVlan = async () => {
+    if (!editVlan) return;
+    setEditVlanSaving(true);
+    setError("");
+    setMsg("");
+    try {
+      const res = await fetch(`/api/it-network/vlans/${editVlan.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vlan_number: Number(editVlanNumber),
+          name: editVlanName,
+          description: editVlanDesc || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Uložení VLAN selhalo");
+      } else {
+        setMsg(`VLAN ${data.item.vlan_number} uložena`);
+        setEditVlan(null);
+        await reload();
+      }
+    } catch {
+      setError("Chyba sítě");
+    }
+    setEditVlanSaving(false);
+  };
+
+  const removeVlan = async (v: VlanItem) => {
+    const ok = window.confirm(
+      `Smazat VLAN ${v.vlan_number} – ${v.name}?\n` +
+        (v.subnets.length
+          ? `Smažou se i ${v.subnets.length} subnet(y) a všechny jejich volné IP v registru.`
+          : "VLAN nemá žádný subnet.")
+    );
+    if (!ok) return;
+    setError("");
+    setMsg("");
+    const res = await fetch(`/api/it-network/vlans/${v.id}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error ?? "VLAN se nepodařilo smazat");
+      return;
+    }
+    setMsg(`VLAN ${v.vlan_number} smazána`);
+    await reload();
+  };
+
+  const openEditSubnet = (s: SubnetStat, vlanId: number) => {
+    setEditSubnet({ ...s, vlan_id: vlanId });
+    setEditSubnetVlanId(String(vlanId));
+    setEditSubnetGateway(s.gateway || "");
+    setError("");
+    setMsg("");
+  };
+
+  const saveEditSubnet = async () => {
+    if (!editSubnet) return;
+    setEditSubnetSaving(true);
+    setError("");
+    setMsg("");
+    try {
+      const res = await fetch(`/api/it-network/subnets/${editSubnet.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vlan_id: Number(editSubnetVlanId),
+          gateway: editSubnetGateway || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Uložení subnetu selhalo");
+      } else {
+        setMsg(`Subnet ${editSubnet.cidr} uložen`);
+        setEditSubnet(null);
+        await reload();
+      }
+    } catch {
+      setError("Chyba sítě");
+    }
+    setEditSubnetSaving(false);
+  };
+
+  const removeSubnet = async (s: SubnetStat) => {
+    const ok = window.confirm(
+      `Smazat subnet ${s.cidr}?\nSmažou se i všechny volné IP v registru (${s.total}).`
+    );
+    if (!ok) return;
+    setError("");
+    setMsg("");
+    const res = await fetch(`/api/it-network/subnets/${s.id}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error ?? "Subnet se nepodařilo smazat");
+      return;
+    }
+    setMsg(`Subnet ${s.cidr} smazán`);
     await reload();
   };
 
@@ -415,25 +552,68 @@ export function SitIpTab() {
           <div className="space-y-3">
             {vlans.map((v) => (
               <div key={v.id} className="rounded-lg border border-gray-100 bg-gray-50 p-3">
-                <div className="font-medium text-gray-900">
-                  VLAN {v.vlan_number} – {v.name}
-                  {!v.active ? (
-                    <span className="ml-2 text-xs text-gray-500">(neaktivní)</span>
-                  ) : null}
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-medium text-gray-900">
+                      VLAN {v.vlan_number} – {v.name}
+                      {!v.active ? (
+                        <span className="ml-2 text-xs text-gray-500">(neaktivní)</span>
+                      ) : null}
+                    </div>
+                    {v.description ? (
+                      <p className="text-xs text-gray-600">{v.description}</p>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 gap-0.5">
+                    <button
+                      type="button"
+                      title="Upravit VLAN"
+                      onClick={() => openEditVlan(v)}
+                      className="inline-flex rounded-md p-1.5 text-gray-500 hover:bg-white hover:text-slate-800"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Smazat VLAN"
+                      onClick={() => void removeVlan(v)}
+                      className="inline-flex rounded-md p-1.5 text-gray-500 hover:bg-white hover:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-                {v.description ? (
-                  <p className="text-xs text-gray-600">{v.description}</p>
-                ) : null}
                 {v.subnets.length === 0 ? (
                   <p className="mt-1 text-xs text-gray-500">Bez subnetu</p>
                 ) : (
                   <ul className="mt-2 space-y-1 text-sm">
                     {v.subnets.map((s) => (
-                      <li key={s.id} className="flex flex-wrap gap-x-3 gap-y-1">
+                      <li
+                        key={s.id}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                      >
                         <span className="font-mono">{s.cidr}</span>
                         <span className="text-green-700">volných {s.free}</span>
                         <span className="text-amber-700">přidělených {s.allocated}</span>
                         <span className="text-gray-500">celkem {s.total}</span>
+                        <span className="ml-auto flex gap-0.5">
+                          <button
+                            type="button"
+                            title="Upravit subnet"
+                            onClick={() => openEditSubnet(s, v.id)}
+                            className="inline-flex rounded-md p-1 text-gray-500 hover:bg-white hover:text-slate-800"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Smazat subnet"
+                            onClick={() => void removeSubnet(s)}
+                            className="inline-flex rounded-md p-1 text-gray-500 hover:bg-white hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -539,6 +719,7 @@ export function SitIpTab() {
                             <th className="px-3 py-2">IP</th>
                             <th className="px-3 py-2">Stav</th>
                             <th className="px-3 py-2">Typ / název</th>
+                            <th className="px-3 py-2">MAC</th>
                             <th className="px-3 py-2">Požadavek</th>
                             <th className="px-3 py-2">Porty / služby</th>
                             <th className="px-3 py-2 text-right">Akce</th>
@@ -579,6 +760,9 @@ export function SitIpTab() {
                                 ) : (
                                   "—"
                                 )}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-xs">
+                                {ip.mac_address || "—"}
                               </td>
                               <td className="px-3 py-2">
                                 {ip.request ? (
@@ -630,6 +814,110 @@ export function SitIpTab() {
         )}
       </div>
 
+      {editVlan && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl space-y-3">
+            <h3 className="text-lg font-semibold text-gray-900">Upravit VLAN</h3>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">Číslo VLAN</span>
+              <input
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                value={editVlanNumber}
+                onChange={(e) => setEditVlanNumber(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">Název</span>
+              <input
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                value={editVlanName}
+                onChange={(e) => setEditVlanName(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">Popis</span>
+              <input
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                value={editVlanDesc}
+                onChange={(e) => setEditVlanDesc(e.target.value)}
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={editVlanSaving}
+                onClick={() => setEditVlan(null)}
+                className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+              >
+                Zrušit
+              </button>
+              <button
+                type="button"
+                disabled={editVlanSaving || !editVlanNumber || !editVlanName.trim()}
+                onClick={() => void saveEditVlan()}
+                className="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+              >
+                {editVlanSaving ? "Ukládám…" : "Uložit"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editSubnet && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl space-y-3">
+            <h3 className="text-lg font-semibold text-gray-900">
+              Upravit subnet {editSubnet.cidr}
+            </h3>
+            <p className="text-xs text-gray-500">
+              CIDR nelze měnit. Špatné přiřazení opravíte výběrem správné VLAN.
+            </p>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">VLAN</span>
+              <select
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                value={editSubnetVlanId}
+                onChange={(e) => setEditSubnetVlanId(e.target.value)}
+              >
+                {vlans.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    VLAN {v.vlan_number} – {v.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">Gateway</span>
+              <input
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                value={editSubnetGateway}
+                onChange={(e) => setEditSubnetGateway(e.target.value)}
+                placeholder="192.168.130.1"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={editSubnetSaving}
+                onClick={() => setEditSubnet(null)}
+                className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+              >
+                Zrušit
+              </button>
+              <button
+                type="button"
+                disabled={editSubnetSaving || !editSubnetVlanId}
+                onClick={() => void saveEditSubnet()}
+                className="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+              >
+                {editSubnetSaving ? "Ukládám…" : "Uložit"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {editIp && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl space-y-3">
@@ -664,6 +952,15 @@ export function SitIpTab() {
                 value={editLabel}
                 onChange={(e) => setEditLabel(e.target.value)}
                 placeholder="např. srv-sql-01, HP-Office"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium">MAC adresa</span>
+              <input
+                className="w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm"
+                value={editMac}
+                onChange={(e) => setEditMac(e.target.value)}
+                placeholder="AA:BB:CC:DD:EE:FF"
               />
             </label>
             <label className="block text-sm">

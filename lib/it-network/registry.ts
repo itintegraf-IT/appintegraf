@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/db";
-import { expandCidrHosts, expandIpRange, sortIpStrings } from "@/lib/it-network/ipv4";
+import {
+  expandCidrHosts,
+  expandIpRange,
+  normalizeMacAddress,
+  sortIpStrings,
+} from "@/lib/it-network/ipv4";
 
 export class NetworkAllocationError extends Error {
   constructor(message: string) {
@@ -66,6 +71,105 @@ export async function createSubnetWithIps(input: {
     }
     return subnet;
   });
+}
+
+export async function updateVlan(
+  id: number,
+  input: {
+    vlan_number?: number;
+    name?: string;
+    description?: string | null;
+    active?: boolean;
+  }
+) {
+  const existing = await prisma.it_network_vlans.findUnique({ where: { id } });
+  if (!existing) throw new NetworkAllocationError("VLAN nenalezena");
+
+  return prisma.it_network_vlans.update({
+    where: { id },
+    data: {
+      ...(input.vlan_number !== undefined ? { vlan_number: input.vlan_number } : {}),
+      ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+      ...(input.description !== undefined
+        ? { description: input.description?.trim() || null }
+        : {}),
+      ...(input.active !== undefined ? { active: input.active } : {}),
+    },
+  });
+}
+
+async function countAllocatedIpsForSubnet(subnetId: number): Promise<number> {
+  return prisma.it_network_ips.count({
+    where: { subnet_id: subnetId, status: "allocated" },
+  });
+}
+
+export async function deleteVlan(id: number) {
+  const existing = await prisma.it_network_vlans.findUnique({
+    where: { id },
+    include: { subnets: { select: { id: true } } },
+  });
+  if (!existing) throw new NetworkAllocationError("VLAN nenalezena");
+
+  if (existing.subnets.length) {
+    const allocated = await prisma.it_network_ips.count({
+      where: {
+        status: "allocated",
+        subnet_id: { in: existing.subnets.map((s) => s.id) },
+      },
+    });
+    if (allocated > 0) {
+      throw new NetworkAllocationError(
+        `VLAN nelze smazat – má ${allocated} přidělených IP. Nejdřív je uvolněte.`
+      );
+    }
+  }
+
+  return prisma.it_network_vlans.delete({ where: { id } });
+}
+
+export async function updateSubnet(
+  id: number,
+  input: {
+    vlan_id?: number;
+    gateway?: string | null;
+    note?: string | null;
+  }
+) {
+  const existing = await prisma.it_network_subnets.findUnique({ where: { id } });
+  if (!existing) throw new NetworkAllocationError("Subnet nenalezen");
+
+  if (input.vlan_id !== undefined) {
+    const vlan = await prisma.it_network_vlans.findUnique({
+      where: { id: input.vlan_id },
+    });
+    if (!vlan) throw new NetworkAllocationError("Zvolená VLAN neexistuje");
+  }
+
+  return prisma.it_network_subnets.update({
+    where: { id },
+    data: {
+      ...(input.vlan_id !== undefined ? { vlan_id: input.vlan_id } : {}),
+      ...(input.gateway !== undefined
+        ? { gateway: input.gateway?.trim() || null }
+        : {}),
+      ...(input.note !== undefined ? { note: input.note?.trim() || null } : {}),
+    },
+  });
+}
+
+export async function deleteSubnet(id: number) {
+  const existing = await prisma.it_network_subnets.findUnique({ where: { id } });
+  if (!existing) throw new NetworkAllocationError("Subnet nenalezen");
+
+  const allocated = await countAllocatedIpsForSubnet(id);
+  if (allocated > 0) {
+    throw new NetworkAllocationError(
+      `Subnet nelze smazat – má ${allocated} přidělených IP. Nejdřív je uvolněte.`
+    );
+  }
+
+  return prisma.it_network_subnets.delete({ where: { id } });
 }
 
 type FwPort = {
@@ -211,6 +315,7 @@ export async function syncNetworkFromRequest(requestId: number): Promise<void> {
           note: null,
           device_kind: null,
           label: null,
+          mac_address: null,
           description: null,
         },
       });
@@ -272,6 +377,7 @@ export async function releaseNetworkForRequest(requestId: number): Promise<void>
         note: null,
         device_kind: null,
         label: null,
+        mac_address: null,
         description: null,
       },
     });
@@ -296,12 +402,24 @@ export async function assignIpManually(
   input: {
     device_kind?: string | null;
     label?: string | null;
+    mac_address?: string | null;
     description?: string | null;
     release?: boolean;
   }
 ) {
   const row = await prisma.it_network_ips.findUnique({ where: { id: ipId } });
   if (!row) throw new NetworkAllocationError("IP nenalezena");
+
+  let mac: string | null | undefined;
+  if (input.mac_address !== undefined) {
+    try {
+      mac = normalizeMacAddress(input.mac_address);
+    } catch (e) {
+      throw new NetworkAllocationError(
+        e instanceof Error ? e.message : "Neplatná MAC adresa"
+      );
+    }
+  }
 
   if (input.release) {
     if (row.request_id) {
@@ -315,6 +433,7 @@ export async function assignIpManually(
         status: "free",
         device_kind: null,
         label: null,
+        mac_address: null,
         description: null,
         note: null,
         allocated_at: null,
@@ -329,6 +448,7 @@ export async function assignIpManually(
       data: {
         device_kind: input.device_kind?.trim() || null,
         label: input.label?.trim() || null,
+        ...(mac !== undefined ? { mac_address: mac } : {}),
         description: input.description?.trim() || null,
       },
     });
@@ -346,6 +466,7 @@ export async function assignIpManually(
       status: "allocated",
       device_kind: kind,
       label,
+      ...(mac !== undefined ? { mac_address: mac } : {}),
       description: input.description?.trim() || null,
       allocated_at: row.allocated_at ?? new Date(),
     },

@@ -18,6 +18,7 @@ const SQL_FILES = [
   join(root, "prisma", "migrations", "20261127170000_it_network_registry", "migration.sql"),
   join(root, "prisma", "migrations", "20261127180000_it_network_ip_manual", "migration.sql"),
   join(root, "prisma", "migrations", "20261127190000_it_vendor_assigned_it_user", "migration.sql"),
+  join(root, "prisma", "migrations", "20261202090000_it_network_ip_mac", "migration.sql"),
 ];
 
 function loadDatabaseUrl() {

@@ -12,6 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const patchSchema = z.object({
   device_kind: z.string().max(80).optional().nullable(),
   label: z.string().max(150).optional().nullable(),
+  mac_address: z.string().max(32).optional().nullable(),
   description: z.string().max(4000).optional().nullable(),
   release: z.boolean().optional(),
 });

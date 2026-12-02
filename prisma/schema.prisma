@@ -990,6 +990,7 @@ model it_network_ips {
   /// Ruční přidělení (server, tiskárna…)
   device_kind  String?              @db.VarChar(80)
   label        String?              @db.VarChar(150)
+  mac_address  String?              @db.VarChar(17)
   description  String?              @db.Text
   note         String?              @db.VarChar(255)
   allocated_at DateTime?            @db.DateTime(0)

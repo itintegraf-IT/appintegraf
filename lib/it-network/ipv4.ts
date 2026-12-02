@@ -61,3 +61,15 @@ export function sortIpStrings(ips: string[]): string[] {
     return ax - ay;
   });
 }
+
+/** Normalizace MAC na AA:BB:CC:DD:EE:FF. Prázdný vstup → null. */
+export function normalizeMacAddress(raw: string | null | undefined): string | null {
+  const s = (raw ?? "").trim();
+  if (!s) return null;
+  const hex = s.replace(/[^0-9a-fA-F]/g, "");
+  if (hex.length !== 12) {
+    throw new Error("Neplatná MAC adresa (očekáváno 12 hex znaků, např. AA:BB:CC:DD:EE:FF)");
+  }
+  const pairs = hex.toUpperCase().match(/.{2}/g);
+  return pairs ? pairs.join(":") : null;
+}

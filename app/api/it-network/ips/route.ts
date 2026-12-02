@@ -74,6 +74,7 @@ export async function GET(req: NextRequest) {
       status: r.status,
       device_kind: r.device_kind,
       label: r.label,
+      mac_address: r.mac_address,
       description: r.description,
       note: r.note,
       allocated_at: r.allocated_at?.toISOString() ?? null,
