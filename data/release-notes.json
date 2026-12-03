@@ -1,97 +1,25 @@
 {
   "releases": [
     {
-      "id": "2026-12-01-iml-makety",
-      "date": "2026-12-01",
-      "title": "Aktualizace systému (1. 12. 2026) — IML a makety",
+      "id": "2026-12-03-včerejšek",
+      "date": "2026-12-03",
+      "title": "Aktualizace systému (2. 12. 2026)",
       "items": [
         {
           "modules": ["iml"],
-          "text": "IML: hledání a řazení zakázek stejně jako u produktů; jednodušší montáže (pole užitků, bez zbytečného banneru/archu/stroje); čistší draft produktu bez automatického „Grafika {kód}“ a kopírování bodů do poznámek."
-        },
-        {
-          "modules": ["iml"],
-          "text": "IML: kód výsekového nástroje ukládá PRIMARY / ALT_1 v souladu s kartou produktu (UI nepřidává alternativu podruhé)."
+          "text": "IML: oprava SFA PDF importu — multiline položky a zalomení mezi kódy; při výpadku nebo nesouladu položek se zobrazí varování (už ne tiché selhání)."
         },
         {
           "modules": ["makety"],
-          "text": "Makety: oddělená šablona e-mailu pro připomínku softproofu (cron i ruční odeslání) — jiné subject/intro než první pozvánka."
-        }
-      ]
-    },
-    {
-      "id": "2026-11-30-makety",
-      "date": "2026-11-30",
-      "title": "Aktualizace systému (30. 11. 2026) — makety",
-      "items": [
-        {
-          "modules": ["makety"],
-          "text": "Makety: při zamítnutí softproofu může klient přiložit PDF připomínek (typ Připomínky klienta); do e-mailu jde příloha do 5 MB, jinak e-mail bez souboru."
-        }
-      ]
-    },
-    {
-      "id": "2026-11-27-kiosk-makety-technologie-vyseky",
-      "date": "2026-11-27",
-      "title": "Aktualizace systému (26.–27. 11. 2026) — kiosk, makety, technologie a výseky",
-      "items": [
-        {
-          "modules": ["kiosk"],
-          "text": "Kiosk: veřejný player pro Raspberry Pi bez přihlášení (/public/kiosk/[token]); média se servírují přes API (oprava 404 v produkci), limit 25 MB."
+          "text": "Makety: při zamítnutí softproofu klientem se notifikuje i finální schvalovatel."
         },
         {
-          "modules": ["kiosk"],
-          "text": "Kiosk: kopírování URL funguje i na HTTP; u jednotlivých snímků lze zapnout/vypnout zobrazení."
+          "modules": ["equipment"],
+          "text": "Síť / IP: editace a mazání VLAN a subnetů, MAC adresa u rezervace IP."
         },
         {
-          "modules": ["makety"],
-          "text": "Makety: připomínky finálního schválení po softproofu klienta — trvalý úkol v UI a notifikace v nastavitelném intervalu (výchozí 24 h), dokud chybí finále."
-        },
-        {
-          "modules": ["technologie"],
-          "text": "Technologie: u jednoho kódu rozkresu lze zadat více produktů (název, formát, poznámka); společný zůstává stroj, arch, typ a výsek. Filtr Klasické / IML / Vše."
-        },
-        {
-          "modules": ["iml"],
-          "text": "IML Výseky: postup zjednodušen na 3 kroky (tvar → nástroj → montáž). U nástrojů multi přílohy včetně CAD .cf2 z Phoenixu a sloupec Příloha."
-        }
-      ]
-    },
-    {
-      "id": "2026-11-26-vyseky",
-      "date": "2026-11-26",
-      "title": "Aktualizace systému (24.–26. 11. 2026) — výseky a technologie",
-      "items": [
-        {
-          "modules": ["iml"],
-          "text": "IML Výseky: hub /iml/vyseky s jasným postupem 1–5 (tvar → nástroj → vazby → montáž → náhledy) a stejnou navigací na tvarech, nástrojích a montážích."
-        },
-        {
-          "modules": ["iml", "technologie"],
-          "text": "IML montáže: hlavička (arch, tiskový stroj, výsek), tabulka užitků, řezání bez nástroje a vazba na Technologie; odkaz montáží z tvaru."
-        },
-        {
-          "modules": ["technologie", "iml"],
-          "text": "Technologie: do číselníku výsekových zařízení přibyly Příklop a Řezačka (použitelné i v IML montážích)."
-        }
-      ]
-    },
-    {
-      "id": "2026-11-24-včera-dnes",
-      "date": "2026-11-24",
-      "title": "Aktualizace systému (23.–24. 11. 2026)",
-      "items": [
-        {
-          "modules": ["iml"],
-          "text": "Import objednávky z PDF: round-trip — založení produktu a návrat bez ztráty náhledu; export objednávky pojmenovaný podle zákazníka a čísla zakázky."
-        },
-        {
-          "modules": ["iml"],
-          "text": "Stahování aktuálního výrobního PDF bez cache prohlížeče."
-        },
-        {
-          "modules": ["iml", "makety"],
-          "text": "Nastavení sloupců (IML produkty, Makety) se ukládá k uživateli do DB a pamatuje se napříč zařízeními."
+          "modules": ["equipment"],
+          "text": "Síť / IP: v přehledu hover tip s detaily IP."
         }
       ]
     }
