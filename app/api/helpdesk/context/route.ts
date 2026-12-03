@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { canManageHelpdesk } from "@/lib/helpdesk/access";
-import { getDepartmentMembers } from "@/lib/equipment-departments";
+import { canManageHelpdesk, getHelpdeskAssignees } from "@/lib/helpdesk/access";
 
 /** GET – kontext pro helpdesk UI */
 export async function GET() {
@@ -12,8 +11,10 @@ export async function GET() {
   }
 
   const userId = parseInt(session.user.id, 10);
-  const canManage = await canManageHelpdesk(userId);
-  const itMembers = await getDepartmentMembers("IT");
+  const [canManage, itMembers] = await Promise.all([
+    canManageHelpdesk(userId),
+    getHelpdeskAssignees(),
+  ]);
 
   let requesters: {
     id: number;
