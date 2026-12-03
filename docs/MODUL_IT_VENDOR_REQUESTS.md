@@ -7,9 +7,18 @@ Modul pro evidenci síťových a servisních požadavků technologií od extern�
 | Kdo | Co vyplňuje |
 |-----|-------------|
 | **Dodavatel** | Identifikace (více kontaktních osob s rolí), popis technologie, zařízení a přípojky, **požadavek** na počet IP (bez adres), porty/firewall, Ano/Ne oddělená VLAN, vzdálený přístup, bezpečnost, podpis |
-| **IT** | Konkrétní VLAN, přidělené IP adresy, implementace firewallu, interní poznámky, schválení |
+| **IT správce** | Konkrétní VLAN, přidělené IP adresy, implementace firewallu, interní poznámky, schválení |
 
 Dodavatel **nevyplňuje** IP adresy, masky, brány, DNS ani číslo VLAN.
+
+### Oprávnění (interní UI + API)
+
+Záložky **Externí dodavatelé** a **Síť / IP** (včetně API `/api/it-vendor-requests`, `/api/it-network/*` a stránek `/pozadavky/externi/*`) vidí jen:
+
+- role **`admin`**, nebo
+- člen oddělení **IT** s `equipment:write` (stejná logika jako správa helpdesku / `canManageHelpdesk`)
+
+Ostatní uživatelé v **IT požadavky** vidí jen Techniku, Helpdesk a Řešení problémů.
 
 ## Tok
 

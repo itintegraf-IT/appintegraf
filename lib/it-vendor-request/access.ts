@@ -1,8 +1,6 @@
-import { isAdmin } from "@/lib/auth-utils";
-import { isInDepartment } from "@/lib/equipment-departments";
+import { canManageHelpdesk } from "@/lib/helpdesk/access";
 
-/** Správa IT požadavků externích dodavatelů – IT oddělení nebo admin. */
+/** Správa IT požadavků externích dodavatelů – admin nebo IT správce (stejně jako helpdesk). */
 export async function canManageItVendorRequests(userId: number): Promise<boolean> {
-  if (await isAdmin(userId)) return true;
-  return isInDepartment(userId, "IT");
+  return canManageHelpdesk(userId);
 }

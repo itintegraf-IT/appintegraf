@@ -3,6 +3,7 @@ import path from "path";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { parseTroubleKb } from "@/lib/helpdesk/parse-trouble-kb";
+import { canManageItVendorRequests } from "@/lib/it-vendor-request/access";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PozadavkyClient } from "./PozadavkyClient";
@@ -26,7 +27,7 @@ export default async function PozadavkyPage() {
   }
 
   const userId = parseInt(session.user.id, 10);
-  const [user, troubleCategories] = await Promise.all([
+  const [user, troubleCategories, canManageItVendor] = await Promise.all([
     prisma.users.findUnique({
       where: { id: userId },
       select: {
@@ -40,6 +41,7 @@ export default async function PozadavkyPage() {
       },
     }),
     loadTroubleCategories(),
+    canManageItVendorRequests(userId),
   ]);
 
   if (!user || !user.is_active) {
@@ -48,7 +50,11 @@ export default async function PozadavkyPage() {
 
   return (
     <Suspense fallback={<p className="text-gray-500">Načítám…</p>}>
-      <PozadavkyClient profile={user} troubleCategories={troubleCategories} />
+      <PozadavkyClient
+        profile={user}
+        troubleCategories={troubleCategories}
+        canManageItVendor={canManageItVendor}
+      />
     </Suspense>
   );
 }

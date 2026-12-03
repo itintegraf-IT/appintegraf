@@ -29,29 +29,35 @@ function tabHref(tab: string, extra?: Record<string, string>) {
   return `/pozadavky?${q.toString()}`;
 }
 
-function resolveTab(raw: string | null): TabId {
+function resolveTab(raw: string | null, canManageItVendor: boolean): TabId {
   if (raw === "helpdesk") return "helpdesk";
   if (raw === "reseni") return "reseni";
-  if (raw === "externi") return "externi";
-  if (raw === "sit") return "sit";
+  if (raw === "externi") return canManageItVendor ? "externi" : "technika";
+  if (raw === "sit") return canManageItVendor ? "sit" : "technika";
   return "technika";
 }
 
 export function PozadavkyClient({
   profile,
   troubleCategories,
+  canManageItVendor,
 }: {
   profile: UserProfile;
   troubleCategories: TroubleCategory[];
+  canManageItVendor: boolean;
 }) {
   const searchParams = useSearchParams();
-  const tab = resolveTab(searchParams?.get("tab") ?? null);
+  const tab = resolveTab(searchParams?.get("tab") ?? null, canManageItVendor);
 
   const tabs: { id: TabId; label: string; icon: typeof ClipboardList }[] = [
     { id: "technika", label: "Technika", icon: ClipboardList },
     { id: "helpdesk", label: "Helpdesk", icon: Headphones },
-    { id: "externi", label: "Externí dodavatelé", icon: Building2 },
-    { id: "sit", label: "Síť / IP", icon: Network },
+    ...(canManageItVendor
+      ? ([
+          { id: "externi", label: "Externí dodavatelé", icon: Building2 },
+          { id: "sit", label: "Síť / IP", icon: Network },
+        ] as const)
+      : []),
     { id: "reseni", label: "Řešení problémů", icon: BookOpen },
   ];
 
@@ -86,8 +92,8 @@ export function PozadavkyClient({
 
       {tab === "technika" && <TechnikaTab profile={profile} />}
       {tab === "helpdesk" && <HelpdeskTab />}
-      {tab === "externi" && <ExterniDodavateleTab />}
-      {tab === "sit" && <SitIpTab />}
+      {tab === "externi" && canManageItVendor && <ExterniDodavateleTab />}
+      {tab === "sit" && canManageItVendor && <SitIpTab />}
       {tab === "reseni" && <ReseniProblemuTab categories={troubleCategories} />}
     </>
   );
