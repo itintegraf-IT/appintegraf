@@ -9,6 +9,10 @@ import {
   downloadBlobAsFile,
   filenameFromContentDisposition,
 } from "@/lib/download-blob-as-file";
+import {
+  SOFTPROOF_REJECT_PDF_LABEL_MISMATCH,
+  filenameContainsLabelCode,
+} from "@/lib/makety-softproof-reject-pdf";
 
 /** Stejný limit jako SOFTPROOF_REJECT_PDF_MAX_BYTES na serveru. */
 const REJECT_PDF_MAX_BYTES = 8 * 1024 * 1024;
@@ -117,6 +121,10 @@ export function PublicSoftproofClient({ token }: { token: string }) {
       }
       if (rejectPdf.size > REJECT_PDF_MAX_BYTES) {
         setError(ui.rejectPdfTooLarge);
+        return;
+      }
+      if (!filenameContainsLabelCode(rejectPdf.name, meta?.labelCode)) {
+        setError(ui.rejectPdfLabelMismatch || SOFTPROOF_REJECT_PDF_LABEL_MISMATCH);
         return;
       }
     }

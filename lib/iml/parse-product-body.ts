@@ -188,6 +188,7 @@ export async function parseImlProductBody(body: Record<string, unknown>) {
     print_note: str(body.print_note),
     has_print_sample: !!body.has_print_sample,
     has_print_proof: !!body.has_print_proof,
+    has_pitstop_check: !!body.has_pitstop_check,
     ean_code: str(body.ean_code),
     production_notes: str(body.production_notes),
     approval_status: str(body.approval_status),

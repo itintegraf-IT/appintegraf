@@ -153,6 +153,7 @@ export type SoftproofPublicChrome = {
   rejectPdfHint: string;
   rejectPdfInvalid: string;
   rejectPdfTooLarge: string;
+  rejectPdfLabelMismatch: string;
 };
 
 const SOFTPROOF_PUBLIC_CHROME: Record<"cs" | "en" | "de", SoftproofPublicChrome> = {
@@ -168,9 +169,11 @@ const SOFTPROOF_PUBLIC_CHROME: Record<"cs" | "en" | "de", SoftproofPublicChrome>
     rejectedThanks: "Děkujeme, zamítnutí bylo zaznamenáno. Tento odkaz už nelze znovu použít.",
     rejectPdfLabel: "PDF s připomínkami (volitelné)",
     rejectPdfHint:
-      "Max. 8 MB, pouze PDF. Uloží se u grafiky jako „Připomínky klienta“; do e-mailu se přiloží do 5 MB.",
+      "Max. 8 MB, pouze PDF. Název souboru musí obsahovat kód etikety z e-mailu / této stránky. Uloží se u grafiky jako „Připomínky klienta“; do e-mailu se přiloží do 5 MB.",
     rejectPdfInvalid: "Příloha musí být PDF",
     rejectPdfTooLarge: "PDF smí mít nejvýše 8 MB",
+    rejectPdfLabelMismatch:
+      "Nesouhlasí kód etikety, ke kterému dáváte korekturu. Prosím opravit.",
   },
   en: {
     loading: "Loading preview…",
@@ -184,9 +187,11 @@ const SOFTPROOF_PUBLIC_CHROME: Record<"cs" | "en" | "de", SoftproofPublicChrome>
     rejectedThanks: "Thank you, the rejection has been recorded. This link can no longer be used.",
     rejectPdfLabel: "PDF with comments (optional)",
     rejectPdfHint:
-      "Max. 8 MB, PDF only. Stored on the job as “Client comments”; emailed only up to 5 MB.",
+      "Max. 8 MB, PDF only. The file name must include the label code from the e-mail / this page. Stored on the job as “Client comments”; emailed only up to 5 MB.",
     rejectPdfInvalid: "Attachment must be a PDF",
     rejectPdfTooLarge: "PDF must be at most 8 MB",
+    rejectPdfLabelMismatch:
+      "The label code in the file name does not match this softproof. Please correct it.",
   },
   de: {
     loading: "Vorschau wird geladen…",
@@ -200,9 +205,11 @@ const SOFTPROOF_PUBLIC_CHROME: Record<"cs" | "en" | "de", SoftproofPublicChrome>
     rejectedThanks: "Vielen Dank, die Ablehnung wurde erfasst. Dieser Link kann nicht erneut verwendet werden.",
     rejectPdfLabel: "PDF mit Anmerkungen (optional)",
     rejectPdfHint:
-      "Max. 8 MB, nur PDF. Wird als „Kundenanmerkungen“ gespeichert; per E-Mail nur bis 5 MB.",
+      "Max. 8 MB, nur PDF. Der Dateiname muss den Etikettencode aus der E-Mail / dieser Seite enthalten. Wird als „Kundenanmerkungen“ gespeichert; per E-Mail nur bis 5 MB.",
     rejectPdfInvalid: "Anhang muss eine PDF-Datei sein",
     rejectPdfTooLarge: "PDF darf höchstens 8 MB groß sein",
+    rejectPdfLabelMismatch:
+      "Der Etikettencode im Dateinamen stimmt nicht mit diesem Softproof überein. Bitte korrigieren.",
   },
 };
 

@@ -35,7 +35,10 @@ type SoftproofRejectAttachment = {
   contentType: string;
 };
 
-async function parseSoftproofDecisionBody(req: NextRequest): Promise<
+async function parseSoftproofDecisionBody(
+  req: NextRequest,
+  requiredLabelCode?: string | null
+): Promise<
   | {
       ok: true;
       action: unknown;
@@ -69,6 +72,7 @@ async function parseSoftproofDecisionBody(req: NextRequest): Promise<
           mimeType: file.type,
           size: file.size,
           content: buf,
+          requiredLabelCode,
         });
         if (!checked.ok) return { ok: false, error: checked.error };
         rejectPdf = {
@@ -244,7 +248,7 @@ export async function POST(
     if ("error" in resolved) return resolved.error;
 
     const { link, maketa, fileRow } = resolved;
-    const parsed = await parseSoftproofDecisionBody(req);
+    const parsed = await parseSoftproofDecisionBody(req, maketa.label_code);
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }

@@ -16,5 +16,6 @@ export async function GET() {
   }
 
   const supervisor_override = await hasImlSupervisorOverride(userId);
-  return NextResponse.json({ supervisor_override });
+  const can_write = await hasModuleAccess(userId, "iml", "write");
+  return NextResponse.json({ supervisor_override, can_write });
 }

@@ -147,6 +147,8 @@ export default function CustomerBranchModal({
             label_requirements: "",
             pallet_packaging: "",
             prepress_notes: "",
+            ig_code_prefix: "",
+            ig_code_mode: "integraf",
             allow_under_over_delivery_percent: "",
             individual_requirements: "",
             customer_note: "",

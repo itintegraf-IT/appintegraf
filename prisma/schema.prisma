@@ -2045,6 +2045,11 @@ model iml_customers {
   pallet_packaging   String? @db.Text
   prepress_notes     String? @db.Text
 
+  /// Prefix IG řady (např. 01, 045) — číslo zákazníka v kódu prefix-typ-pořadí.
+  ig_code_prefix String? @db.VarChar(10)
+  /// integraf = naše řada (našeptávač); customer = kódy zákazníka (bez našeptávače).
+  ig_code_mode   String  @default("integraf") @db.VarChar(20)
+
   parent_id  Int?
   unit_type  String @default("standalone") @db.VarChar(20)
   sort_order Int    @default(0)
@@ -2138,6 +2143,8 @@ model iml_products {
   pdf_data             Bytes?    @db.LongBlob
   has_print_sample     Boolean   @default(false)
   has_print_proof      Boolean   @default(false)
+  /// Kontrola tiskových dat v Enfocus PitStop před tiskem.
+  has_pitstop_check    Boolean   @default(false)
   ean_code             String?   @db.VarChar(50)
   production_notes     String?   @db.Text
   approval_status      String?   @db.VarChar(50)

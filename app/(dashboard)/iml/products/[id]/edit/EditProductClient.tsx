@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { useRouter, useParams } from "next/navigation";
 import { useReturnTo } from "@/lib/navigation/use-return-to";
 import { ProductFilesUpload } from "../../_components/ProductFilesUpload";
+import { ProductEmailApprovalsPanel } from "../../_components/ProductEmailApprovalsPanel";
 import ProductFormSections, {
   emptyProductForm,
   type ProductFormState,
@@ -37,7 +38,13 @@ type ProductColorResp = {
 
 type Product = Record<string, unknown>;
 
-export default function EditProductClient() {
+export default function EditProductClient({
+  currentUserId,
+  isAdmin = false,
+}: {
+  currentUserId: number;
+  isAdmin?: boolean;
+}) {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
@@ -132,6 +139,7 @@ export default function EditProductClient() {
             ean_code: s("ean_code"),
             has_print_sample: !!p.has_print_sample,
             has_print_proof: !!p.has_print_proof,
+            has_pitstop_check: !!p.has_pitstop_check,
             print_data_version: s("print_data_version"),
             stock_quantity: si("stock_quantity"),
             realization_log: s("realization_log"),
@@ -360,6 +368,27 @@ export default function EditProductClient() {
           onPdfChange={onPdfDataChanged}
           onImageDelete={() => setHasImage(false)}
           onPdfDelete={onPdfDataDeleted}
+        />
+
+        <ProductEmailApprovalsPanel
+          productId={parseInt(id, 10)}
+          canWrite
+          currentUserId={currentUserId}
+          isAdmin={isAdmin}
+          onProductMetaChange={(meta) => {
+            if (meta.approval_status != null) {
+              setField("approval_status", meta.approval_status);
+            }
+            if (meta.approval_date != null) {
+              setField(
+                "approval_date",
+                String(meta.approval_date).slice(0, 10)
+              );
+            }
+            if (meta.internal_note != null) {
+              setField("internal_note", meta.internal_note);
+            }
+          }}
         />
 
         <form onSubmit={handleSubmit} className="space-y-6">

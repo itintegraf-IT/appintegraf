@@ -264,6 +264,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Produkt nenalezen" }, { status: 404 });
   }
 
+  const { deleteAllProductEmailApprovals } = await import(
+    "@/lib/iml-product-email-approval-upload"
+  );
+  await deleteAllProductEmailApprovals(id);
   await prisma.iml_products.delete({ where: { id } });
 
   await logImlAudit({

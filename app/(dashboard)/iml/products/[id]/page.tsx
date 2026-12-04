@@ -25,6 +25,7 @@ import ProductAuditTrail from "../_components/ProductAuditTrail";
 import { ProductArchiveBanner } from "../_components/ProductArchiveBanner";
 import { ShapePackagingReadonly } from "../_components/ShapePackagingReadonly";
 import { LockedPdfDownload } from "../_components/LockedPdfDownload";
+import { ProductEmailApprovalsPanel } from "../_components/ProductEmailApprovalsPanel";
 import { consumptionKg } from "@/lib/iml-color-consumption";
 import { imlProductHasPdfInFilesTable } from "@/lib/iml-product-pdf-flag";
 import { productMaterialIncludes } from "@/lib/iml/product-materials";
@@ -384,6 +385,10 @@ export default async function ImlProductDetailPage({
                 />
               </>
             )}
+            <InfoField
+              label="Kontrola PitStop"
+              value={product.has_pitstop_check ? "Ano" : "Ne"}
+            />
             <InfoField label="Naposledy editoval" value={fmt(product.last_edited_by)} />
             {product.realization_log && (
               <InfoField label="LOG realizací" value={product.realization_log} span={2} pre />
@@ -443,6 +448,14 @@ export default async function ImlProductDetailPage({
               canWrite={canWrite}
               isLocked={!!product.is_locked}
             />
+            <div className="mt-6">
+              <ProductEmailApprovalsPanel
+                productId={product.id}
+                canWrite={canWrite}
+                currentUserId={userId}
+                isAdmin={canAdmin}
+              />
+            </div>
             <ProductAuditTrail productId={product.id} />
           </div>
         </div>

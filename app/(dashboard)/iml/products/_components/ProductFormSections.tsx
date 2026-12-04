@@ -20,6 +20,7 @@ import {
   IML_PRODUCT_KINDS,
   imlItemStatusLabel,
 } from "@/lib/iml-constants";
+import { IG_LABEL_TYPE_OPTIONS } from "@/lib/iml/suggest-next-ig-code";
 import { formatProductFormatFromMm } from "@/lib/iml/product-format";
 import {
   formatDieCutToolCodeForStorage,
@@ -88,6 +89,7 @@ export type ProductFormState = {
   ean_code: string;
   has_print_sample: boolean;
   has_print_proof: boolean;
+  has_pitstop_check: boolean;
   print_data_version: string;
   stock_quantity: string;
   realization_log: string;
@@ -151,6 +153,9 @@ export default function ProductFormSections({
   const [impositions, setImpositions] = useState<
     Array<{ id: number; imposition_code: string; positions_count: number; tool_id: number }>
   >([]);
+  const [igSuggestType, setIgSuggestType] = useState("");
+  const [igSuggestBusy, setIgSuggestBusy] = useState(false);
+  const [igSuggestHint, setIgSuggestHint] = useState<string | null>(null);
   const formatPreview = formatProductFormatFromMm(
     form.format_width_mm ? parseFloat(form.format_width_mm) : null,
     form.format_height_mm ? parseFloat(form.format_height_mm) : null
@@ -360,7 +365,10 @@ export default function ProductFormSections({
             <Field label="Zákazník" error={err.customer_id}>
               <select
                 value={form.customer_id}
-                onChange={(e) => setField("customer_id", e.target.value)}
+                onChange={(e) => {
+                  setField("customer_id", e.target.value);
+                  setIgSuggestHint(null);
+                }}
                 className={inputCls}
               >
                 <option value="">— Vyberte —</option>
@@ -368,6 +376,79 @@ export default function ProductFormSections({
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
+            </Field>
+            <Field
+              label="Typ etikety pro IG kód"
+              hint="Ruční výběr pro návrh dalšího kódu (01/02/03). Neukládá se do pole Etiketa na tiskových datech."
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={igSuggestType}
+                  onChange={(e) => {
+                    setIgSuggestType(e.target.value);
+                    setIgSuggestHint(null);
+                  }}
+                  className={inputCls}
+                  disabled={!form.customer_id}
+                >
+                  <option value="">— Vyberte —</option>
+                  {IG_LABEL_TYPE_OPTIONS.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!form.customer_id || !igSuggestType || igSuggestBusy}
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  onClick={async () => {
+                    if (!form.customer_id || !igSuggestType) return;
+                    setIgSuggestBusy(true);
+                    setIgSuggestHint(null);
+                    try {
+                      const sp = new URLSearchParams({
+                        customer_id: form.customer_id,
+                        label_type: igSuggestType,
+                      });
+                      const res = await fetch(`/api/iml/products/next-ig-code?${sp}`);
+                      const data = (await res.json().catch(() => ({}))) as {
+                        enabled?: boolean;
+                        suggestedCode?: string;
+                        lastCode?: string | null;
+                        reason?: string;
+                        error?: string;
+                      };
+                      if (!res.ok) {
+                        setIgSuggestHint(data.error ?? "Návrh kódu selhal.");
+                        return;
+                      }
+                      if (!data.enabled || !data.suggestedCode) {
+                        setIgSuggestHint(data.reason ?? "Našeptávač není k dispozici.");
+                        return;
+                      }
+                      setField("ig_code", data.suggestedCode);
+                      if (!form.client_code.trim()) {
+                        setField("client_code", data.suggestedCode);
+                      }
+                      setIgSuggestHint(
+                        data.lastCode
+                          ? `Poslední: ${data.lastCode} → návrh: ${data.suggestedCode}`
+                          : `Návrh (první v řadě): ${data.suggestedCode}`
+                      );
+                    } catch {
+                      setIgSuggestHint("Chyba při načtení návrhu kódu.");
+                    } finally {
+                      setIgSuggestBusy(false);
+                    }
+                  }}
+                >
+                  {igSuggestBusy ? "Načítám…" : "Navrhnout kód IG"}
+                </button>
+              </div>
+              {igSuggestHint && (
+                <p className="mt-1 text-xs text-gray-500">{igSuggestHint}</p>
+              )}
             </Field>
             <Field label="Kód IG" error={err.ig_code}>
               <input
@@ -877,6 +958,18 @@ export default function ProductFormSections({
                   Máme nátisk
                 </label>
               </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="has_pitstop_check"
+                  checked={form.has_pitstop_check}
+                  onChange={(e) => setField("has_pitstop_check", e.target.checked)}
+                  className="rounded border-gray-300"
+                />
+                <label htmlFor="has_pitstop_check" className="text-sm font-medium text-gray-700">
+                  Kontrola PitStop
+                </label>
+              </div>
             </div>
             <Field label="LOG realizací" span={2} error={err.realization_log}>
               <textarea
@@ -994,6 +1087,7 @@ export const emptyProductForm: ProductFormState = {
   ean_code: "",
   has_print_sample: false,
   has_print_proof: false,
+  has_pitstop_check: false,
   print_data_version: "",
   stock_quantity: "",
   realization_log: "",

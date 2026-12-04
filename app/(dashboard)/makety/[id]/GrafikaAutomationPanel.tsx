@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MaketyProductDraft } from "@/lib/makety-product-draft";
 import type { MaketyImlProductConflict } from "@/lib/makety-iml-product-lookup";
+import { IG_LABEL_TYPE_OPTIONS } from "@/lib/iml/suggest-next-ig-code";
 
 type FileTransferInfo = {
   softproofAttached?: boolean;
@@ -104,6 +105,9 @@ export function GrafikaAutomationPanel({
     dieCutLabel: string | null;
   } | null>(null);
   const [conflict, setConflict] = useState<MaketyImlProductConflict | null>(null);
+  const [igSuggestType, setIgSuggestType] = useState("");
+  const [igSuggestBusy, setIgSuggestBusy] = useState(false);
+  const [igSuggestHint, setIgSuggestHint] = useState<string | null>(null);
   const autoOpened = useRef(false);
 
   useEffect(() => {
@@ -141,6 +145,8 @@ export function GrafikaAutomationPanel({
         customerName: data.customerName ?? null,
         dieCutLabel: data.dieCutLabel ?? null,
       });
+      setIgSuggestType("");
+      setIgSuggestHint(null);
       setDraftOpen(true);
     } catch {
       setError("Síťová chyba");
@@ -391,6 +397,89 @@ export function GrafikaAutomationPanel({
                   {draftMeta?.dieCutLabel ?? "—"}
                 </dd>
               </div>
+              {draft.mode === "create" && draft.customer_id != null && (
+                <div className="block space-y-1">
+                  <span className="text-xs font-medium uppercase text-gray-500">
+                    Typ etikety pro IG kód
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      className="mt-1 min-w-[12rem] flex-1 rounded-lg border border-gray-300 px-3 py-2 dark:border-gray-600 dark:bg-gray-800"
+                      value={igSuggestType}
+                      onChange={(e) => {
+                        setIgSuggestType(e.target.value);
+                        setIgSuggestHint(null);
+                      }}
+                    >
+                      <option value="">— Vyberte —</option>
+                      {IG_LABEL_TYPE_OPTIONS.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!igSuggestType || igSuggestBusy}
+                      className="mt-1 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600 disabled:opacity-50"
+                      onClick={async () => {
+                        if (!draft.customer_id || !igSuggestType) return;
+                        setIgSuggestBusy(true);
+                        setIgSuggestHint(null);
+                        try {
+                          const sp = new URLSearchParams({
+                            customer_id: String(draft.customer_id),
+                            label_type: igSuggestType,
+                          });
+                          const res = await fetch(
+                            `/api/iml/products/next-ig-code?${sp}`
+                          );
+                          const data = (await res.json().catch(() => ({}))) as {
+                            enabled?: boolean;
+                            suggestedCode?: string;
+                            lastCode?: string | null;
+                            reason?: string;
+                            error?: string;
+                          };
+                          if (!res.ok) {
+                            setIgSuggestHint(data.error ?? "Návrh kódu selhal.");
+                            return;
+                          }
+                          if (!data.enabled || !data.suggestedCode) {
+                            setIgSuggestHint(
+                              data.reason ?? "Našeptávač není k dispozici."
+                            );
+                            return;
+                          }
+                          setDraft({
+                            ...draft,
+                            ig_code: data.suggestedCode,
+                            client_code: draft.client_code?.trim()
+                              ? draft.client_code
+                              : data.suggestedCode,
+                          });
+                          setIgSuggestHint(
+                            data.lastCode
+                              ? `Poslední: ${data.lastCode} → návrh: ${data.suggestedCode}`
+                              : `Návrh: ${data.suggestedCode}`
+                          );
+                        } catch {
+                          setIgSuggestHint("Chyba při načtení návrhu kódu.");
+                        } finally {
+                          setIgSuggestBusy(false);
+                        }
+                      }}
+                    >
+                      {igSuggestBusy ? "…" : "Navrhnout kód"}
+                    </button>
+                  </div>
+                  {igSuggestHint && (
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      {igSuggestHint}
+                    </p>
+                  )}
+                </div>
+              )}
               <label className="block">
                 <span className="text-xs font-medium uppercase text-gray-500">IG kód</span>
                 <input

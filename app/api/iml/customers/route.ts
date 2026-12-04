@@ -145,6 +145,8 @@ export async function POST(req: NextRequest) {
       label_requirements = null,
       pallet_packaging = null,
       prepress_notes = null,
+      ig_code_prefix = null,
+      ig_code_mode = "integraf",
       parent_id = null,
       unit_type = "standalone",
       sort_order = 0,
@@ -241,6 +243,11 @@ export async function POST(req: NextRequest) {
           label_requirements: label_requirements ? String(label_requirements).trim() : null,
           pallet_packaging: pallet_packaging ? String(pallet_packaging).trim() : null,
           prepress_notes: prepress_notes ? String(prepress_notes).trim() : null,
+          ig_code_prefix: (() => {
+            const p = ig_code_prefix != null ? String(ig_code_prefix).trim() : "";
+            return p && /^\d{2,3}$/.test(p) ? p : null;
+          })(),
+          ig_code_mode: ig_code_mode === "customer" ? "customer" : "integraf",
           parent_id: unitCheck.parentId,
           unit_type: unitCheck.unitType,
           sort_order: parseInt(String(sort_order), 10) || 0,

@@ -50,6 +50,7 @@ const productListSelect = {
   pieces_per_pallet: true,
   foil_id: true,
   foil_type: true,
+  foil_material_id: true,
   color_coverage: true,
   labels_per_sheet: true,
   die_cut_id: true,

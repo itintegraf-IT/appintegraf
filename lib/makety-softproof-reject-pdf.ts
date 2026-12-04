@@ -8,6 +8,28 @@ export const SOFTPROOF_REJECT_PDF_ATTACH_MAX_BYTES = 5 * 1024 * 1024;
 
 export const CLIENT_REJECT_NOTES_FILENAME_PREFIX = "pripominky-klienta-";
 
+export const SOFTPROOF_REJECT_PDF_LABEL_MISMATCH =
+  "Nesouhlasí kód etikety, ke kterému dáváte korekturu. Prosím opravit.";
+
+/** Sjednocení `-` / `_` / mezer pro porovnání kódu etikety v názvu souboru. */
+export function normalizeLabelCodeForFilenameMatch(value: string): string {
+  return value.trim().toLowerCase().replace(/[-_\s]+/g, "-");
+}
+
+/**
+ * True, pokud název souboru obsahuje kód etikety (case-insensitive, `-`/`_`/mezery sjednoceny).
+ * Prázdný expected → true (kontrolu nelze vynutit).
+ */
+export function filenameContainsLabelCode(
+  filename: string | null | undefined,
+  labelCode: string | null | undefined
+): boolean {
+  const expected = normalizeLabelCodeForFilenameMatch(labelCode ?? "");
+  if (!expected) return true;
+  const name = normalizeLabelCodeForFilenameMatch(filename ?? "");
+  return name.includes(expected);
+}
+
 /** Prefix názvu souboru, aby bylo v seznamu jasné, že jde o připomínky. */
 export function buildClientRejectNotesFilename(
   raw: string | null | undefined
@@ -40,6 +62,8 @@ export function validateSoftproofRejectPdf(input: {
   mimeType?: string | null;
   size?: number | null;
   content: Buffer;
+  /** Kód etikety z odchozího softproofu — musí být v originálním názvu souboru. */
+  requiredLabelCode?: string | null;
 }): SoftproofRejectPdfOk | SoftproofRejectPdfErr {
   const content = input.content;
   if (!content || content.length === 0) {
@@ -69,6 +93,10 @@ export function validateSoftproofRejectPdf(input: {
 
   if (!mimeOk && !looksPdfName) {
     return { ok: false, error: "Příloha musí být PDF" };
+  }
+
+  if (!filenameContainsLabelCode(input.filename, input.requiredLabelCode)) {
+    return { ok: false, error: SOFTPROOF_REJECT_PDF_LABEL_MISMATCH };
   }
 
   const filename = buildClientRejectNotesFilename(input.filename);

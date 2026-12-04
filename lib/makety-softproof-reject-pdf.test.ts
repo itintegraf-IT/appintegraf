@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   CLIENT_REJECT_NOTES_FILENAME_PREFIX,
   SOFTPROOF_REJECT_PDF_ATTACH_MAX_BYTES,
+  SOFTPROOF_REJECT_PDF_LABEL_MISMATCH,
   SOFTPROOF_REJECT_PDF_MAX_BYTES,
   buildClientRejectNotesFilename,
+  filenameContainsLabelCode,
   sanitizeRejectPdfFilename,
   shouldAttachRejectPdfToEmail,
   validateSoftproofRejectPdf,
@@ -69,6 +71,69 @@ describe("validateSoftproofRejectPdf", () => {
       content: pdfBuffer(),
     });
     expect(res.ok).toBe(false);
+  });
+
+  it("přijme PDF s kódem etikety v názvu", () => {
+    const content = pdfBuffer();
+    const res = validateSoftproofRejectPdf({
+      filename: "korektura_03-03-541_v2.pdf",
+      mimeType: "application/pdf",
+      content,
+      requiredLabelCode: "03-03-541",
+    });
+    expect(res.ok).toBe(true);
+  });
+
+  it("odmítne PDF bez kódu etikety v názvu", () => {
+    const res = validateSoftproofRejectPdf({
+      filename: "korektura_jiny.pdf",
+      mimeType: "application/pdf",
+      content: pdfBuffer(),
+      requiredLabelCode: "03-03-541",
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toBe(SOFTPROOF_REJECT_PDF_LABEL_MISMATCH);
+  });
+
+  it("při prázdném requiredLabelCode kontrolu přeskočí", () => {
+    const res = validateSoftproofRejectPdf({
+      filename: "bez-kodu.pdf",
+      mimeType: "application/pdf",
+      content: pdfBuffer(),
+      requiredLabelCode: "  ",
+    });
+    expect(res.ok).toBe(true);
+  });
+
+  it("nemění bajty PDF (anotace /Annot procházejí beze změny)", () => {
+    const content = pdfBuffer("/Annot << /Subtype /Text /Contents (bublina) >>");
+    const before = Buffer.from(content);
+    const res = validateSoftproofRejectPdf({
+      filename: "korektura.pdf",
+      mimeType: "application/pdf",
+      content,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.content.equals(before)).toBe(true);
+      expect(res.content).toBe(content);
+      expect(res.content.toString("latin1")).toContain("/Annot");
+    }
+  });
+});
+
+describe("filenameContainsLabelCode", () => {
+  it("najde kód i při _ místo -", () => {
+    expect(filenameContainsLabelCode("notes_03_03_541.pdf", "03-03-541")).toBe(true);
+  });
+
+  it("nesouhlasí s jiným kódem", () => {
+    expect(filenameContainsLabelCode("notes_02-01-100.pdf", "03-03-541")).toBe(false);
+  });
+
+  it("prázdný expected → true", () => {
+    expect(filenameContainsLabelCode("x.pdf", null)).toBe(true);
+    expect(filenameContainsLabelCode("x.pdf", "")).toBe(true);
   });
 });
 

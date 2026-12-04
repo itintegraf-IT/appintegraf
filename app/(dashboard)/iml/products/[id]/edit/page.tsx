@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
+import { hasModuleAccess } from "@/lib/auth-utils";
 import { getImlProductEditAccess } from "@/lib/iml/product-sample-flags-access";
 import EditProductClient from "./EditProductClient";
 
@@ -26,5 +27,9 @@ export default async function ImlProductEditPage({
     redirect(`/iml/products/${id}`);
   }
 
-  return <EditProductClient />;
+  const isAdmin = await hasModuleAccess(userId, "iml", "admin");
+
+  return (
+    <EditProductClient currentUserId={userId} isAdmin={isAdmin} />
+  );
 }

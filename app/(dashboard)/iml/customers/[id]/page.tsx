@@ -166,7 +166,9 @@ export default async function ImlCustomerDetailPage({
     Boolean(customer.label_requirements) ||
     Boolean(customer.pallet_packaging) ||
     Boolean(customer.prepress_notes) ||
-    Boolean(customer.individual_requirements);
+    Boolean(customer.individual_requirements) ||
+    Boolean(customer.ig_code_prefix) ||
+    customer.ig_code_mode === "customer";
 
   const statsBlock =
     stats.ordersCount > 0 ? (
@@ -326,6 +328,20 @@ export default async function ImlCustomerDetailPage({
       hidden: !hasIndividual,
       content: (
         <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <InfoField
+              label="Prefix IG řady"
+              value={customer.ig_code_prefix?.trim() || "—"}
+            />
+            <InfoField
+              label="Režim kódů"
+              value={
+                customer.ig_code_mode === "customer"
+                  ? "Kód zákazníka"
+                  : "Náš kód (Integraf)"
+              }
+            />
+          </div>
           {customer.label_requirements && (
             <InfoBlock
               label="Požadavky na etikety"

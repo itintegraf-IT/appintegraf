@@ -73,6 +73,7 @@ export const PRODUCT_EXPORT_FIELD_KEYS = [
   "cmyk_k_enabled",
   "has_print_sample",
   "has_print_proof",
+  "has_pitstop_check",
   "is_active",
   "archived_at",
   "pdf_archive_path",
@@ -148,6 +149,7 @@ export const PRODUCT_EXPORT_FIELD_DEFS: ProductExportFieldDef[] = [
   { key: "label_type", label: "Typ etikety", group: "print" },
   { key: "has_print_sample", label: "Tiskový vzorek", group: "print" },
   { key: "has_print_proof", label: "Nátisk", group: "print" },
+  { key: "has_pitstop_check", label: "Kontrola PitStop", group: "print" },
 
   { key: "color_count", label: "Počet barev", group: "colors" },
   { key: "print_colors_text", label: "Barvy (souhrn)", group: "colors" },
@@ -240,6 +242,7 @@ export type ProductExportSourceRow = {
   cmyk_k_enabled: boolean;
   has_print_sample: boolean;
   has_print_proof: boolean;
+  has_pitstop_check: boolean;
   is_active: boolean;
   archived_at: Date | null;
   pdf_archive_path: string | null;
@@ -413,6 +416,8 @@ export function serializeProductFieldValue(
       return fmtBool(row.has_print_sample);
     case "has_print_proof":
       return fmtBool(row.has_print_proof);
+    case "has_pitstop_check":
+      return fmtBool(row.has_pitstop_check);
     case "is_active":
       return fmtBool(row.is_active);
     case "archived_at":
@@ -512,6 +517,7 @@ const SCALAR_PRODUCT_SELECT = {
   cmyk_k_enabled: true,
   has_print_sample: true,
   has_print_proof: true,
+  has_pitstop_check: true,
   is_active: true,
   archived_at: true,
   pdf_archive_path: true,
@@ -612,6 +618,7 @@ export function emptyProductExportSourceRow(id = 0): ProductExportSourceRow {
     cmyk_k_enabled: true,
     has_print_sample: false,
     has_print_proof: false,
+    has_pitstop_check: false,
     is_active: true,
     archived_at: null,
     pdf_archive_path: null,
