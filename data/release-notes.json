@@ -1,6 +1,33 @@
 {
   "releases": [
     {
+      "id": "2026-12-04-novinky",
+      "date": "2026-12-04",
+      "title": "Aktualizace systému (4. 12. 2026)",
+      "items": [
+        {
+          "modules": ["iml"],
+          "text": "IML: příznak Kontrola PitStop u produktu včetně exportu."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: hromadné přiřazení fólie (FOIL) při zadání a úpravě objednávky."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: návrh IG kódu produktu podle série zákazníka."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: přílohy e-mailových schválení u produktu."
+        },
+        {
+          "modules": ["makety"],
+          "text": "Makety: v PDF připomínek při zamítnutí softproofu se kontroluje kód etikety (label_code)."
+        }
+      ]
+    },
+    {
       "id": "2026-12-03-včerejšek",
       "date": "2026-12-03",
       "title": "Aktualizace systému (2. 12. 2026)",
