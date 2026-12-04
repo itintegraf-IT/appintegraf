@@ -50,11 +50,22 @@ export type IncomingBranchPayload = {
   allow_under_over_delivery_percent?: number | null;
   individual_requirements?: string | null;
   customer_note?: string | null;
+  ig_code_prefix?: string | null;
+  ig_code_mode?: string | null;
   sort_order?: number;
   emails?: unknown;
   contacts?: unknown;
   shipping_addresses?: unknown[];
 };
+
+function normalizeIgCodePrefix(raw: string | null | undefined): string | null {
+  const p = raw != null ? String(raw).trim() : "";
+  return p && /^\d{2,3}$/.test(p) ? p : null;
+}
+
+function normalizeIgCodeMode(raw: string | null | undefined): string {
+  return raw === "customer" ? "customer" : "integraf";
+}
 
 export function parseDraftShippingList(raw: unknown): DraftShippingAddress[] {
   if (!Array.isArray(raw)) return [];
@@ -178,6 +189,8 @@ export async function createBranchRecord(
         ? String(branch.individual_requirements).trim()
         : null,
       customer_note: branch.customer_note ? String(branch.customer_note).trim() : null,
+      ig_code_prefix: normalizeIgCodePrefix(branch.ig_code_prefix),
+      ig_code_mode: normalizeIgCodeMode(branch.ig_code_mode),
       parent_id: headquartersId,
       unit_type: "branch",
       sort_order: branch.sort_order ?? sortIndex,
@@ -243,6 +256,8 @@ export async function updateBranchRecord(
         ? String(branch.individual_requirements).trim()
         : null,
       customer_note: branch.customer_note ? String(branch.customer_note).trim() : null,
+      ig_code_prefix: normalizeIgCodePrefix(branch.ig_code_prefix),
+      ig_code_mode: normalizeIgCodeMode(branch.ig_code_mode),
       sort_order: branch.sort_order ?? 0,
     },
   });
@@ -327,6 +342,8 @@ export function mapApiBranchToDraft(branch: {
   allow_under_over_delivery_percent?: number | null;
   individual_requirements?: string | null;
   customer_note?: string | null;
+  ig_code_prefix?: string | null;
+  ig_code_mode?: string | null;
   iml_customer_emails?: Array<{
     email: string;
     kind: string;
@@ -388,6 +405,8 @@ export function mapApiBranchToDraft(branch: {
         : "",
     individual_requirements: branch.individual_requirements ?? "",
     customer_note: branch.customer_note ?? "",
+    ig_code_prefix: branch.ig_code_prefix ?? "",
+    ig_code_mode: normalizeIgCodeMode(branch.ig_code_mode),
     emails: otherRows,
     contacts: (branch.iml_customer_contacts ?? []).map((c) => ({
       name: c.name,

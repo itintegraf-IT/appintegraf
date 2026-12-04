@@ -154,6 +154,8 @@ function buildSubmitPayload(
             : null,
           individual_requirements: b.individual_requirements,
           customer_note: b.customer_note,
+          ig_code_prefix: b.ig_code_prefix,
+          ig_code_mode: b.ig_code_mode,
           emails: mergeBillingEmailIntoRows(b.billing_email, b.emails).filter((r) =>
             r.email.trim()
           ),
