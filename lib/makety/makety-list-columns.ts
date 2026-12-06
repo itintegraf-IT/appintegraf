@@ -3,6 +3,8 @@
  */
 
 export const MAKETY_LIST_COLUMNS_STORAGE_KEY = "makety-list-visible-columns";
+/** Oddělené preference sloupců pro /makety/archive. */
+export const MAKETY_ARCHIVE_LIST_COLUMNS_STORAGE_KEY = "makety-archive-list-visible-columns";
 export const MAKETY_LIST_COLUMNS_PREF_VERSION = 2 as const;
 
 export type MaketyListColumnId =
@@ -56,7 +58,31 @@ export type MaketyListRow = {
   created_by: number;
   can_edit: boolean;
   can_copy: boolean;
+  /** Pozastaveno / vráceno grafikovi — zvýraznit řádek. */
+  needs_attention: boolean;
+  /** Klient schválil softproof — čeká finální schválení. */
+  awaiting_final_approval: boolean;
 };
+
+/**
+ * Zvýraznění v seznamu: pozastavení (data_problem) nebo
+ * poslední přechod sent_for_approval → in_progress (vrácení grafikovi / softproof reject).
+ */
+export function maketyListNeedsAttention(
+  status: string,
+  lastFrom: string | null | undefined,
+  lastTo: string | null | undefined
+): boolean {
+  if (status === "data_problem") return true;
+  if (
+    status === "in_progress" &&
+    lastFrom === "sent_for_approval" &&
+    lastTo === "in_progress"
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export const MAKETY_LIST_COLUMN_GROUPS: Array<{
   id: MaketyListColumnGroup;

@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { locale?: unknown; template?: unknown };
+  let body: { locale?: unknown; template?: unknown; asReminder?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
   if (!template) {
     return NextResponse.json({ error: "Neplatná šablona" }, { status: 400 });
   }
+  const asReminder = body.asReminder === true;
 
   const user = await prisma.users.findUnique({
     where: { id: userId },
@@ -83,6 +84,7 @@ export async function POST(req: NextRequest) {
     locale: template.locale,
     templateOverride: template,
     message: testNote(template.locale),
+    asReminder,
   });
 
   if (!sent.success) {

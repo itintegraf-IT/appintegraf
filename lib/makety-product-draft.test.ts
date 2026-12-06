@@ -5,7 +5,11 @@ import {
   supplementProductFromDraft,
 } from "@/lib/makety-product-draft";
 import { matchProductByIgCode } from "@/lib/makety-iml-product-lookup";
-import { pickLatestMaketyFileByKind } from "@/lib/makety-transfer-product-files";
+import {
+  isMaketyImlFilesIncomplete,
+  pickLatestMaketyFileByKind,
+  summarizeTransferForUser,
+} from "@/lib/makety-transfer-product-files";
 
 describe("buildMaketyProductDraft client_name", () => {
   it("product_name má prioritu před názvem klienta", () => {
@@ -19,6 +23,46 @@ describe("buildMaketyProductDraft client_name", () => {
       customer_name: "PS EUROPLAST",
     });
     expect(draft.client_name).toBe("Piknik vejce duo pikant");
+  });
+
+  it("negeneruje ig_short_name jako Grafika {kód}", () => {
+    const draft = buildMaketyProductDraft({
+      customer_id: 1,
+      product_id: null,
+      die_cut_id: null,
+      label_code: "02-01-518",
+      body: "v příloze posílám další grafiku",
+    });
+    expect(draft.ig_short_name).toBeNull();
+  });
+
+  it("nekopíruje body do production_notes", () => {
+    const draft = buildMaketyProductDraft({
+      customer_id: 1,
+      product_id: null,
+      die_cut_id: null,
+      label_code: "02-01-518",
+      body: "v příloze posílám další grafiku pro Delimax. Pozor!",
+    });
+    expect(draft.production_notes).toBeNull();
+  });
+
+  it("ponechá ig_short_name z napojeného produktu", () => {
+    const draft = buildMaketyProductDraft({
+      customer_id: 1,
+      product_id: 10,
+      die_cut_id: null,
+      label_code: "02-01-518",
+      body: "x",
+      product: {
+        ig_code: "02-01-518",
+        client_code: null,
+        ig_short_name: "Existující zkratka",
+        client_name: null,
+      },
+    });
+    expect(draft.ig_short_name).toBe("Existující zkratka");
+    expect(draft.production_notes).toBeNull();
   });
 
   it("bez product_name fallback na product.client_name", () => {
@@ -61,6 +105,20 @@ describe("buildMaketyProductDraft client_name", () => {
     });
     expect(draft.item_status).toBe("aktivní");
   });
+
+  it("shape_id je volitelný — bez tvaru není v missing_fields", () => {
+    const draft = buildMaketyProductDraft({
+      customer_id: 1,
+      product_id: null,
+      die_cut_id: null,
+      shape_id: null,
+      label_code: "02-02-510",
+      body: "Poznámka",
+    });
+    expect(draft.shape_id).toBeNull();
+    expect(draft.missing_fields).toEqual([]);
+    expect(draft.ig_code).toBe("02-02-510");
+  });
 });
 
 describe("supplementProductFromDraft", () => {
@@ -81,14 +139,16 @@ describe("supplementProductFromDraft", () => {
         ig_short_name: null,
         production_notes: "",
         die_cut_id: null,
+        shape_id: null,
         customer_id: null,
       },
       draft
     );
     expect(update.client_code).toBeUndefined();
     expect(update.client_name).toBeUndefined();
-    expect(update.ig_short_name).toBe(draft.ig_short_name);
-    expect(update.production_notes).toBe(draft.production_notes);
+    // Draft už nedoplňuje umělé ig_short_name / production_notes z body.
+    expect(update.ig_short_name).toBeUndefined();
+    expect(update.production_notes).toBeUndefined();
     expect(update.iml_die_cuts).toEqual({ connect: { id: 5 } });
     expect(update.iml_customers).toEqual({ connect: { id: 2 } });
   });
@@ -186,5 +246,43 @@ describe("pickLatestMaketyFileByKind", () => {
       },
     ];
     expect(pickLatestMaketyFileByKind(files, "softproof")).toBeNull();
+  });
+});
+
+describe("isMaketyImlFilesIncomplete", () => {
+  it("je incomplete když print_data u makety nepřenesla", () => {
+    expect(
+      isMaketyImlFilesIncomplete({
+        hadPrintDataOnMaketa: true,
+        printDataAttached: false,
+        hadSoftproofOnMaketa: true,
+        softproofAttached: true,
+      })
+    ).toBe(true);
+  });
+
+  it("není incomplete když softproof i print_data OK", () => {
+    expect(
+      isMaketyImlFilesIncomplete({
+        hadPrintDataOnMaketa: true,
+        printDataAttached: true,
+        hadSoftproofOnMaketa: true,
+        softproofAttached: true,
+      })
+    ).toBe(false);
+  });
+
+  it("summarize obsahuje varování", () => {
+    const { summary, incomplete } = summarizeTransferForUser({
+      softproofAttached: true,
+      printDataAttached: false,
+      hadSoftproofOnMaketa: true,
+      hadPrintDataOnMaketa: true,
+      filesIncomplete: true,
+      warnings: ["Tisková data: Soubor není platné PDF."],
+    });
+    expect(incomplete).toBe(true);
+    expect(summary).toContain("softproof");
+    expect(summary).toContain("platné PDF");
   });
 });

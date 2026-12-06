@@ -21,7 +21,11 @@ import {
   findImlProductByIgCode,
   toMaketyImlProductConflict,
 } from "@/lib/makety-iml-product-lookup";
-import { transferMaketyFilesToImlProduct } from "@/lib/makety-transfer-product-files";
+import { imlProductSaveErrorResponse } from "@/lib/iml-product-save-errors";
+import {
+  summarizeTransferForUser,
+  transferMaketyFilesToImlProduct,
+} from "@/lib/makety-transfer-product-files";
 
 function isDraft(val: unknown): val is MaketyProductDraft {
   if (!val || typeof val !== "object") return false;
@@ -92,6 +96,7 @@ export async function POST(
           customer_id: maketa.customer_id,
           product_id: maketa.product_id,
           die_cut_id: maketa.die_cut_id,
+          shape_id: maketa.shape_id,
           label_code: maketa.label_code,
           product_name: maketa.product_name,
           body: maketa.body,
@@ -103,6 +108,7 @@ export async function POST(
     ...base,
     ...overrides,
     mode: overrides.mode === "update" || overrides.mode === "create" ? overrides.mode : base.mode,
+    shape_id: overrides.shape_id ?? base.shape_id ?? maketa.shape_id,
     missing_fields: [],
   };
 
@@ -119,7 +125,7 @@ export async function POST(
   if (draft.missing_fields.length > 0) {
     return NextResponse.json(
       {
-        error: "Doplňte povinná pole před uložením produktu",
+        error: "Doplňte povinná pole před uložením produktu.",
         missing_fields: draft.missing_fields,
         draft,
       },
@@ -134,10 +140,8 @@ export async function POST(
     : null;
   const conflict = igConflictProduct ? toMaketyImlProductConflict(igConflictProduct) : null;
 
-  const isConflictReplace =
-    confirmReplace &&
-    conflict != null &&
-    (draft.mode === "create" || draft.product_id !== conflict.product_id);
+  /** Při potvrzeném konfliktu IG vždy soft-replace (soubory + doplnění prázdných polí). */
+  const isConflictReplace = confirmReplace && conflict != null;
 
   if (
     requiresIgCodeReplaceConfirmation({
@@ -187,14 +191,6 @@ export async function POST(
         },
       });
 
-      await prisma.makety_comments.create({
-        data: {
-          maketa_id: maketaId,
-          user_id: userId,
-          body: `Nahrazeny soubory (softproof, tisková data) u existujícího produktu IML #${productId} (${draft.ig_code}) z grafické zakázky. Metadata doplněna jen do prázdných polí.`,
-        },
-      });
-
       await logImlAudit({
         userId,
         action: "update",
@@ -235,14 +231,6 @@ export async function POST(
         },
       });
 
-      await prisma.makety_comments.create({
-        data: {
-          maketa_id: maketaId,
-          user_id: userId,
-          body: `Aktualizován produkt IML #${draft.product_id} (${draft.ig_code})`,
-        },
-      });
-
       await logImlAudit({
         userId,
         action: "update",
@@ -276,14 +264,6 @@ export async function POST(
         },
       });
 
-      await prisma.makety_comments.create({
-        data: {
-          maketa_id: maketaId,
-          user_id: userId,
-          body: `Založen produkt IML #${created.id} (${draft.ig_code})`,
-        },
-      });
-
       await logImlAudit({
         userId,
         action: "create",
@@ -298,20 +278,49 @@ export async function POST(
       });
     }
 
-    const files = await transferMaketyFilesToImlProduct(maketaId, productId, userId);
-
-    const fileParts: string[] = [];
-    if (files.softproofAttached) fileParts.push("softproof");
-    if (files.printDataAttached) fileParts.push("tisková data");
-    if (fileParts.length > 0) {
-      await prisma.makety_comments.create({
-        data: {
-          maketa_id: maketaId,
-          user_id: userId,
-          body: `Do IML produktu #${productId} přeneseno: ${fileParts.join(", ")}`,
-        },
+    if (draft.shape_id != null) {
+      const {
+        buildProductUpdateFromShapeSelection,
+        resolveDefaultToolAndImposition,
+      } = await import("@/lib/iml/product-shape-sync");
+      const { toolId, impositionId } = await resolveDefaultToolAndImposition(draft.shape_id);
+      const shapeUpdate = await buildProductUpdateFromShapeSelection({
+        shapeId: draft.shape_id,
+        toolId,
+        impositionId,
+      });
+      await prisma.iml_products.update({
+        where: { id: productId },
+        data: shapeUpdate,
       });
     }
+
+    const files = await transferMaketyFilesToImlProduct(maketaId, productId, userId);
+    const transferSummary = summarizeTransferForUser(files);
+
+    try {
+      const { unlockImlProductAfterApply } = await import("@/lib/iml-product-lock");
+      await unlockImlProductAfterApply(productId);
+    } catch (unlockErr) {
+      console.error("apply-product-draft unlock", unlockErr);
+    }
+
+    const modeLabel =
+      replacedExisting
+        ? "Nahrazeny soubory u existujícího produktu IML"
+        : mode === "update"
+          ? "Aktualizován produkt IML"
+          : "Založen produkt IML";
+    const transferPart = files.filesIncomplete
+      ? `soubory neúplné. ${transferSummary.summary}`
+      : transferSummary.summary;
+    await prisma.makety_comments.create({
+      data: {
+        maketa_id: maketaId,
+        user_id: userId,
+        body: `${modeLabel} #${productId} (${draft.ig_code}). ${transferPart}`,
+      },
+    });
 
     return NextResponse.json({
       success: true,
@@ -319,9 +328,12 @@ export async function POST(
       productId,
       replacedExisting,
       files,
+      filesIncomplete: files.filesIncomplete,
+      transferSummary: transferSummary.summary,
     });
   } catch (e) {
     console.error("apply-product-draft", e);
-    return NextResponse.json({ error: "Uložení produktu selhalo" }, { status: 500 });
+    const mapped = imlProductSaveErrorResponse(e, "Uložení produktu selhalo");
+    return NextResponse.json({ error: mapped.error }, { status: mapped.status });
   }
 }

@@ -1,8 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, ImageOff, Minus, Plus, RotateCcw, X } from "lucide-react";
+import { Download, ExternalLink, ImageOff, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { ProductPdfThumbnail } from "./ProductPdfThumbnail";
+import { LockedPdfDownload } from "./LockedPdfDownload";
+import {
+  downloadBlobAsFile,
+  filenameFromContentDisposition,
+} from "@/lib/download-blob-as-file";
 
 const LIGHTBOX_PDF_MAX_HEIGHT = 1200;
 
@@ -16,18 +21,24 @@ export default function ProductImagePreview({
   productId,
   hasImage,
   hasPdf = false,
+  isLocked = false,
   className = "",
   imgClassName = "h-full w-full object-contain",
+  /** Invalidace cache softproofu (např. product.updated_at). */
+  cacheBust,
 }: {
   productId: number;
   hasImage: boolean;
   hasPdf?: boolean;
+  isLocked?: boolean;
   className?: string;
   imgClassName?: string;
+  cacheBust?: string | number | Date | null;
 }) {
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [lightboxPdfHeight, setLightboxPdfHeight] = useState(LIGHTBOX_PDF_MAX_HEIGHT);
+  const [softproofDownloading, setSoftproofDownloading] = useState(false);
 
   /** Softproof (náhled) má přednost před ostrými tiskovými daty (PDF). */
   const lightboxShowsSoftproof = hasImage;
@@ -54,6 +65,41 @@ export default function ProductImagePreview({
 
   const canPreview = hasImage || hasPdf;
 
+  const bustValue =
+    cacheBust instanceof Date
+      ? cacheBust.getTime()
+      : cacheBust != null && cacheBust !== ""
+        ? String(cacheBust)
+        : null;
+  const imageSrc =
+    bustValue != null
+      ? `/api/iml/products/${productId}/image?t=${encodeURIComponent(bustValue)}`
+      : `/api/iml/products/${productId}/image`;
+
+  const downloadSoftproof = useCallback(async () => {
+    setSoftproofDownloading(true);
+    try {
+      const params = new URLSearchParams({ download: "1" });
+      if (bustValue != null) params.set("t", String(bustValue));
+      const res = await fetch(`/api/iml/products/${productId}/image?${params}`, {
+        credentials: "same-origin",
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        alert(text || `Stažení softproofu selhalo (${res.status})`);
+        return;
+      }
+      const blob = await res.blob();
+      const fromHeader =
+        filenameFromContentDisposition(res.headers.get("Content-Disposition")) ||
+        res.headers.get("X-Filename");
+      const filename = fromHeader?.trim() || `produkt-${productId}-softproof.jpg`;
+      downloadBlobAsFile(blob, filename);
+    } finally {
+      setSoftproofDownloading(false);
+    }
+  }, [productId, bustValue]);
+
   if (!canPreview) {
     return (
       <div
@@ -71,12 +117,17 @@ export default function ProductImagePreview({
   const thumbnail = hasImage ? (
     /* eslint-disable-next-line @next/next/no-img-element */
     <img
-      src={`/api/iml/products/${productId}/image`}
+      src={imageSrc}
       alt="Softproof produktu"
       className={imgClassName}
     />
   ) : (
-    <ProductPdfThumbnail productId={productId} maxHeight={240} className="mx-auto" />
+    <ProductPdfThumbnail
+      productId={productId}
+      maxHeight={240}
+      className="mx-auto"
+      cacheBust={bustValue ?? undefined}
+    />
   );
 
   return (
@@ -136,28 +187,39 @@ export default function ProductImagePreview({
               </span>
             </div>
             <div className="flex items-center gap-2">
-              {hasPdf && (
-                <>
-                  <a
-                    href={`/api/iml/products/${productId}/pdf`}
-                    download
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"
-                    onClick={(e) => e.stopPropagation()}
+              <span className="flex flex-wrap items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                {lightboxShowsSoftproof && (
+                  <button
+                    type="button"
+                    onClick={downloadSoftproof}
+                    disabled={softproofDownloading}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20 disabled:opacity-50"
                   >
-                    Stáhnout tisková data
-                  </a>
-                  <a
-                    href={`/api/iml/products/${productId}/pdf`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    Otevřít PDF
-                  </a>
-                </>
-              )}
+                    <Download className="h-4 w-4" />
+                    {softproofDownloading ? "Stahuji…" : "Stáhnout softproof"}
+                  </button>
+                )}
+                {hasPdf && (
+                  <>
+                    <LockedPdfDownload
+                      productId={productId}
+                      isLocked={isLocked}
+                      download
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"
+                    >
+                      Stáhnout tisková data
+                    </LockedPdfDownload>
+                    <LockedPdfDownload
+                      productId={productId}
+                      isLocked={isLocked}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-sm text-white hover:bg-white/20"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      Otevřít PDF
+                    </LockedPdfDownload>
+                  </>
+                )}
+              </span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -181,7 +243,7 @@ export default function ProductImagePreview({
               {lightboxShowsSoftproof ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={`/api/iml/products/${productId}/image`}
+                  src={imageSrc}
                   alt="Softproof produktu"
                   className="max-h-[85vh] max-w-[95vw] rounded-lg bg-white object-contain shadow-2xl"
                 />
@@ -190,6 +252,7 @@ export default function ProductImagePreview({
                   productId={productId}
                   maxHeight={lightboxPdfHeight}
                   className="shadow-2xl"
+                  cacheBust={bustValue ?? undefined}
                 />
               ) : null}
             </div>

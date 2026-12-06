@@ -208,6 +208,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   },
   session: {
     strategy: "jwt",
-    maxAge: 3600,
+    // 8 h směna; updateAge 30 min = sliding session při aktivitě
+    maxAge: 8 * 60 * 60,
+    updateAge: 30 * 60,
   },
 });

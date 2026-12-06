@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, Eye, Pencil, Trash2, Upload } from "lucide-react";
 import { VykresyPdfPreview } from "@/app/(dashboard)/vykresy/_components/VykresyPdfPreview";
+import { pdfFileToJpegPreviewBlob } from "@/lib/iml-product-preview-from-pdf";
+import {
+  TECHNOLOGIE_THUMB_JPEG_QUALITY,
+  TECHNOLOGIE_THUMB_MAX_SIDE,
+} from "@/lib/technologie/constants";
 
 type FileRow = {
   id: number;
@@ -14,17 +19,27 @@ type FileRow = {
   users?: { first_name: string; last_name: string };
 };
 
+type Product = {
+  id?: number;
+  name: string;
+  format_text: string | null;
+  note: string | null;
+};
+
 type Item = {
   id: number;
   code: string;
   name: string;
   format_text: string | null;
+  is_iml?: boolean;
   note: string | null;
   preview_updated_at: string | null;
   updated_at: string;
+  products?: Product[];
   technologie_sheet_types: { id: number; name: string } | null;
   technologie_sheet_sizes: { id: number; name: string } | null;
   shared_machines: { id: number; name: string; machine_group?: string } | null;
+  technologie_die_cut_devices?: { id: number; name: string } | null;
   users_created_by: { first_name: string; last_name: string };
 };
 
@@ -90,19 +105,36 @@ export function TechnologieDetailClient({
     try {
       const fd = new FormData();
       fd.append("file", file);
+
+      try {
+        const thumbBlob = await pdfFileToJpegPreviewBlob(file, {
+          maxSide: TECHNOLOGIE_THUMB_MAX_SIDE,
+          jpegQuality: TECHNOLOGIE_THUMB_JPEG_QUALITY,
+        });
+        fd.append("thumbnail", thumbBlob, "nahled.jpg");
+      } catch (e) {
+        console.warn(
+          "technologie: klientský náhled se nepodařilo vytvořit",
+          e instanceof Error ? e.message : e
+        );
+      }
+
       const res = await fetch(`/api/technologie/${id}/files`, { method: "POST", body: fd });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         thumbnailCreated?: boolean;
+        thumbnailError?: string | null;
       };
       if (!res.ok) {
         setActionError(data.error ?? "Nahrání se nezdařilo.");
         return;
       }
       if (data.thumbnailCreated === false) {
-        setActionError(
-          "PDF bylo uloženo, ale náhled se nepodařilo vygenerovat (zkontrolujte @napi-rs/canvas na serveru)."
-        );
+        const detail =
+          typeof data.thumbnailError === "string" && data.thumbnailError.trim()
+            ? data.thumbnailError.trim()
+            : "zkontrolujte @napi-rs/canvas na serveru (npm run verify:canvas)";
+        setActionError(`PDF bylo uloženo, ale náhled se nepodařilo vygenerovat (${detail}).`);
       }
       await load();
       router.refresh();
@@ -178,6 +210,11 @@ export function TechnologieDetailClient({
   const previewQ = item.preview_updated_at
     ? `?t=${encodeURIComponent(item.preview_updated_at)}`
     : "";
+  const products: Product[] =
+    Array.isArray(item.products) && item.products.length > 0
+      ? item.products
+      : [{ name: item.name, format_text: item.format_text, note: item.note }];
+  const titleNames = products.map((p) => p.name).filter(Boolean).join(", ");
 
   return (
     <div className="space-y-6">
@@ -193,7 +230,12 @@ export function TechnologieDetailClient({
           <h1 className="mt-2 text-2xl font-bold text-gray-900">
             <span className="font-mono text-lg text-gray-600">{item.code}</span>
             <span className="mx-2 text-gray-300">·</span>
-            {item.name}
+            {titleNames || item.name}
+            {item.is_iml ? (
+              <span className="ml-2 align-middle rounded bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">
+                IML
+              </span>
+            ) : null}
           </h1>
         </div>
         {canWrite && (
@@ -240,13 +282,15 @@ export function TechnologieDetailClient({
             </dd>
           </div>
           <div>
-            <dt className="text-gray-500">Formát</dt>
-            <dd className="font-medium text-gray-900">{item.format_text ?? "—"}</dd>
-          </div>
-          <div>
             <dt className="text-gray-500">Velikost archu</dt>
             <dd className="font-medium text-gray-900">
               {item.technologie_sheet_sizes?.name ?? "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-gray-500">Výsekové zařízení</dt>
+            <dd className="font-medium text-gray-900">
+              {item.technologie_die_cut_devices?.name ?? "—"}
             </dd>
           </div>
           <div>
@@ -255,11 +299,37 @@ export function TechnologieDetailClient({
               {item.users_created_by.first_name} {item.users_created_by.last_name}
             </dd>
           </div>
-          <div className="sm:col-span-2">
-            <dt className="text-gray-500">Poznámka</dt>
-            <dd className="mt-1 whitespace-pre-wrap text-gray-800">{item.note?.trim() || "—"}</dd>
+          <div>
+            <dt className="text-gray-500">Technologie IML</dt>
+            <dd className="font-medium text-gray-900">{item.is_iml ? "Ano" : "Ne"}</dd>
           </div>
         </dl>
+      </div>
+
+      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 className="mb-3 text-sm font-semibold text-gray-800">Produkty na archu</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[480px] text-sm">
+            <thead>
+              <tr className="border-b border-gray-200 text-left text-xs font-semibold uppercase text-gray-500">
+                <th className="pb-2 pr-3">Název</th>
+                <th className="pb-2 pr-3">Formát</th>
+                <th className="pb-2">Poznámka</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((p, i) => (
+                <tr key={p.id ?? i} className="border-b border-gray-100">
+                  <td className="py-2 pr-3 font-medium text-gray-900">{p.name || "—"}</td>
+                  <td className="py-2 pr-3 text-gray-700">{p.format_text ?? "—"}</td>
+                  <td className="py-2 whitespace-pre-wrap text-gray-700">
+                    {p.note?.trim() || "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">

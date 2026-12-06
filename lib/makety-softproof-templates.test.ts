@@ -42,6 +42,16 @@ describe("softproof templates", () => {
     expect(t?.subject).toBe("X");
   });
 
+  it("sanitize doplní reminderSubject/reminderIntro ze staré šablony bez těchto polí", () => {
+    const t = sanitizeSoftproofTemplate({
+      locale: "cs",
+      subject: "Softproof – {{orderNumber}}",
+      intro: "zasíláme softproof.",
+    });
+    expect(t?.reminderSubject).toMatch(/Připomínka/i);
+    expect(t?.reminderIntro).toMatch(/nejde o novou grafiku/i);
+  });
+
   it("sestaví HTML e-mail s CTA na stránku náhledu", () => {
     const cs = DEFAULT_SOFTPROOF_TEMPLATES.find((t) => t.locale === "cs")!;
     const built = buildSoftproofEmailHtml({
@@ -57,10 +67,33 @@ describe("softproof templates", () => {
       previewPdfNote: true,
     });
     expect(built.subject).toContain("Z-1");
+    expect(built.subject).not.toMatch(/^Připomínka/i);
     expect(built.html).toContain("https://app.example/public/softproof/abc");
     expect(built.html).toContain("Otevřít náhled");
+    expect(built.html).toContain("zasíláme Vám softproof");
     expect(built.html).not.toContain("/api/makety/softproof/");
     expect(built.html).toContain("Outlook");
+  });
+
+  it("variant reminder použije reminderSubject a reminderIntro", () => {
+    const cs = DEFAULT_SOFTPROOF_TEMPLATES.find((t) => t.locale === "cs")!;
+    const built = buildSoftproofEmailHtml({
+      template: cs,
+      variant: "reminder",
+      vars: {
+        toName: "Klient",
+        maketaId: 48,
+        orderNumber: "Z-1",
+        labelCode: "03-03-541",
+        fileName: "soft.pdf",
+        pageUrl: "https://app.example/public/softproof/abc",
+      },
+    });
+    expect(built.subject).toMatch(/^Připomínka:/i);
+    expect(built.subject).toContain("Z-1");
+    expect(built.html).toMatch(/nejde o novou grafiku/i);
+    expect(built.html).not.toContain("zasíláme Vám softproof grafiky ke schválení");
+    expect(built.text).toMatch(/nejde o novou grafiku/i);
   });
 });
 

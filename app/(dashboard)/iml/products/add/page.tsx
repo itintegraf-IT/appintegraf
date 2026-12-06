@@ -1,24 +1,29 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { ProductFilesUpload } from "../_components/ProductFilesUpload";
 import { ProductFilesUploadPlaceholder } from "../_components/ProductFilesUploadPlaceholder";
-import { CustomFieldsFormSection } from "../../_components/CustomFieldsFormSection";
 import ProductFormSections, {
   emptyProductForm,
   type ProductFormState,
   type CustomerOption,
 } from "../_components/ProductFormSections";
 import type { ProductColorRow } from "../_components/ProductPantoneEditor";
-import {
-  cmykFlagsToDb,
-  defaultProductCmykFlags,
-  type ProductCmykFlags,
-} from "@/lib/iml-print-colors-summary";
+import { cmykFlagsToDb, defaultProductCmykFlags } from "@/lib/iml-print-colors-summary";
+import { resolveBackHref } from "@/lib/navigation/return-to";
+import { appendCreatedProductIdToReturn } from "@/lib/iml/pdf-order-import-draft";
 
 export default function ImlProductAddPage() {
+  const searchParams = useSearchParams();
+  const backHref = useMemo(
+    () => resolveBackHref(searchParams.get("returnTo"), "/iml/products"),
+    [searchParams]
+  );
+  const isReturnToImport = backHref.includes("/iml/orders/import");
+
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -26,9 +31,8 @@ export default function ImlProductAddPage() {
   const [hasImage, setHasImage] = useState(false);
   const [hasPdf, setHasPdf] = useState(false);
   const [form, setForm] = useState<ProductFormState>(emptyProductForm);
-  const [customData, setCustomData] = useState<Record<string, string | number | boolean>>({});
   const [colors, setColors] = useState<ProductColorRow[]>([]);
-  const [cmykFlags, setCmykFlags] = useState<ProductCmykFlags>(defaultProductCmykFlags);
+  const [customerPrefillDone, setCustomerPrefillDone] = useState(false);
 
   const setField = <K extends keyof ProductFormState>(k: K, v: ProductFormState[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -39,6 +43,17 @@ export default function ImlProductAddPage() {
       .then((data) => setCustomers(data.customers ?? []))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (customerPrefillDone) return;
+    const customerId = searchParams.get("customer_id");
+    if (!customerId) {
+      setCustomerPrefillDone(true);
+      return;
+    }
+    setForm((f) => ({ ...f, customer_id: customerId }));
+    setCustomerPrefillDone(true);
+  }, [searchParams, customerPrefillDone]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,6 +88,20 @@ export default function ImlProductAddPage() {
           ...form,
           customer_id: form.customer_id ? parseInt(form.customer_id, 10) : null,
           die_cut_id: form.die_cut_id ? parseInt(form.die_cut_id, 10) : null,
+          shape_id: form.shape_id ? parseInt(form.shape_id, 10) : null,
+          selected_tool_id: form.selected_tool_id
+            ? parseInt(form.selected_tool_id, 10)
+            : null,
+          selected_imposition_id: form.selected_imposition_id
+            ? parseInt(form.selected_imposition_id, 10)
+            : null,
+          box_type_id: form.box_type_id ? parseInt(form.box_type_id, 10) : null,
+          boxes_per_pallet: form.boxes_per_pallet
+            ? parseInt(form.boxes_per_pallet, 10)
+            : null,
+          pallet_weight: form.pallet_weight
+            ? parseFloat(form.pallet_weight.replace(",", "."))
+            : null,
           foil_material_id: form.foil_material_id ? parseInt(form.foil_material_id, 10) : null,
           color_material_id: form.color_material_id ? parseInt(form.color_material_id, 10) : null,
           paper_material_id: form.paper_material_id ? parseInt(form.paper_material_id, 10) : null,
@@ -82,8 +111,7 @@ export default function ImlProductAddPage() {
           pieces_per_box: form.pieces_per_box ? parseInt(form.pieces_per_box, 10) : null,
           pieces_per_pallet: form.pieces_per_pallet ? parseInt(form.pieces_per_pallet, 10) : null,
           stock_quantity: form.stock_quantity ? parseInt(form.stock_quantity, 10) : null,
-          custom_data: Object.keys(customData).length > 0 ? customData : undefined,
-          ...cmykFlagsToDb(cmykFlags),
+          ...cmykFlagsToDb(defaultProductCmykFlags()),
           colors: colors
             .filter(
               (c) =>
@@ -116,6 +144,11 @@ export default function ImlProductAddPage() {
     }
   };
 
+  const importReturnHref =
+    createdProductId != null && isReturnToImport
+      ? appendCreatedProductIdToReturn(backHref, createdProductId)
+      : backHref;
+
   return (
     <>
       <div className="mb-6 flex items-center justify-between">
@@ -124,11 +157,11 @@ export default function ImlProductAddPage() {
           <p className="mt-1 text-gray-600">Nový produkt do katalogu IML</p>
         </div>
         <Link
-          href="/iml/products"
+          href={backHref}
           className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
         >
           <ArrowLeft className="h-4 w-4" />
-          Zpět
+          {isReturnToImport ? "Zpět k importu" : "Zpět"}
         </Link>
       </div>
 
@@ -150,10 +183,22 @@ export default function ImlProductAddPage() {
               onImageDelete={() => setHasImage(false)}
               onPdfDelete={() => setHasPdf(false)}
             />
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
+              {isReturnToImport && (
+                <Link
+                  href={importReturnHref}
+                  className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700"
+                >
+                  Zpět k importu objednávky
+                </Link>
+              )}
               <Link
                 href={`/iml/products/${createdProductId}`}
-                className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700"
+                className={
+                  isReturnToImport
+                    ? "rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
+                    : "rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700"
+                }
               >
                 Zobrazit produkt
               </Link>
@@ -163,12 +208,14 @@ export default function ImlProductAddPage() {
               >
                 Upravit produkt
               </Link>
-              <Link
-                href="/iml/products/add"
-                className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
-              >
-                Přidat další
-              </Link>
+              {!isReturnToImport && (
+                <Link
+                  href="/iml/products/add"
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
+                >
+                  Přidat další
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -186,14 +233,6 @@ export default function ImlProductAddPage() {
             customers={customers}
             colors={colors}
             onColorsChange={setColors}
-            cmykFlags={cmykFlags}
-            onCmykChange={setCmykFlags}
-          />
-
-          <CustomFieldsFormSection
-            entity="products"
-            values={customData}
-            onChange={setCustomData}
           />
 
           <div className="flex gap-2">
@@ -205,7 +244,7 @@ export default function ImlProductAddPage() {
               {loading ? "Ukládám…" : "Uložit"}
             </button>
             <Link
-              href="/iml/products"
+              href={backHref}
               className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
             >
               Zrušit

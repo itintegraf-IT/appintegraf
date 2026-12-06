@@ -17,6 +17,8 @@ import {
   imlProductSaveErrorResponse,
 } from "@/lib/iml-product-save-errors";
 import { toImlProductCreateData } from "@/lib/iml/product-prisma-payload";
+import { buildProductListOrderBy } from "@/lib/iml/product-list-sort";
+import { findConflictingProductByIgCode } from "@/lib/makety-iml-product-lookup";
 
 const productListSelect = {
   id: true,
@@ -31,12 +33,24 @@ const productListSelect = {
   format_width_mm: true,
   format_height_mm: true,
   die_cut_tool_code: true,
+  iml_shape_catalog: {
+    select: {
+      tool_assignments: {
+        where: { priority: "ALT_1" },
+        take: 1,
+        select: {
+          tool: { select: { tool_code_orig: true, tool_code_new: true } },
+        },
+      },
+    },
+  },
   assembly_code: true,
   positions_on_sheet: true,
   pieces_per_box: true,
   pieces_per_pallet: true,
   foil_id: true,
   foil_type: true,
+  foil_material_id: true,
   color_coverage: true,
   labels_per_sheet: true,
   die_cut_id: true,
@@ -55,6 +69,8 @@ const productListSelect = {
   internal_note: true,
   last_edited_by: true,
   item_status: true,
+  is_locked: true,
+  locked_maketa_id: true,
   print_data_version: true,
   stock_quantity: true,
   sku: true,
@@ -125,6 +141,25 @@ export async function GET(req: NextRequest) {
     where.archived_at = null;
   }
 
+  const formatWidth = searchParams.get("format_width_mm")?.trim();
+  const formatHeight = searchParams.get("format_height_mm")?.trim();
+  if (formatWidth) {
+    const w = parseFloat(formatWidth.replace(",", "."));
+    if (Number.isFinite(w)) where.format_width_mm = w;
+  }
+  if (formatHeight) {
+    const h = parseFloat(formatHeight.replace(",", "."));
+    if (Number.isFinite(h)) where.format_height_mm = h;
+  }
+  const missingShape = searchParams.get("missing_shape");
+  if (missingShape === "1" || missingShape === "true") {
+    where.shape_id = null;
+  }
+
+  const sortParam = (searchParams.get("sort") ?? "").trim();
+  const dirParam = (searchParams.get("dir") ?? "").trim();
+  const orderBy = buildProductListOrderBy(sortParam, dirParam);
+
   const pageParam = searchParams.get("page");
   const perPageParam = searchParams.get("per_page");
   const skipTotal =
@@ -147,7 +182,7 @@ export async function GET(req: NextRequest) {
   if (!paginated) {
     products = await prisma.iml_products.findMany({
       where,
-      orderBy: { id: "desc" },
+      orderBy,
       take: 200,
       select: listSelect,
     });
@@ -164,7 +199,7 @@ export async function GET(req: NextRequest) {
 
     const rows = await prisma.iml_products.findMany({
       where,
-      orderBy: { id: "desc" },
+      orderBy,
       skip,
       take: perPage,
       select: listSelect,
@@ -269,6 +304,14 @@ export async function POST(req: NextRequest) {
       if (existing) {
         return NextResponse.json({ error: "Produkt s tímto SKU již existuje" }, { status: 400 });
       }
+    }
+
+    const igConflict = await findConflictingProductByIgCode(data.ig_code);
+    if (igConflict) {
+      return NextResponse.json(
+        { error: "Produkt s tímto Kódem IG již existuje" },
+        { status: 400 }
+      );
     }
 
     const customDataForPrisma = data.custom_data;

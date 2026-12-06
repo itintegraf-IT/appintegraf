@@ -203,6 +203,7 @@ export async function PUT(
       customer_id: number | null;
       product_id: number | null;
       die_cut_id: number | null;
+      shape_id: number | null;
       label_code: string | null;
       product_name: string | null;
       job_number: string | null;
@@ -210,6 +211,7 @@ export async function PUT(
       customer_id: existing.customer_id,
       product_id: existing.product_id,
       die_cut_id: existing.die_cut_id,
+      shape_id: existing.shape_id,
       label_code: existing.label_code,
       product_name: existing.product_name,
       job_number: existing.job_number,
@@ -220,6 +222,7 @@ export async function PUT(
         "customer_id" in body ||
         "product_id" in body ||
         "die_cut_id" in body ||
+        "shape_id" in body ||
         "label_code" in body ||
         "product_name" in body ||
         "job_number" in body;
@@ -233,6 +236,12 @@ export async function PUT(
           return NextResponse.json({ error: imlFields.error }, { status: 400 });
         }
         imlUpdate = imlFields;
+      }
+      if (nextDataKind === "uprava_dat" && imlUpdate.product_id == null) {
+        return NextResponse.json(
+          { error: "Při úpravě dat je povinný výběr položky z IML katalogu." },
+          { status: 400 }
+        );
       }
     }
 
@@ -293,6 +302,24 @@ export async function PUT(
         ...(workType === "grafika" ? { ...imlUpdate, ...workflowUpdate } : {}),
       },
     });
+
+    if (workType === "grafika") {
+      const {
+        lockImlProductForMaketa,
+        unlockImlProductForMaketa,
+      } = await import("@/lib/iml-product-lock");
+      const prevProductId = existing.product_id;
+      const nextProductId = imlUpdate.product_id;
+      const wasUprava = existing.data_kind === "uprava_dat";
+      const isUprava = nextDataKind === "uprava_dat";
+
+      if (wasUprava && prevProductId != null && (!isUprava || prevProductId !== nextProductId)) {
+        await unlockImlProductForMaketa(prevProductId, id);
+      }
+      if (isUprava && nextProductId != null) {
+        await lockImlProductForMaketa(nextProductId, id);
+      }
+    }
 
     // Kopie: creation notify až při prvním uložení (aktuální čísla). Nové zakázky už mají notify z POST.
     const alreadyNotified = await hasMaketyCreationNotify(id);

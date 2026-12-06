@@ -99,6 +99,84 @@ Cena celkem bez DPH
     expect(r.items[0].quantity).toBe(1500);
     expect(r.items[0].price).toBe(0.81);
   });
+
+  it("parsuje layout C (QI: Číslo zákazníka + datum na řádku, IG v popisu)", () => {
+    const text = `OBJEDNÁVKA \tVO-2026-002215
+Datum: \t11.11.2026
+PS PLASTY CZ s.r.o.
+Popis\tČíslo \tCena za jedn. \tCena celkem\tMnožství\tPožadované
+datum dodání
+16040 \tks\t50 000,00 \t0,6430 \t32 150,0000\t25.11.2026\tIML Krajanka žervé \t1kg na kbelík kulatý \t1 180 ml, PP, \tbílý,
+s ručkou bílou \t02-03-253 (11/26) AK1
+16041 \tks\t50 000,00 \t0,3210 \t16 050,0000\t25.11.2026\tIML Krajanka žervé \t1kg na víčko na kbelík kulatý \t1 180 ml,
+PP, \tbílé \t02-02-253 (11/26) AK1
+Celkem s DPH
+CZK
+48 200,00
+10 122,00
+CZK\t58 322,00
+Cena celkem bez DPH
+Celkem DPH`;
+
+    const r = parsePsPlastyOrderText(text);
+    expect(r.orderNumber).toBe("VO-2026-002215");
+    expect(r.orderDate).toBe("2026-11-11");
+    expect(r.totalAmount).toBe(48200);
+    expect(r.items).toHaveLength(2);
+    expect(r.items[0].customerMaterialNo).toBe("16040");
+    expect(r.items[0].yourMaterialNo).toBe("02-03-253");
+    expect(r.items[0].itemNo).toBe("02-03-253");
+    expect(r.items[0].quantity).toBe(50000);
+    expect(r.items[0].price).toBe(0.643);
+    expect(r.items[0].netAmount).toBe(32150);
+    expect(r.items[0].deliveryDate).toBe("2026-11-25");
+    expect(r.items[0].description).toContain("IML Krajanka");
+    expect(r.items[0].description).toContain("02-03-253");
+    expect(r.items[1].customerMaterialNo).toBe("16041");
+    expect(r.items[1].yourMaterialNo).toBe("02-02-253");
+    expect(r.items[1].quantity).toBe(50000);
+    expect(r.items[1].price).toBe(0.321);
+    expect(r.items[1].netAmount).toBe(16050);
+    expect(r.items[1].deliveryDate).toBe("2026-11-25");
+    expect(r.warnings.filter((w) => /množství/i.test(w))).toEqual([]);
+  });
+
+  it("layout C: IG zlomený přes řádek (mezera v kódu) se normalizuje", () => {
+    // VO-2026-002314: víčka s IG uprostřed zlomu → „02-02- 358“ / „02- 02-200“
+    const text = `OBJEDNÁVKA \tVO-2026-002314
+Datum: \t24.11.2026
+PS PLASTY CZ s.r.o.
+Popis\tČíslo \tCena za jedn. \tCena celkem\tMnožství\tPožadované
+datum dodání
+17208 \tks\t59 220,00 \t0,1460 \t8 646,1200\t11.12.2026\tIML na kelímek PG 23 - 225ml Česká chuť
+Salámová pikantní pomazánka \t150g ATLANTIK 02-01-358 (02/24)
+17209 \tks\t59 220,00 \t0,0730 \t4 323,0600\t11.12.2026\tIML na víčko na kelímek PG \t23 - 225ml Česká chuť
+Salámová pikantní pomazánka \t150g ATLANTIK 02-02-
+358 (02/24)
+13635 \tks\t69 090,00 \t0,1500 \t10 363,5000\t11.12.2026\tIML na kelímek PG 23 - 225ml Česká chuť
+Sýrovo-česneková pomazánka \t150g GASTRO-MENU 02-01-200 (01/22)
+13636 \tks\t69 090,00 \t0,0750 \t5 181,7500\t11.12.2026\tIML na víčko na kelímek PG \t23 - 225ml Česká chuť
+Sýrovo-česneková pomazánka \t150g GASTRO-MENU 02-
+02-200 (01/22)
+Cena celkem bez DPH
+Celkem DPH`;
+
+    const r = parsePsPlastyOrderText(text);
+    expect(r.orderNumber).toBe("VO-2026-002314");
+    expect(r.items).toHaveLength(4);
+
+    const byCustomer = Object.fromEntries(
+      r.items.map((it) => [it.customerMaterialNo, it])
+    );
+    expect(byCustomer["17208"]?.yourMaterialNo).toBe("02-01-358");
+    expect(byCustomer["17208"]?.itemNo).toBe("02-01-358");
+    expect(byCustomer["17209"]?.yourMaterialNo).toBe("02-02-358");
+    expect(byCustomer["17209"]?.itemNo).toBe("02-02-358");
+    expect(byCustomer["13635"]?.yourMaterialNo).toBe("02-01-200");
+    expect(byCustomer["13636"]?.yourMaterialNo).toBe("02-02-200");
+    expect(byCustomer["13636"]?.itemNo).toBe("02-02-200");
+    expect(r.warnings.filter((w) => /Kód IG/i.test(w))).toEqual([]);
+  });
 });
 
 describe("parseSfaOrderText", () => {
@@ -125,6 +203,197 @@ Packaging: 75.000 EURO single use x \t1pcs (Non-Stackable)`;
     expect(r.items[0].quantity).toBe(25000);
     expect(r.items[0].deliveryDate).toBe("2025-11-13");
     expect(r.items[1].quantity).toBe(75000);
+  });
+
+  it("parsuje italský SFA PURCHASE ORDER ODA* (jeden sloupec kódu)", () => {
+    const text = `SFA Packaging Italia S.r.l.
+PURCHASE ORDER
+Page : 1 / 1
+ODA26258
+1805
+03-11-2026
+EUR
+Product \tDescription \tQuantity \tUnit \tDelivery
+403434 \tIML cup 400ml Yogurt Bianco \t125.000 \tPcs \t30-11-2026
+Packaging: 125.000 EURO single use x \t1pcs (Non-Stackable)
+403435 \tIML lid 400ml Yogurt Bianco \t125.000 \tPcs \t30-11-2026
+Packaging: 125.000 EURO single use x \t1pcs (Non-Stackable)`;
+
+    const r = parseSfaOrderText(text);
+    expect(r.orderNumber).toBe("ODA26258");
+    expect(r.orderDate).toBe("2026-11-03");
+    expect(r.currency).toBe("EUR");
+    expect(r.items).toHaveLength(2);
+    expect(r.items[0].customerMaterialNo).toBe("403434");
+    expect(r.items[0].yourMaterialNo).toBe("403434");
+    expect(r.items[0].quantity).toBe(125000);
+    expect(r.items[0].deliveryDate).toBe("2026-11-30");
+    expect(r.items[1].customerMaterialNo).toBe("403435");
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("parsuje SFA multiline s IG kódem a qty na dalším řádku (IK261703)", () => {
+    const text = `SFA Packaging B.V.
+PURCHASE ORDER
+Page : 1 / 1
+IK261703
+1805
+09-11-2026
+EUR
+Product \tSFAcode \tDescription \tQuantity \tUnit \tDelivery
+07-03-003 etiketa \t403113 \tIML Cup 480ml 945503 Kumars CP CHIC
+500G
+5.000 \tPcs \t09-11-2026
+07-01-003 dno \t403114 \tBottomlabel Cup 480ml 118mm 945503
+Kumars CP CHIC 500G
+5.000 \tPcs \t09-11-2026`;
+
+    const r = parseSfaOrderText(text);
+    expect(r.orderNumber).toBe("IK261703");
+    expect(r.orderDate).toBe("2026-11-09");
+    expect(r.currency).toBe("EUR");
+    expect(r.items).toHaveLength(2);
+    expect(r.items[0].yourMaterialNo).toBe("07-03-003");
+    expect(r.items[0].customerMaterialNo).toBe("403113");
+    expect(r.items[0].quantity).toBe(5000);
+    expect(r.items[0].deliveryDate).toBe("2026-11-09");
+    expect(r.items[0].description).toContain("Kumars");
+    expect(r.items[0].description).toContain("500G");
+    expect(r.items[1].yourMaterialNo).toBe("07-01-003");
+    expect(r.items[1].customerMaterialNo).toBe("403114");
+    expect(r.items[1].quantity).toBe(5000);
+    expect(r.items[1].deliveryDate).toBe("2026-11-09");
+    expect(r.items[1].description).toContain("Kumars");
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("parsuje SFA IK261797 včetně single-code multiline a SFA mezi kódy", () => {
+    const text = `SFA Packaging B.V.
+PURCHASE ORDER
+Page : 1 / 1
+IK261797
+1805
+25-11-2026
+EUR
+Product \tSFAcode \tDescription \tQuantity \tUnit \tDelivery
+402682 \tIML Cup 180ml Morrison Brussels Paté \t105.000 \tPcs \t15-12-2026
+403163 \tIML Lid 180ml Morrisons Brussels Paté \t105.000 \tPcs \t15-12-2026
+402777 \tIML Cup 180ml Morrison Brussels Paté
+Reduced Fat 2019
+40.000 \tPcs \t15-12-2026
+403167 \tIML Lid 180ml Morrisons Brussels Paté
+Reduced Fat
+40.000 \tPcs \t15-12-2026
+403849 \t403849 \tIML Cup 180ml Coop Brussels Paté \t50.000 \tPcs \t15-12-2026
+403850 \t403850 \tIML Lid 180ml Coop Brussels Paté \t50.000 \tPcs \t15-12-2026
+404176 SFA \t404176 \tIML Cup 180ml ALDI UK Brussels Paté \t400.000 \tPcs \t15-12-2026
+404177 SFA \t404177 \tIML Lid 180ml ALDI UK Brussels Paté \t400.000 \tPcs \t15-12-2026
+404178 SFA \t404178 \tIML Cup 180ml ALDI UK Ardennes Paté \t135.000 \tPcs \t15-12-2026
+404179 SFA \t404179 \tIML Lid 180ml ALDI UK Ardennes Paté \t135.000 \tPcs \t15-12-2026
+404180 SFA \t404180 \tIML Cup 180ml ALDI UK Brussels Paté
+Reduced Fat
+270.000 \tPcs \t15-12-2026
+404181 SFA \t404181 \tIML Lid 180ml ALDI UK Brussels Paté
+Reduced Fat
+270.000 \tPcs \t15-12-2026`;
+
+    const r = parseSfaOrderText(text);
+    expect(r.orderNumber).toBe("IK261797");
+    expect(r.orderDate).toBe("2026-11-25");
+    expect(r.items).toHaveLength(12);
+    expect(r.items.map((it) => it.customerMaterialNo)).toEqual([
+      "402682",
+      "403163",
+      "402777",
+      "403167",
+      "403849",
+      "403850",
+      "404176",
+      "404177",
+      "404178",
+      "404179",
+      "404180",
+      "404181",
+    ]);
+    expect(r.items[2]?.quantity).toBe(40000);
+    expect(r.items[2]?.description).toContain("Reduced Fat 2019");
+    expect(r.items[3]?.quantity).toBe(40000);
+    expect(r.items[3]?.description).toContain("Reduced Fat");
+    expect(r.items[6]?.yourMaterialNo).toBe("404176");
+    expect(r.items[6]?.customerMaterialNo).toBe("404176");
+    expect(r.items[6]?.quantity).toBe(400000);
+    expect(r.items[10]?.quantity).toBe(270000);
+    expect(r.items[10]?.description).toContain("Reduced Fat");
+    expect(r.items[11]?.quantity).toBe(270000);
+    expect(r.warnings.filter((w) => /přeskoč|vypadá na/i.test(w))).toEqual([]);
+  });
+
+  it("varuje při orphaned qty řádku bez položky", () => {
+    const text = `SFA Packaging B.V.
+PURCHASE ORDER
+IK261000
+20-10-2025
+EUR
+Product \tSFAcode \tDescription \tQuantity \tUnit \tDelivery
+403583 \t403583 \tIML bak 750ml Test \t25.000 \tPcs \t13-11-2025
+40.000 \tPcs \t15-12-2026`;
+
+    const r = parseSfaOrderText(text);
+    expect(r.items).toHaveLength(1);
+    expect(r.warnings.some((w) => /množstvím|přiřadit k položce|vypadá na/i.test(w))).toBe(
+      true
+    );
+  });
+
+  it("parsuje SFA dual multiline se zalomeným popisem (IK261735)", () => {
+    const text = `SFA Packaging B.V.
+PURCHASE ORDER
+Page : 1 / 2
+IK261735
+1805
+13-11-2026
+EUR
+Product \tSFAcode \tDescription \tQuantity \tUnit \tDelivery
+403902 \t403902 \tIML Cup 280ml AH Pasta Sauce 5
+Formaggio - 301821
+27.000 \tPcs \t13-11-2026
+403903 \t403903 \tIML Lid 95mm AH Pasta Sauce 5
+Formaggio - 301829
+65.000 \tPcs \t13-11-2026
+403908 \t403908 \tIML Cup 280ml AH Pasta Sauce Funghi -
+301824
+25.000 \tPcs \t13-11-2026
+
+-- 1 of 2 --
+
+Page : 2 / 2
+IK261735
+1805
+13-11-2026
+EUR
+Product \tSFAcode \tDescription \tQuantity \tUnit \tDelivery
+403797 \t403797 \tIML Beker 280ml AH Pastasaus Arrabbiata
+301702
+25.000 \tPcs \t13-11-2026`;
+
+    const r = parseSfaOrderText(text);
+    expect(r.orderNumber).toBe("IK261735");
+    expect(r.orderDate).toBe("2026-11-13");
+    expect(r.currency).toBe("EUR");
+    expect(r.items).toHaveLength(4);
+    expect(r.items[0].yourMaterialNo).toBe("403902");
+    expect(r.items[0].customerMaterialNo).toBe("403902");
+    expect(r.items[0].quantity).toBe(27000);
+    expect(r.items[0].deliveryDate).toBe("2026-11-13");
+    expect(r.items[0].description).toContain("Formaggio");
+    expect(r.items[1].yourMaterialNo).toBe("403903");
+    expect(r.items[1].customerMaterialNo).toBe("403903");
+    expect(r.items[1].quantity).toBe(65000);
+    expect(r.items[2].yourMaterialNo).toBe("403908");
+    expect(r.items[2].quantity).toBe(25000);
+    expect(r.items[3].yourMaterialNo).toBe("403797");
+    expect(r.items[3].quantity).toBe(25000);
+    expect(r.warnings).toEqual([]);
   });
 });
 
@@ -196,6 +465,9 @@ describe("detectOrderPdfTemplate", () => {
     expect(detectOrderPdfTemplate("OBJEDNÁVKA VO-2025-001969\nPS PLASTY")?.key).toBe("psplasty");
     expect(detectOrderPdfTemplate("Prosím poslat do PS EUROPLAST")?.key).toBe("psplasty");
     expect(detectOrderPdfTemplate("SFA Packaging B.V.\nPURCHASE ORDER\nIK251631")?.key).toBe("sfa");
+    expect(detectOrderPdfTemplate("SFA Packaging Italia S.r.l.\nPURCHASE ORDER\nODA26258")?.key).toBe(
+      "sfa"
+    );
     expect(detectOrderPdfTemplate("OBJEDNÁVKA č.: 25096\nJEPA Plastics")?.key).toBe("jepa");
     expect(detectOrderPdfTemplate("Request Nr. AN121853\nJokey Praha")?.key).toBe("jokey");
     expect(

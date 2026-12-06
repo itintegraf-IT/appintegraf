@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Image, FileText, Trash2, Upload } from "lucide-react";
 import { ProductPdfThumbnail } from "./ProductPdfThumbnail";
+import { LockedPdfDownload } from "./LockedPdfDownload";
 import { pdfFileToJpegPreviewBlob } from "@/lib/iml-product-preview-from-pdf";
 import {
   MAX_PREVIEW_SOURCE_PDF_BYTES,
@@ -14,20 +15,26 @@ import {
 const PREVIEW_FILE_ACCEPT =
   "image/jpeg,image/png,image/webp,image/gif,application/pdf,.pdf";
 
+export type ProductPdfChangeInfo = {
+  itemStatus?: string;
+};
+
 type Props = {
   productId: number;
   hasImage: boolean;
   hasPdf: boolean;
+  isLocked?: boolean;
   onImageChange?: () => void;
-  onPdfChange?: () => void;
+  onPdfChange?: (info?: ProductPdfChangeInfo) => void;
   onImageDelete?: () => void;
-  onPdfDelete?: () => void;
+  onPdfDelete?: (info?: ProductPdfChangeInfo) => void;
 };
 
 export function ProductFilesUpload({
   productId,
   hasImage,
   hasPdf,
+  isLocked = false,
   onImageChange,
   onPdfChange,
   onImageDelete,
@@ -44,6 +51,7 @@ export function ProductFilesUpload({
   const [localHasImage, setLocalHasImage] = useState(hasImage);
   const [localHasPdf, setLocalHasPdf] = useState(hasPdf);
   const [imageCacheBust, setImageCacheBust] = useState(() => Date.now());
+  const [pdfCacheBust, setPdfCacheBust] = useState(() => Date.now());
 
   useEffect(() => {
     setLocalHasImage(hasImage);
@@ -70,7 +78,7 @@ export function ProductFilesUpload({
       if (isPdf) {
         if (file.size > MAX_PREVIEW_SOURCE_PDF_BYTES) {
           setImageError(
-            `PDF je příliš velké pro náhled v prohlížeči (max ${MAX_PREVIEW_SOURCE_PDF_MB} MB). Nahrajte ho vpravo jako Tisková data (PDF) — softproof se vytvoří automaticky.`
+            `PDF je příliš velké pro náhled v prohlížeči (max ${MAX_PREVIEW_SOURCE_PDF_MB} MB). Nahrajte menší PDF/JPG zde, nebo tisková data vpravo (softproof se doplní jen pokud ještě chybí).`
           );
           return;
         }
@@ -141,7 +149,11 @@ export function ProductFilesUpload({
         method: "POST",
         body: formData,
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        item_status?: string;
+        preview_updated?: boolean;
+      };
       if (!res.ok) {
         if (res.status === 413) {
           setPdfError(
@@ -156,9 +168,26 @@ export function ProductFilesUpload({
         );
         return;
       }
+
+      // Softproof (vlevo) a tisková data (vpravo) jsou oddělené — tiskové PDF softproof nepřepisuje.
+      // Server doplní image_data jen pokud softproof chybí (fallback pro katalog).
+      const softproofFilled = !localHasImage && data.preview_updated === true;
+
       setLocalHasPdf(true);
-      setPdfSuccess("PDF bylo nahráno.");
-      onPdfChange?.();
+      if (softproofFilled) setLocalHasImage(true);
+      setPdfCacheBust(Date.now());
+      if (softproofFilled) {
+        setImageCacheBust(Date.now());
+        onImageChange?.();
+      }
+      setPdfSuccess(
+        softproofFilled
+          ? "PDF bylo nahráno. Softproof chyběl — doplněn z 1. stránky PDF. Stav položky aktualizován."
+          : "PDF bylo nahráno. Stav položky byl aktualizován."
+      );
+      onPdfChange?.(
+        data.item_status ? { itemStatus: data.item_status } : undefined
+      );
     } catch {
       setPdfError("Chyba při nahrávání");
     } finally {
@@ -174,14 +203,19 @@ export function ProductFilesUpload({
     setPdfLoading(true);
     try {
       const res = await fetch(`/api/iml/products/${productId}/pdf`, { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        item_status?: string;
+      };
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         setPdfError(data.error ?? "Chyba při mazání");
         return;
       }
       setLocalHasPdf(false);
       setPdfSuccess("PDF bylo smazáno.");
-      onPdfDelete?.();
+      onPdfDelete?.(
+        data.item_status ? { itemStatus: data.item_status } : undefined
+      );
     } catch {
       setPdfError("Chyba při mazání");
     } finally {
@@ -198,7 +232,7 @@ export function ProductFilesUpload({
             Náhled – obrázek (JPG, PNG, WebP, GIF) nebo PDF (1. stránka → uloží se jako JPEG, max. {MAX_PRODUCT_IMAGE_MB} MB)
             {!localHasImage && localHasPdf && (
               <span className="mt-0.5 block text-xs font-normal text-gray-500">
-                Dokud nenahrajete vlastní náhled výše, zobrazí se první stránka tiskových dat (PDF vpravo).
+                Softproof chybí — dokud nenahrajete vlastní náhled, v katalogu se použije 1. stránka tiskového PDF (fallback). Tisková data vpravo softproof nepřepisují.
               </span>
             )}
           </p>
@@ -242,7 +276,12 @@ export function ProductFilesUpload({
             </div>
           ) : localHasPdf ? (
             <div className="flex items-center gap-2">
-              <ProductPdfThumbnail productId={productId} maxHeight={96} className="shrink-0" />
+              <ProductPdfThumbnail
+                productId={productId}
+                maxHeight={96}
+                className="shrink-0"
+                cacheBust={pdfCacheBust}
+              />
               <div className="flex flex-col gap-1">
                 <button
                   type="button"
@@ -297,21 +336,21 @@ export function ProductFilesUpload({
           {localHasPdf ? (
             <div className="flex items-center gap-2">
               <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-gray-100">
-                {localHasImage ? (
-                  <ProductPdfThumbnail productId={productId} maxHeight={96} className="max-h-24 max-w-24" />
-                ) : (
-                  <FileText className="h-10 w-10 text-gray-500" />
-                )}
+                <ProductPdfThumbnail
+                  productId={productId}
+                  maxHeight={96}
+                  className="max-h-24 max-w-24"
+                  cacheBust={pdfCacheBust}
+                />
               </div>
               <div className="flex flex-col gap-1">
-                <a
-                  href={`/api/iml/products/${productId}/pdf`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <LockedPdfDownload
+                  productId={productId}
+                  isLocked={isLocked}
                   className="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 text-sm text-gray-700 hover:bg-gray-50"
                 >
                   Zobrazit PDF
-                </a>
+                </LockedPdfDownload>
                 <button
                   type="button"
                   onClick={handlePdfDelete}

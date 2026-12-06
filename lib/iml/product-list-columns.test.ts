@@ -3,13 +3,81 @@ import {
   DEFAULT_VISIBLE_COLUMN_IDS,
   LOCKED_COLUMN_IDS,
   resolveVisibleColumnIds,
+  reorderVisibleColumnIds,
   parseStoredColumnPrefs,
   columnPrefsFromIds,
   clampColumnWidth,
   resolveColumnWidths,
   parseStoredColumnWidths,
   getDefaultColumnWidth,
+  formatDieCutToolListCell,
+  formatDieCutToolCodeForStorage,
+  formatDieCutToolListCellFromProduct,
+  dieCutToolListCellTitle,
+  altDieCutToolCodeFromShape,
 } from "./product-list-columns";
+import { buildProductListOrderBy } from "./product-list-sort";
+
+describe("formatDieCutToolListCell", () => {
+  it("primární / alternativa", () => {
+    expect(formatDieCutToolListCell("A43A", "M-25")).toBe("A43A / M-25");
+  });
+
+  it("jen primární když ALT chybí nebo je stejný", () => {
+    expect(formatDieCutToolListCell("A43A", null)).toBe("A43A");
+    expect(formatDieCutToolListCell("A43A", "A43A")).toBe("A43A");
+    expect(formatDieCutToolListCell("", "")).toBe("-");
+  });
+
+  it("storage vrací null místo pomlčky", () => {
+    expect(formatDieCutToolCodeForStorage("0028A", "M-06")).toBe("0028A / M-06");
+    expect(formatDieCutToolCodeForStorage("", "")).toBeNull();
+  });
+
+  it("FromProduct nepřidá ALT, když je už v uloženém poli", () => {
+    expect(
+      formatDieCutToolListCellFromProduct({
+        die_cut_tool_code: "0028A / M-06",
+        iml_shape_catalog: {
+          tool_assignments: [
+            { tool: { tool_code_orig: "M-06", tool_code_new: null } },
+          ],
+        },
+      })
+    ).toBe("0028A / M-06");
+  });
+
+  it("FromProduct doplní ALT u starého single-code pole", () => {
+    expect(
+      formatDieCutToolListCellFromProduct({
+        die_cut_tool_code: "0028A",
+        iml_shape_catalog: {
+          tool_assignments: [
+            { tool: { tool_code_orig: "M-06", tool_code_new: null } },
+          ],
+        },
+      })
+    ).toBe("0028A / M-06");
+  });
+
+  it("tooltip s popisky při obou kódech", () => {
+    expect(dieCutToolListCellTitle("A43A", "M-25")).toBe(
+      "Primární: A43A · Alternativa: M-25"
+    );
+    expect(dieCutToolListCellTitle("A43A", null)).toBe("A43A");
+  });
+
+  it("altDieCutToolCodeFromShape bere tool_code_orig", () => {
+    expect(
+      altDieCutToolCodeFromShape({
+        tool_assignments: [
+          { tool: { tool_code_orig: "M-25", tool_code_new: "IML0001" } },
+        ],
+      })
+    ).toBe("M-25");
+    expect(altDieCutToolCodeFromShape(null)).toBeNull();
+  });
+});
 
 describe("resolveVisibleColumnIds", () => {
   it("vrátí výchozí sloupce bez uložené preference", () => {
@@ -23,10 +91,51 @@ describe("resolveVisibleColumnIds", () => {
     }
   });
 
+  it("zachová pořadí volitelných sloupců", () => {
+    const ids = resolveVisibleColumnIds(["format", "sku", "customer"]);
+    expect(ids.indexOf("format")).toBeLessThan(ids.indexOf("sku"));
+    expect(ids.indexOf("sku")).toBeLessThan(ids.indexOf("customer"));
+  });
+
   it("ignoruje neznámá ID", () => {
     const ids = resolveVisibleColumnIds(["sku", "unknown_col" as never]);
     expect(ids).toContain("sku");
     expect(ids).not.toContain("unknown_col" as never);
+  });
+});
+
+describe("reorderVisibleColumnIds", () => {
+  it("přesune volitelný sloupec", () => {
+    const base = resolveVisibleColumnIds(["customer", "status", "sku"]);
+    const next = reorderVisibleColumnIds(base, "sku", "customer");
+    expect(next.indexOf("sku")).toBeLessThan(next.indexOf("customer"));
+  });
+
+  it("neposune zamčený sloupec", () => {
+    const base = resolveVisibleColumnIds(["customer", "status"]);
+    const next = reorderVisibleColumnIds(base, "ig_code", "customer");
+    expect(next).toEqual(base);
+  });
+});
+
+describe("buildProductListOrderBy", () => {
+  it("default id desc", () => {
+    expect(buildProductListOrderBy("", "")).toEqual([{ id: "desc" }]);
+  });
+
+  it("řadí ig_code asc", () => {
+    expect(buildProductListOrderBy("ig_code", "asc")).toEqual([
+      { ig_code: "asc" },
+      { id: "desc" },
+    ]);
+  });
+
+  it("legacy format_desc", () => {
+    expect(buildProductListOrderBy("format_desc", null)).toEqual([
+      { format_width_mm: "desc" },
+      { format_height_mm: "desc" },
+      { id: "desc" },
+    ]);
   });
 });
 

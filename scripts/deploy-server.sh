@@ -20,6 +20,8 @@
 #   --skip-migrate        přeskočí npx prisma migrate deploy
 #   --skip-build          přeskočí npm run build (jen pro nouzi)
 #   --skip-equipment-migrate  přeskočí migrace Majetku (jen pro nouzi — Majetek pak nepoběží)
+#   --announce            po PM2 restartu vynutí announce (alias; default běží vždy)
+#   --skip-announce       přeskočí rozesílání systémových novinek
 
 set -euo pipefail
 
@@ -32,10 +34,12 @@ SKIP_MIGRATE=0
 SKIP_BUILD=0
 SKIP_EQUIPMENT_MIGRATE=0
 DO_PLANOVANI=0
+FORCE_ANNOUNCE=0
+SKIP_ANNOUNCE=0
 SQL_FILES=()
 
 usage() {
-  sed -n '1,23p' "$0" | tail -n +2
+  sed -n '1,25p' "$0" | tail -n +2
   exit 0
 }
 
@@ -53,6 +57,8 @@ while [[ $# -gt 0 ]]; do
     --skip-migrate) SKIP_MIGRATE=1; shift ;;
     --skip-build) SKIP_BUILD=1; shift ;;
     --skip-equipment-migrate) SKIP_EQUIPMENT_MIGRATE=1; shift ;;
+    --announce) FORCE_ANNOUNCE=1; shift ;;
+    --skip-announce) SKIP_ANNOUNCE=1; shift ;;
     --pm2-name)
       PM2_NAME="${2:?}"
       shift 2
@@ -281,8 +287,38 @@ else
   echo "==> Next.js: build přeskočen (--skip-build)"
 fi
 
+echo "==> SQL: system_release_announcements (db:system-release-announcements)"
+set +e
+npm run db:system-release-announcements
+sra_exit=$?
+set -e
+if [[ "$sra_exit" -ne 0 ]]; then
+  echo "Upozornění: db:system-release-announcements skončil s kódem $sra_exit."
+  echo "  Na serveru spusťte ručně: npm run db:system-release-announcements"
+  echo "  nebo: ./scripts/deploy-server.sh --apply-sql 20261111_system_release_announcements.sql"
+  echo ""
+fi
+
 echo "==> PM2: restart $PM2_NAME"
 pm2 restart "$PM2_NAME"
+
+# Systémové novinky (data/release-notes.json → zvonek): default na test i produkci
+if [[ "$SKIP_ANNOUNCE" -eq 1 ]]; then
+  echo "==> Novinky: přeskočeno (--skip-announce)"
+else
+  echo "==> Novinky: announce:release (větev=$DEPLOY_BRANCH)"
+  set +e
+  npm run announce:release
+  announce_exit=$?
+  set -e
+  if [[ "$announce_exit" -ne 0 ]]; then
+    echo ""
+    echo "!!! NOVINKY SE NEODESLALY (announce:release exit $announce_exit). Deploy aplikace jinak OK."
+    echo "  Ručně: npm run announce:release"
+    echo "  Znovu po chybě: npm run announce:release -- --force"
+    echo ""
+  fi
+fi
 
 echo ""
 echo "Nasazení dokončeno."

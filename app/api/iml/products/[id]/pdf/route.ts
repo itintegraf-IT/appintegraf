@@ -12,6 +12,13 @@ import {
   MAX_PRODUCT_PDF_BYTES,
   MAX_PRODUCT_PDF_MB,
 } from "@/lib/iml-product-upload-limits";
+import {
+  contentDispositionForPdf,
+  preferStoredPdfDownloadName,
+} from "@/lib/iml-product-pdf-filename";
+import { sanitizeFilename } from "@/lib/iml-product-import-files";
+import { markImlProductDataChanged } from "@/lib/iml-product-data-change";
+import { IML_ITEM_STATUS_DATA_CHANGE } from "@/lib/iml-constants";
 
 /**
  * Verzovaný PDF endpoint pro iml_product_files.
@@ -47,6 +54,36 @@ export async function GET(
     return new NextResponse("Neplatné ID", { status: 400 });
   }
 
+  const product = await prisma.iml_products.findUnique({
+    where: { id },
+    select: {
+      is_locked: true,
+      item_status: true,
+      ig_code: true,
+      client_name: true,
+      product_kind: true,
+    },
+  });
+  if (!product) {
+    return new NextResponse("Produkt nenalezen", { status: 404 });
+  }
+
+  const confirmLocked = req.nextUrl.searchParams.get("confirm_locked") === "1";
+  /** Interní náhled (miniatura) — bez varování a bez audit záznamu. */
+  const previewOnly = req.nextUrl.searchParams.get("preview") === "1";
+  const asDownload = req.nextUrl.searchParams.get("download") === "1";
+  if (product.is_locked && !confirmLocked && !previewOnly) {
+    return NextResponse.json(
+      {
+        error:
+          "Upozornění: Tato položka je aktuálně v úpravě grafikem. Opravdu chcete stáhnout a použít stávající data pro výrobu?",
+        code: "PRODUCT_LOCKED",
+        is_locked: true,
+      },
+      { status: 409 }
+    );
+  }
+
   const versionParam = req.nextUrl.searchParams.get("version");
   const versionNum =
     versionParam && /^\d+$/.test(versionParam) ? parseInt(versionParam, 10) : null;
@@ -56,13 +93,38 @@ export async function GET(
     return new NextResponse("PDF nenalezeno", { status: 404 });
   }
 
+  if (product.is_locked && confirmLocked) {
+    await logImlAudit({
+      userId,
+      action: "update",
+      tableName: "iml_products",
+      recordId: id,
+      newValues: {
+        audit_action: "DOWNLOAD_LOCKED_DATA",
+        version: resolved.version,
+        item_status: product.item_status,
+      },
+    });
+  }
+
+  const downloadName = preferStoredPdfDownloadName(resolved.filename, {
+    id,
+    ig_code: product.ig_code,
+    client_name: product.client_name,
+    product_kind: product.product_kind,
+  });
+
   return new NextResponse(new Uint8Array(resolved.buffer), {
     headers: {
       "Content-Type": resolved.mimeType || "application/pdf",
-      "Content-Disposition": `inline; filename="${sanitizeFilename(resolved.filename)}"`,
-      "Cache-Control": "private, max-age=3600",
+      "Content-Disposition": contentDispositionForPdf(
+        downloadName,
+        asDownload || confirmLocked ? "attachment" : "inline"
+      ),
+      "Cache-Control": "private, no-store",
       "X-PDF-Version": String(resolved.version),
       "X-PDF-Source": resolved.source,
+      "X-Filename": downloadName,
     },
   });
 }
@@ -187,13 +249,32 @@ export async function POST(
       },
     });
 
+    let preview_updated = false;
     try {
-      await ensureProductThumbnailFromPdf(id, buffer, userId, { onlyIfMissing: true });
+      // Softproof (image_data) nepřepisovat — doplnit jen když chybí (fallback pro katalog)
+      preview_updated = await ensureProductThumbnailFromPdf(id, buffer, userId, {
+        onlyIfMissing: true,
+      });
     } catch (thumbErr) {
       console.warn("IML product PDF thumbnail generation failed:", thumbErr);
     }
 
-    return NextResponse.json({ success: true, file: result });
+    try {
+      await markImlProductDataChanged({
+        productId: id,
+        actorUserId: userId,
+        reason: "upload",
+      });
+    } catch (markErr) {
+      console.error("markImlProductDataChanged after PDF upload", markErr);
+    }
+
+    return NextResponse.json({
+      success: true,
+      file: result,
+      item_status: IML_ITEM_STATUS_DATA_CHANGE,
+      preview_updated,
+    });
   } catch (e) {
     const err = e as Error & { code?: string; meta?: { code?: string } };
     const msg = String(err.message ?? "");
@@ -316,10 +397,21 @@ export async function DELETE(
       newValues: { promoted_version: result.promoted_version },
     });
 
+    try {
+      await markImlProductDataChanged({
+        productId: id,
+        actorUserId: userId,
+        reason: "delete",
+      });
+    } catch (markErr) {
+      console.error("markImlProductDataChanged after PDF delete", markErr);
+    }
+
     return NextResponse.json({
       success: true,
       deleted_version: result.deleted_version,
       promoted_version: result.promoted_version,
+      item_status: IML_ITEM_STATUS_DATA_CHANGE,
     });
   } catch (e) {
     console.error("IML product PDF delete error:", e);
@@ -327,17 +419,3 @@ export async function DELETE(
   }
 }
 
-/**
- * Bezpečné filename – bez cesty, max 255 znaků, jen ASCII alfanumerika
- * + pár povolených znaků. Prohlížeče akceptují v Content-Disposition různé věci,
- * ale chceme minimum pro konzistentní uložení i stažení.
- */
-function sanitizeFilename(name: string): string {
-  const base = name.split(/[\\/]/).pop() ?? "tiskova-data.pdf";
-  const cleaned = base
-    .replace(/[^\w.\-() ]+/g, "_")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 255);
-  return cleaned || "tiskova-data.pdf";
-}

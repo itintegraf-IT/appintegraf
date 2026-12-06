@@ -26,6 +26,10 @@ export const HELP_DOC_SLUGS: Record<
     file: "MODUL_MAJETEK_POZADAVKY.md",
     title: "Majetek – požadavky na techniku",
   },
+  "modul-it-vendor-requests": {
+    file: "MODUL_IT_VENDOR_REQUESTS.md",
+    title: "IT požadavky – externí dodavatelé",
+  },
   "modul-ukoly": {
     file: "MODUL_UKOLY.md",
     title: "Modul Úkoly – dokumentace",
@@ -53,6 +57,10 @@ export const HELP_DOC_SLUGS: Record<
   "modul-iml": {
     file: "MODUL_IML.md",
     title: "Modul IML – dokumentace",
+  },
+  "iml-vyseky": {
+    file: "IML_VYSEKY.md",
+    title: "IML – katalog výseků (postup 1–3)",
   },
   "iml-newsec": {
     file: "IML_NEWSEC_IMPLEMENTATION.md",

@@ -3,6 +3,14 @@ import { sendMaketaEmail } from "@/lib/email";
 import { collectMaketaNotifyUserIds } from "@/lib/makety-recipients";
 import { getMaketaProductNotifyDetails } from "@/lib/makety-notify-product";
 import {
+  allowMaketaEmailByMatrix,
+  partyRoleForMaketa,
+} from "@/lib/makety-notify-matrix";
+import {
+  buildMaketaEmailSubject,
+  buildMaketaEmailSubjectRef,
+} from "@/lib/makety-notify-subject";
+import {
   maketyWorkTypeWording,
   normalizeMaketyWorkType,
   type MaketyWorkType,
@@ -26,6 +34,7 @@ export type MaketaNotifyKind =
   | "sent_for_client"
   | "client_approved"
   | "client_rejected"
+  | "final_approval_reminder"
   | "approved"
   | "data_problem"
   | "returned_to_dtp"
@@ -47,6 +56,7 @@ export async function hasMaketyCreationNotify(maketaId: number): Promise<boolean
 }
 
 type UserEmailRow = {
+  id?: number;
   email: string | null;
   first_name: string;
   last_name: string;
@@ -119,6 +129,11 @@ function notifyCopy(
         title: "Klient schválil softproof",
         intro: `Klient schválil softproof grafiky${zak}. Stav zakázky se nemění – dokončete finální schválení v aplikaci.`,
       };
+    case "final_approval_reminder":
+      return {
+        title: "Připomínka: finální schválení grafiky",
+        intro: `Grafika${zak} má softproof schválený klientem a stále čeká na finální schválení. Dokončete schválení v aplikaci.`,
+      };
     case "client_rejected":
       return {
         title: "Klient zamítl softproof",
@@ -177,11 +192,12 @@ async function sendMaketaEmailsToUsers(
       jobNumber?: string | null;
       productId?: number | null;
     };
+    attachment?: { filename: string; content: Buffer; contentType: string };
   }
 ): Promise<void> {
   for (const u of users) {
     if (!u.email) continue;
-    await sendMaketaEmail({
+    const base = {
       toEmail: u.email,
       toName: `${u.first_name} ${u.last_name}`.trim() || "Uživateli",
       subject: params.subject,
@@ -191,7 +207,19 @@ async function sendMaketaEmailsToUsers(
       maketaId: params.maketaId,
       workType: params.workType,
       productDetails: params.productDetails,
+    };
+    if (!params.attachment) {
+      await sendMaketaEmail(base);
+      continue;
+    }
+    const withAttach = await sendMaketaEmail({
+      ...base,
+      attachment: params.attachment,
     });
+    // SMTP často odmítne velkou přílohu — text + odkaz do aplikace musí projít.
+    if (!withAttach.success) {
+      await sendMaketaEmail(base);
+    }
   }
 }
 
@@ -224,6 +252,8 @@ export async function notifyMaketaUsers(params: {
   kind: MaketaNotifyKind;
   workType?: MaketyWorkType | string | null;
   excludeUserId?: number;
+  /** Volitelná SMTP příloha (typicky PDF připomínek při client_rejected). */
+  attachment?: { filename: string; content: Buffer; contentType: string };
 }): Promise<void> {
   const set = new Set<number>();
   for (const id of params.userIds) {
@@ -256,21 +286,54 @@ export async function notifyMaketaUsers(params: {
     });
   }
 
-  const emailIds = await filterUserIdsAllowingEmail(allIds, "makety");
+  let emailIds = await filterUserIdsAllowingEmail(allIds, "makety");
+  if (workType === "grafika" && emailIds.length > 0) {
+    const maketa = await prisma.makety.findUnique({
+      where: { id: params.maketaId },
+      select: {
+        assignee_user_id: true,
+        prepress_user_id: true,
+        created_by: true,
+        final_approver_user_id: true,
+      },
+    });
+    emailIds = emailIds.filter((uid) =>
+      allowMaketaEmailByMatrix({
+        workType,
+        kind: params.kind,
+        role: partyRoleForMaketa({
+          userId: uid,
+          assigneeUserId: maketa?.assignee_user_id,
+          prepressUserId: maketa?.prepress_user_id,
+          creatorUserId: maketa?.created_by,
+          finalApproverUserId: maketa?.final_approver_user_id,
+        }),
+      })
+    );
+  }
   if (emailIds.length > 0) {
     const users = await prisma.users.findMany({
       where: { id: { in: emailIds } },
-      select: { email: true, first_name: true, last_name: true },
+      select: { id: true, email: true, first_name: true, last_name: true },
+    });
+
+    const subjectRef = buildMaketaEmailSubjectRef({
+      maketaId: params.maketaId,
+      workType,
+      orderNumber: params.orderNumber,
+      jobNumber: product.jobNumber,
+      labelCode: product.labelCode,
     });
 
     await sendMaketaEmailsToUsers(users, {
-      subject: `${title} – INTEGRAF`,
+      subject: buildMaketaEmailSubject(title, subjectRef),
       intro,
       bodyPreview: params.bodyPreview,
       orderNumber: params.orderNumber,
       maketaId: params.maketaId,
       workType,
       productDetails,
+      attachment: params.attachment,
     });
   }
 }
@@ -356,9 +419,10 @@ export async function notifySpravaVzorkuUpravaDat(params: {
   if (userIds.length === 0) return;
 
   const resolved = await getMaketaProductNotifyDetails(params.maketaId);
-  const labelCode = resolved.labelCode ?? params.labelCode ?? null;
-  const productName = resolved.productName ?? params.productName ?? null;
-  const jobNumber = resolved.jobNumber ?? params.jobNumber ?? null;
+  // Explicitní hodnoty z právě uložené zakázky mají přednost před DB/katalogem.
+  const labelCode = params.labelCode ?? resolved.labelCode ?? null;
+  const productName = params.productName ?? resolved.productName ?? null;
+  const jobNumber = params.jobNumber ?? resolved.jobNumber ?? null;
   const productId = resolved.productId;
 
   const template = await loadSpravaVzorkuNotifyTemplate();

@@ -5,6 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Search } from "lucide-react";
 import { CustomFieldsFormSection } from "../../_components/CustomFieldsFormSection";
+import {
+  OrderBulkAssignFoilBar,
+  formatProductFoilLabel,
+} from "../_components/OrderBulkAssignFoilBar";
 import { filterProductsByQuery } from "@/lib/iml-product-search";
 import { CONFIRM_WITHOUT_JOB_NUMBER_MESSAGE } from "@/lib/iml/order-job-number";
 import { IML_ORDER_STATUSES, imlOrderStatusLabel } from "@/lib/iml-constants";
@@ -20,6 +24,8 @@ type Product = {
   client_name: string | null;
   stock_quantity: number | null;
   item_status: string | null;
+  foil_material_id?: number | null;
+  foil_type?: string | null;
 };
 type Address = { id: number; label: string | null; city: string | null; is_default?: boolean };
 type SelectedOrderItem = {
@@ -34,6 +40,7 @@ export default function ImlOrderAddPage() {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [supervisor, setSupervisor] = useState(false);
+  const [canWrite, setCanWrite] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -42,6 +49,7 @@ export default function ImlOrderAddPage() {
   const [showSupervisorModal, setShowSupervisorModal] = useState(false);
   const [itemAddedMessage, setItemAddedMessage] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
+  const [checkedProductIds, setCheckedProductIds] = useState<Set<number>>(new Set());
 
   const [form, setForm] = useState({
     customer_id: "",
@@ -74,8 +82,14 @@ export default function ImlOrderAddPage() {
       .catch(() => {});
     fetch("/api/iml/capabilities")
       .then((r) => r.json())
-      .then((d) => setSupervisor(!!d.supervisor_override))
-      .catch(() => setSupervisor(false));
+      .then((d) => {
+        setSupervisor(!!d.supervisor_override);
+        setCanWrite(!!d.can_write);
+      })
+      .catch(() => {
+        setSupervisor(false);
+        setCanWrite(false);
+      });
   }, []);
 
   const loadProductsForCustomer = useCallback(
@@ -100,6 +114,7 @@ export default function ImlOrderAddPage() {
     if (!cid) {
       setAddresses([]);
       setProducts([]);
+      setCheckedProductIds(new Set());
       setForm((f) => ({ ...f, shipping_address_id: "" }));
       return;
     }
@@ -200,8 +215,46 @@ export default function ImlOrderAddPage() {
   };
 
   const removeItem = (index: number) => {
-    setSelectedItems((prev) => prev.filter((_, i) => i !== index));
+    setSelectedItems((prev) => {
+      const removed = prev[index];
+      if (removed) {
+        setCheckedProductIds((ids) => {
+          const next = new Set(ids);
+          next.delete(removed.product_id);
+          return next;
+        });
+      }
+      return prev.filter((_, i) => i !== index);
+    });
   };
+
+  const toggleCheckedProduct = (productId: number) => {
+    setCheckedProductIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+  };
+
+  const allSelectedChecked =
+    selectedItems.length > 0 &&
+    selectedItems.every((row) => checkedProductIds.has(row.product_id));
+
+  const toggleSelectAllItems = () => {
+    if (allSelectedChecked) {
+      setCheckedProductIds(new Set());
+      return;
+    }
+    setCheckedProductIds(new Set(selectedItems.map((row) => row.product_id)));
+  };
+
+  const reloadProductsAfterFoilAssign = useCallback(async () => {
+    const cid = form.customer_id;
+    if (!cid) return;
+    loadProductsForCustomer(cid);
+    setCheckedProductIds(new Set());
+  }, [form.customer_id, loadProductsForCustomer]);
 
   const submitOrder = async (withSupervisorOverride: boolean): Promise<boolean> => {
     const customerId = parseInt(form.customer_id, 10);
@@ -573,12 +626,34 @@ export default function ImlOrderAddPage() {
               {itemAddedMessage && (
                 <p className="mb-2 text-sm text-green-600">{itemAddedMessage}</p>
               )}
+              {canWrite && selectedItems.length > 0 && (
+                <div className="mb-3">
+                  <OrderBulkAssignFoilBar
+                    selectedProductIds={[...checkedProductIds]}
+                    productsById={productById}
+                    onApplied={reloadProductsAfterFoilAssign}
+                    disabled={loading}
+                  />
+                </div>
+              )}
               <div className="overflow-x-auto rounded-lg border border-gray-200">
                 <table className="w-full text-sm">
                   <thead className="border-b border-gray-200 bg-gray-50">
                     <tr>
+                      {canWrite && (
+                        <th className="px-3 py-2 text-left font-semibold text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={allSelectedChecked}
+                            onChange={toggleSelectAllItems}
+                            aria-label="Vybrat všechny položky"
+                            className="rounded border-gray-300"
+                          />
+                        </th>
+                      )}
                       <th className="px-3 py-2 text-left font-semibold text-gray-700">Kód IG</th>
                       <th className="px-3 py-2 text-left font-semibold text-gray-700">Název u klienta</th>
+                      <th className="px-3 py-2 text-left font-semibold text-gray-700">Fólie</th>
                       <th className="px-3 py-2 text-right font-semibold text-gray-700">Skladem</th>
                       <th className="px-3 py-2 text-left font-semibold text-gray-700">Stav</th>
                       <th className="px-3 py-2 text-right font-semibold text-gray-700">Množství</th>
@@ -596,8 +671,20 @@ export default function ImlOrderAddPage() {
                           key={`${row.product_id}-${index}`}
                           className={`border-b border-gray-100 ${inactive ? "bg-amber-50/50" : ""}`}
                         >
+                          {canWrite && (
+                            <td className="px-3 py-2">
+                              <input
+                                type="checkbox"
+                                checked={checkedProductIds.has(row.product_id)}
+                                onChange={() => toggleCheckedProduct(row.product_id)}
+                                aria-label={`Vybrat ${p.ig_code ?? row.product_id}`}
+                                className="rounded border-gray-300"
+                              />
+                            </td>
+                          )}
                           <td className="px-3 py-2 font-mono">{p.ig_code ?? "—"}</td>
                           <td className="px-3 py-2">{p.client_name ?? p.ig_short_name ?? "—"}</td>
+                          <td className="px-3 py-2 text-gray-700">{formatProductFoilLabel(p)}</td>
                           <td className="px-3 py-2 text-right">
                             {p.stock_quantity != null ? p.stock_quantity : "—"}
                           </td>
@@ -642,7 +729,10 @@ export default function ImlOrderAddPage() {
                     })}
                     {selectedItems.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-3 py-4 text-center text-sm text-gray-500">
+                        <td
+                          colSpan={canWrite ? 8 : 7}
+                          className="px-3 py-4 text-center text-sm text-gray-500"
+                        >
                           Zatím nejsou přidané žádné položky.
                         </td>
                       </tr>

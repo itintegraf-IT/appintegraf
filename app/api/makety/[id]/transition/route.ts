@@ -170,16 +170,7 @@ export async function POST(
       },
     });
 
-    if (comment) {
-      await tx.makety_comments.create({
-        data: {
-          maketa_id: id,
-          user_id: userId,
-          body: comment,
-        },
-      });
-    }
-
+    // Bez duplicitního makety_comments — důvod je ve status_log + file_event meta.
     await recordMaketyFileEvent({
       tx,
       maketaId: id,
@@ -304,20 +295,12 @@ async function notifyAfterGrafikaTransition(params: {
     return;
   }
 
-  if (toStatus === "in_progress" && fromStatus === "done") {
-    await notifyMaketaUsers({
-      maketaId,
-      userIds: [assigneeUserId, createdBy],
-      bodyPreview,
-      orderNumber,
-      kind: "returned_to_dtp",
-      workType: "grafika",
-      excludeUserId: actorUserId,
-    });
-    return;
-  }
-
-  if (toStatus === "in_progress" && fromStatus === "sent_for_approval") {
+  if (
+    toStatus === "in_progress" &&
+    (fromStatus === "done" ||
+      fromStatus === "prepress_approved" ||
+      fromStatus === "sent_for_approval")
+  ) {
     await notifyMaketaUsers({
       maketaId,
       userIds: [assigneeUserId, createdBy],

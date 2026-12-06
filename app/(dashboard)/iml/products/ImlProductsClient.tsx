@@ -4,9 +4,18 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Loader2, Search, Download } from "lucide-react";
 import { IML_ITEM_STATUSES, imlItemStatusLabel } from "@/lib/iml-constants";
 import { useListFilters } from "@/lib/navigation/use-list-filters";
-import { type ProductListRow } from "@/lib/iml/product-list-columns";
+import {
+  isProductListColumnSortable,
+  type ProductListColumnId,
+  type ProductListRow,
+} from "@/lib/iml/product-list-columns";
 import { useProductListColumns } from "@/lib/iml/use-product-list-columns";
 import { useProductListColumnWidths } from "@/lib/iml/use-product-list-column-widths";
+import type { ProductListSortDir } from "@/lib/iml/product-list-sort";
+import {
+  downloadBlobAsFile,
+  filenameFromContentDisposition,
+} from "@/lib/download-blob-as-file";
 import { ProductListColumnPicker } from "./_components/ProductListColumnPicker";
 import { ResizableProductListTable } from "./_components/ResizableProductListTable";
 
@@ -20,6 +29,11 @@ const PRODUCT_LIST_FILTER_DEFAULTS = {
   status: "",
   product_kind: "",
   archive: "",
+  format_width_mm: "",
+  format_height_mm: "",
+  sort: "",
+  dir: "",
+  missing_shape: "",
   page: "1",
   per_page: "",
 };
@@ -57,20 +71,49 @@ function mergeProductRows(prev: ProductListRow[], next: ProductListRow[]): Produ
 export function ImlProductsClient({ canWrite, canRead = true }: Props) {
   const { filters, setFilter, setFilters, listHref } = useListFilters({
     defaults: PRODUCT_LIST_FILTER_DEFAULTS,
-    resetPageOnChange: ["search", "customer_id", "status", "product_kind", "archive", "per_page"],
+    resetPageOnChange: [
+      "search",
+      "customer_id",
+      "status",
+      "product_kind",
+      "archive",
+      "format_width_mm",
+      "format_height_mm",
+      "sort",
+      "dir",
+      "missing_shape",
+      "per_page",
+    ],
   });
 
   const search = filters.search;
+  /** Lokální hodnota inputu — URL/API se aktualizuje až po debounce. */
+  const [searchInput, setSearchInput] = useState(search);
+  /** Během focusu nesynchronizovat z URL — jinak race s debounce přepíše právě psaný text. */
+  const searchFocusedRef = useRef(false);
   const filterCustomer = filters.customer_id;
   const filterStatus = filters.status;
   const filterProductKind = filters.product_kind;
   const filterArchive = filters.archive || "active";
+  const filterWidth = filters.format_width_mm;
+  const filterHeight = filters.format_height_mm;
+  const filterSort = filters.sort;
+  const filterDir = (filters.dir === "asc" || filters.dir === "desc" ? filters.dir : "") as
+    | ProductListSortDir
+    | "";
+  const filterMissingShape = filters.missing_shape;
   const page = parseInt(filters.page || "1", 10) || 1;
   const perPage = (filters.per_page || "25") as PerPageOption;
   const isInfiniteMode = perPage === "all";
 
-  const { visibleColumns, visibleColumnIds, toggleColumn, resetToDefaults, ready: columnsReady } =
-    useProductListColumns();
+  const {
+    visibleColumns,
+    visibleColumnIds,
+    toggleColumn,
+    reorderColumns,
+    resetToDefaults,
+    ready: columnsReady,
+  } = useProductListColumns();
   const {
     columnWidths,
     setWidth,
@@ -91,6 +134,15 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
   const [exportBusy, setExportBusy] = useState(false);
   const [includePrint, setIncludePrint] = useState(false);
   const [includeSoftproof, setIncludeSoftproof] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [shapes, setShapes] = useState<
+    Array<{ id: number; shape_code: string; width_mm: number | string; height_mm: number | string }>
+  >([]);
+  const [bulkShapeId, setBulkShapeId] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState<string | null>(null);
+  const [shareEmail, setShareEmail] = useState("");
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
 
   const infinitePageRef = useRef(1);
   const prefetchRef = useRef<{ page: number; products: ProductListRow[]; hasMore: boolean } | null>(
@@ -101,10 +153,47 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
 
   const tableReady = columnsReady && widthsReady;
 
+  // Sync z URL jen mimo focus (zpět/dopředu, sdílený odkaz) — ne při psaní
+  useEffect(() => {
+    if (searchFocusedRef.current) return;
+    setSearchInput(search);
+  }, [search]);
+
+  // Debounce zápisu hledání do URL → méně requestů při psaní
+  useEffect(() => {
+    if (searchInput === search) return;
+    const t = setTimeout(() => {
+      setFilter("search", searchInput);
+    }, 450);
+    return () => clearTimeout(t);
+  }, [searchInput, search, setFilter]);
+
   const filterKey = useMemo(
     () =>
-      [search, filterCustomer, filterStatus, filterProductKind, filterArchive, perPage].join("|"),
-    [search, filterCustomer, filterStatus, filterProductKind, filterArchive, perPage]
+      [
+        search,
+        filterCustomer,
+        filterStatus,
+        filterProductKind,
+        filterArchive,
+        filterWidth,
+        filterHeight,
+        filterSort,
+        filterMissingShape,
+        perPage,
+      ].join("|"),
+    [
+      search,
+      filterCustomer,
+      filterStatus,
+      filterProductKind,
+      filterArchive,
+      filterWidth,
+      filterHeight,
+      filterSort,
+      filterMissingShape,
+      perPage,
+    ]
   );
 
   useEffect(() => {
@@ -137,19 +226,69 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
       if (filterStatus) params.set("status", filterStatus);
       if (filterProductKind) params.set("product_kind", filterProductKind);
       if (filterArchive && filterArchive !== "active") params.set("archive", filterArchive);
+      if (filterWidth) params.set("format_width_mm", filterWidth);
+      if (filterHeight) params.set("format_height_mm", filterHeight);
+      if (filterSort) {
+        params.set("sort", filterSort);
+        if (filterDir) params.set("dir", filterDir);
+      }
+      if (filterMissingShape === "1") params.set("missing_shape", "1");
       params.set("page", String(pageNum));
       params.set("per_page", isInfiniteMode ? String(INFINITE_CHUNK_SIZE) : perPage);
       if (opts?.skipTotal) params.set("skip_total", "1");
       return params;
     },
-    [search, filterCustomer, filterStatus, filterProductKind, filterArchive, perPage, isInfiniteMode]
+    [
+      search,
+      filterCustomer,
+      filterStatus,
+      filterProductKind,
+      filterArchive,
+      filterWidth,
+      filterHeight,
+      filterSort,
+      filterDir,
+      filterMissingShape,
+      perPage,
+      isInfiniteMode,
+    ]
+  );
+
+  const cycleSort = useCallback(
+    (columnId: ProductListColumnId) => {
+      if (!isProductListColumnSortable(columnId)) return;
+      if (filterSort !== columnId) {
+        setFilters({ sort: columnId, dir: "asc", page: "1" });
+        return;
+      }
+      if (filterDir === "asc") {
+        setFilters({ sort: columnId, dir: "desc", page: "1" });
+        return;
+      }
+      if (filterDir === "desc") {
+        setFilters({ sort: "", dir: "", page: "1" });
+        return;
+      }
+      setFilters({ sort: columnId, dir: "asc", page: "1" });
+    },
+    [filterSort, filterDir, setFilters]
   );
 
   const fetchProductsPage = useCallback(
-    async (pageNum: number, opts?: { skipTotal?: boolean }) => {
-      const res = await fetch(`/api/iml/products?${buildListParams(pageNum, opts)}`);
-      if (!res.ok) return null;
-      return (await res.json()) as ProductsApiResponse;
+    async (
+      pageNum: number,
+      opts?: { skipTotal?: boolean; signal?: AbortSignal }
+    ) => {
+      try {
+        const res = await fetch(`/api/iml/products?${buildListParams(pageNum, opts)}`, {
+          signal: opts?.signal,
+        });
+        if (!res.ok) return null;
+        return (await res.json()) as ProductsApiResponse;
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "AbortError") return null;
+        throw e;
+      }
     },
     [buildListParams]
   );
@@ -168,48 +307,56 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
     [fetchProductsPage]
   );
 
-  const fetchPagedProducts = useCallback(async () => {
-    setLoading(true);
-    const data = await fetchProductsPage(page);
-    if (data) {
-      setProducts(data.products ?? []);
-      setTotal(typeof data.total === "number" ? data.total : (data.products?.length ?? 0));
-      setTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
-      setHasMore(false);
-      setReachedCap(false);
-    }
-    setLoading(false);
-  }, [fetchProductsPage, page]);
-
-  const fetchInfiniteInitial = useCallback(async () => {
-    setLoading(true);
-    setLoadingMore(false);
-    setReachedCap(false);
-    setHasMore(false);
-    prefetchRef.current = null;
-    infinitePageRef.current = 1;
-    loadMoreLockRef.current = false;
-
-    const data = await fetchProductsPage(1);
-    if (data) {
-      const rows = data.products ?? [];
-      setProducts(rows);
-      const totalCount = typeof data.total === "number" ? data.total : rows.length;
-      setTotal(totalCount);
-      const more =
-        data.hasMore === true ||
-        (rows.length === INFINITE_CHUNK_SIZE && rows.length < totalCount);
-      setHasMore(more && rows.length < INFINITE_MAX_ROWS);
-      setReachedCap(rows.length >= INFINITE_MAX_ROWS);
-      if (more && rows.length < INFINITE_MAX_ROWS) {
-        void prefetchInfinitePage(2);
+  const fetchPagedProducts = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      const data = await fetchProductsPage(page, { signal });
+      if (signal?.aborted) return;
+      if (data) {
+        setProducts(data.products ?? []);
+        setTotal(typeof data.total === "number" ? data.total : (data.products?.length ?? 0));
+        setTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
+        setHasMore(false);
+        setReachedCap(false);
       }
-    } else {
-      setProducts([]);
-      setTotal(0);
-    }
-    setLoading(false);
-  }, [fetchProductsPage, prefetchInfinitePage]);
+      setLoading(false);
+    },
+    [fetchProductsPage, page]
+  );
+
+  const fetchInfiniteInitial = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setLoadingMore(false);
+      setReachedCap(false);
+      setHasMore(false);
+      prefetchRef.current = null;
+      infinitePageRef.current = 1;
+      loadMoreLockRef.current = false;
+
+      const data = await fetchProductsPage(1, { signal });
+      if (signal?.aborted) return;
+      if (data) {
+        const rows = data.products ?? [];
+        setProducts(rows);
+        const totalCount = typeof data.total === "number" ? data.total : rows.length;
+        setTotal(totalCount);
+        const more =
+          data.hasMore === true ||
+          (rows.length === INFINITE_CHUNK_SIZE && rows.length < totalCount);
+        setHasMore(more && rows.length < INFINITE_MAX_ROWS);
+        setReachedCap(rows.length >= INFINITE_MAX_ROWS);
+        if (more && rows.length < INFINITE_MAX_ROWS) {
+          void prefetchInfinitePage(2);
+        }
+      } else {
+        setProducts([]);
+        setTotal(0);
+      }
+      setLoading(false);
+    },
+    [fetchProductsPage, prefetchInfinitePage]
+  );
 
   const loadMoreInfinite = useCallback(async () => {
     if (loadMoreLockRef.current || loading || loadingMore || !hasMore || reachedCap) return;
@@ -263,17 +410,169 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
       .then((r) => r.json())
       .then((d) => setCustomers(d.customers ?? []))
       .catch(() => {});
-  }, []);
+    if (canWrite) {
+      fetch("/api/iml/shapes")
+        .then((r) => r.json())
+        .then((d) => setShapes(d.shapes ?? []))
+        .catch(() => {});
+    }
+  }, [canWrite]);
 
   useEffect(() => {
+    setSelectedIds(new Set());
+  }, [filterKey]);
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllPage = () => {
+    setSelectedIds((prev) => {
+      const allSelected = products.length > 0 && products.every((p) => prev.has(p.id));
+      const next = new Set(prev);
+      if (allSelected) {
+        for (const p of products) next.delete(p.id);
+      } else {
+        for (const p of products) next.add(p.id);
+      }
+      return next;
+    });
+  };
+
+  const runBulkAssignShape = async () => {
+    const shapeId = parseInt(bulkShapeId, 10);
+    if (!Number.isFinite(shapeId) || selectedIds.size === 0) return;
+    if (
+      !confirm(
+        `Přiřadit tvar #${shapeId} celkem ${selectedIds.size} produktům (včetně výchozího nástroje a montáže)?`
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    setBulkMsg(null);
+    try {
+      const res = await fetch("/api/iml/products/bulk-assign-shape", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shape_id: shapeId,
+          product_ids: [...selectedIds],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBulkMsg(data.error ?? "Hromadné přiřazení selhalo");
+        return;
+      }
+      setBulkMsg(`Aktualizováno ${data.updatedProducts ?? selectedIds.size} produktů.`);
+      setSelectedIds(new Set());
+      if (isInfiniteMode) void fetchInfiniteInitial();
+      else void fetchPagedProducts();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runSharePreview = async () => {
+    if (selectedIds.size === 0) return;
+    setBulkBusy(true);
+    setBulkMsg(null);
+    setShareUrl(null);
+    try {
+      const res = await fetch("/api/iml/products/share-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product_ids: [...selectedIds],
+          email: shareEmail.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBulkMsg(typeof data.error === "string" ? data.error : "Sdílení náhledů selhalo");
+        return;
+      }
+      const url = typeof data.url === "string" ? data.url : "";
+      setShareUrl(url || null);
+      const expires =
+        typeof data.expires_at === "string"
+          ? new Date(data.expires_at).toLocaleString("cs-CZ")
+          : "";
+      let msg = `Odkaz na ${data.product_count ?? selectedIds.size} náhledů vytvořen`;
+      if (expires) msg += ` (platí do ${expires})`;
+      if (shareEmail.trim()) {
+        msg += data.email_sent
+          ? ", e-mail odeslán"
+          : data.email_error
+            ? `, e-mail se nepodařilo odeslat: ${data.email_error}`
+            : "";
+      }
+      setBulkMsg(msg);
+      if (url && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(url);
+          setBulkMsg(`${msg}. URL zkopírována do schránky.`);
+        } catch {
+          // ignore clipboard failures
+        }
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runExportSoftproofZip = async () => {
+    if (selectedIds.size === 0) return;
+    setBulkBusy(true);
+    setBulkMsg(null);
+    try {
+      const res = await fetch("/api/iml/products/export-softproof-zip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_ids: [...selectedIds] }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setBulkMsg(
+          typeof data.error === "string" ? data.error : "Stažení softproofů selhalo"
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const name =
+        filenameFromContentDisposition(res.headers.get("Content-Disposition")) ||
+        `iml-softproofy-${new Date().toISOString().slice(0, 10)}.zip`;
+      downloadBlobAsFile(blob, name);
+      const skipped = res.headers.get("X-Skipped-Count");
+      setBulkMsg(
+        skipped && skipped !== "0"
+          ? `ZIP stažen (u ${skipped} položek chyběl softproof).`
+          : "ZIP softproofů stažen."
+      );
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const ac = new AbortController();
     const t = setTimeout(() => {
       if (isInfiniteMode) {
-        void fetchInfiniteInitial();
+        void fetchInfiniteInitial(ac.signal);
       } else {
-        void fetchPagedProducts();
+        void fetchPagedProducts(ac.signal);
       }
     }, 300);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
   }, [filterKey, page, fetchInfiniteInitial, fetchPagedProducts, isInfiniteMode]);
 
   useEffect(() => {
@@ -473,7 +772,9 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              setFilter("page", "1");
+              // Enter: hned hledat, nečekat na debounce
+              if (searchInput !== search) setFilter("search", searchInput);
+              else setFilter("page", "1");
             }}
             className="flex flex-wrap gap-3"
           >
@@ -482,8 +783,16 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
               <input
                 type="text"
                 placeholder="Hledat podle kódu, názvu, SKU, formátu, výseku, barev…"
-                value={search}
-                onChange={(e) => setFilter("search", e.target.value)}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onFocus={() => {
+                  searchFocusedRef.current = true;
+                }}
+                onBlur={() => {
+                  searchFocusedRef.current = false;
+                  // Commit pending text — nevracet starší hodnotu z URL
+                  if (searchInput !== search) setFilter("search", searchInput);
+                }}
                 className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3"
               />
             </div>
@@ -521,6 +830,32 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
               <option value="archived">Jen archiv</option>
               <option value="all">Vše včetně archivu</option>
             </select>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="Šířka mm"
+              value={filterWidth}
+              onChange={(e) => setFilter("format_width_mm", e.target.value)}
+              className="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm"
+              title="Filtr formátu – šířka"
+            />
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="Výška mm"
+              value={filterHeight}
+              onChange={(e) => setFilter("format_height_mm", e.target.value)}
+              className="w-24 rounded-lg border border-gray-300 px-2 py-2 text-sm"
+              title="Filtr formátu – výška"
+            />
+            <label className="flex items-center gap-1.5 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={filterMissingShape === "1"}
+                onChange={(e) => setFilter("missing_shape", e.target.checked ? "1" : "")}
+              />
+              Bez tvaru
+            </label>
             <button
               type="submit"
               className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
@@ -528,6 +863,69 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
               Hledat
             </button>
           </form>
+          {canWrite && (
+            <div className="mt-3 space-y-2 rounded-lg border border-violet-100 bg-violet-50/50 p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-gray-700">
+                  Vybráno: <strong>{selectedIds.size}</strong>
+                </span>
+                <select
+                  value={bulkShapeId}
+                  onChange={(e) => setBulkShapeId(e.target.value)}
+                  className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm"
+                >
+                  <option value="">— Vyberte tvar —</option>
+                  {shapes.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.shape_code} ({Number(s.width_mm)}×{Number(s.height_mm)} mm)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={bulkBusy || selectedIds.size === 0 || !bulkShapeId}
+                  onClick={() => void runBulkAssignShape()}
+                  className="rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50"
+                >
+                  Přiřadit tvar vybraným položkám
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="email"
+                  value={shareEmail}
+                  onChange={(e) => setShareEmail(e.target.value)}
+                  placeholder="E-mail klienta (volitelné)"
+                  className="min-w-[220px] flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm"
+                />
+                <button
+                  type="button"
+                  disabled={bulkBusy || selectedIds.size === 0}
+                  onClick={() => void runSharePreview()}
+                  className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+                >
+                  Sdílet náhledy
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy || selectedIds.size === 0}
+                  onClick={() => void runExportSoftproofZip()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Stáhnout softproofy (ZIP)
+                </button>
+              </div>
+              {bulkMsg && <p className="text-sm text-gray-600">{bulkMsg}</p>}
+              {shareUrl && (
+                <p className="break-all text-xs text-sky-800">
+                  <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                    {shareUrl}
+                  </a>
+                </p>
+              )}
+            </div>
+          )}
         </div>
         <ResizableProductListTable
           visibleColumns={visibleColumns}
@@ -539,6 +937,14 @@ export function ImlProductsClient({ canWrite, canRead = true }: Props) {
           cellContext={cellContext}
           onResizeColumn={setWidth}
           onResetColumnWidth={resetWidth}
+          selectionEnabled={canWrite}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelect}
+          onToggleSelectAllPage={toggleSelectAllPage}
+          sortColumn={filterSort}
+          sortDir={filterDir}
+          onCycleSort={cycleSort}
+          onReorderColumns={reorderColumns}
           footer={
             isInfiniteMode && !loading && products.length > 0 ? (
               <div ref={sentinelRef} className="h-1 w-full" aria-hidden />

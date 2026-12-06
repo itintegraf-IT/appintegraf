@@ -3,6 +3,12 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { hasModuleAccess } from "@/lib/auth-utils";
 import { logImlAudit } from "@/lib/iml-audit";
+import { markImlProductDataChanged } from "@/lib/iml-product-data-change";
+import { IML_ITEM_STATUS_DATA_CHANGE } from "@/lib/iml-constants";
+import {
+  ensureProductThumbnailFromPdf,
+  loadPrimaryPdfBuffer,
+} from "@/lib/iml-product-thumbnail";
 
 /**
  * Obnovení starší verze jako primary.
@@ -63,5 +69,33 @@ export async function PATCH(
     newValues: { promoted_version: versionNum },
   });
 
-  return NextResponse.json({ success: true, primary_version: versionNum });
+  let preview_updated = false;
+  try {
+    const pdf = await loadPrimaryPdfBuffer(id);
+    if (pdf) {
+      // Softproof nepřepisovat existující — jen fallback když chybí
+      preview_updated = await ensureProductThumbnailFromPdf(id, pdf, userId, {
+        onlyIfMissing: true,
+      });
+    }
+  } catch (thumbErr) {
+    console.warn("IML product PDF thumbnail after restore failed:", thumbErr);
+  }
+
+  try {
+    await markImlProductDataChanged({
+      productId: id,
+      actorUserId: userId,
+      reason: "restore",
+    });
+  } catch (markErr) {
+    console.error("markImlProductDataChanged after PDF restore", markErr);
+  }
+
+  return NextResponse.json({
+    success: true,
+    primary_version: versionNum,
+    item_status: IML_ITEM_STATUS_DATA_CHANGE,
+    preview_updated,
+  });
 }

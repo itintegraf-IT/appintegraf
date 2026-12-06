@@ -3,28 +3,42 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { hasModuleAccess } from "@/lib/auth-utils";
+import { getImlProductEditAccess } from "@/lib/iml/product-sample-flags-access";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
+import { ProductSampleFlagsEditor } from "../_components/ProductSampleFlagsEditor";
 import {
   Boxes,
   CircleCheckBig,
   Droplets,
   Layers,
+  Lock,
+  Package,
   Printer,
-  Settings2,
 } from "lucide-react";
 import ProductDetailView, {
   type ProductDetailSection,
 } from "../_components/ProductDetailView";
 import ProductImagePreview from "../_components/ProductImagePreview";
 import ProductPdfHistory from "../_components/ProductPdfHistory";
+import ProductAuditTrail from "../_components/ProductAuditTrail";
 import { ProductArchiveBanner } from "../_components/ProductArchiveBanner";
+import { ShapePackagingReadonly } from "../_components/ShapePackagingReadonly";
+import { LockedPdfDownload } from "../_components/LockedPdfDownload";
+import { ProductEmailApprovalsPanel } from "../_components/ProductEmailApprovalsPanel";
 import { consumptionKg } from "@/lib/iml-color-consumption";
 import { imlProductHasPdfInFilesTable } from "@/lib/iml-product-pdf-flag";
 import { productMaterialIncludes } from "@/lib/iml/product-materials";
-import { imlLabelTypeLabel, imlProductKindLabel } from "@/lib/iml-constants";
+import {
+  IML_ITEM_STATUS_DATA_CHANGE,
+  imlLabelTypeLabel,
+  imlProductKindLabel,
+} from "@/lib/iml-constants";
 import { formatProductFormatFromMm } from "@/lib/iml/product-format";
-import { cmykFlagsFromProduct, formatPrintColorsSummaryForDisplay } from "@/lib/iml-print-colors-summary";
+import {
+  formatDieCutToolListCellFromProduct,
+} from "@/lib/iml/product-list-columns";
+import { formatPrintColorsSummaryForDisplay } from "@/lib/iml-print-colors-summary";
 import { normalizePantoneCode, resolvePantoneSwatchHex } from "@/lib/iml-pantone";
 
 export default async function ImlProductDetailPage({
@@ -36,8 +50,8 @@ export default async function ImlProductDetailPage({
   if (!session?.user?.id) redirect("/login");
 
   const userId = parseInt(session.user.id, 10);
-  const canRead = await hasModuleAccess(userId, "iml", "read");
-  const canWrite = await hasModuleAccess(userId, "iml", "write");
+  const { canRead, canWrite, canEditSampleFlagsOnly } =
+    await getImlProductEditAccess(userId);
   const canAdmin = await hasModuleAccess(userId, "iml", "admin");
 
   if (!canRead) redirect("/iml");
@@ -45,12 +59,23 @@ export default async function ImlProductDetailPage({
   const id = parseInt((await params).id, 10);
   if (isNaN(id)) notFound();
 
-  const [product, customFields, hasFileTablePdf] = await Promise.all([
+  const [product, hasFileTablePdf] = await Promise.all([
     prisma.iml_products.findUnique({
       where: { id },
       include: {
         iml_customers: { select: { id: true, name: true } },
         iml_foils: { select: { id: true, code: true, name: true } },
+        iml_shape_catalog: {
+          select: {
+            tool_assignments: {
+              where: { priority: "ALT_1" },
+              take: 1,
+              select: {
+                tool: { select: { tool_code_orig: true, tool_code_new: true } },
+              },
+            },
+          },
+        },
         ...productMaterialIncludes,
         iml_product_colors: {
           include: {
@@ -61,10 +86,6 @@ export default async function ImlProductDetailPage({
           orderBy: [{ sort_order: "asc" }, { id: "asc" }],
         },
       },
-    }),
-    prisma.iml_custom_fields.findMany({
-      where: { entity: "products", is_active: true },
-      orderBy: { sort_order: "asc" },
     }),
     imlProductHasPdfInFilesTable(id),
   ]);
@@ -99,12 +120,6 @@ export default async function ImlProductDetailPage({
     }
   }
 
-  const customData = (product.custom_data as Record<string, unknown> | null) ?? {};
-  const hasCustomData = Object.keys(customData).length > 0;
-
-  type CustomFieldRow = { id: number; field_key: string; label: string };
-  const customFieldsTyped = customFields as CustomFieldRow[];
-
   const fmt = (v: unknown) => (v != null && v !== "" ? String(v) : "-");
   const fmtNum = (v: unknown) => (v != null ? String(v) : "-");
   const fmtDate = (v: unknown) => {
@@ -135,18 +150,6 @@ export default async function ImlProductDetailPage({
   const hasLegacyPdf =
     !!(product.pdf_data && product.pdf_data.length > 0) || !!product.pdf_archive_path;
   const hasPdf = hasLegacyPdf || hasFileTablePdf;
-  const cmyk = cmykFlagsFromProduct(product);
-  const hasPantoneColors = product.iml_product_colors.length > 0;
-  const cmykActive = [cmyk.c && "C", cmyk.m && "M", cmyk.y && "Y", cmyk.k && "K"].filter(
-    Boolean
-  ) as string[];
-  const cmykLabel = hasPantoneColors
-    ? "Bez procesního CMYK (Pantone)"
-    : cmykActive.length === 4
-      ? "CMYK (plný proces)"
-      : cmykActive.length > 0
-        ? cmykActive.join(", ")
-        : "Žádný CMYK kanál";
 
   const sections: ProductDetailSection[] = [
     {
@@ -161,7 +164,9 @@ export default async function ImlProductDetailPage({
                 productId={product.id}
                 hasImage={hasImage}
                 hasPdf={hasPdf}
+                isLocked={!!product.is_locked}
                 className="h-60 w-full md:w-60"
+                cacheBust={product.updated_at}
               />
               <p className="mt-1 text-center text-xs text-gray-400">
                 Kliknutím zvětšit
@@ -193,12 +198,27 @@ export default async function ImlProductDetailPage({
       content: (
         <div className="grid gap-4 sm:grid-cols-2">
           <InfoField label="Kód tvaru etikety" value={fmt(product.label_shape_code)} />
-          <InfoField label="Kód výsekového nástroje" value={fmt(product.die_cut_tool_code)} />
+          <InfoField
+            label="Kód výsekového nástroje"
+            value={formatDieCutToolListCellFromProduct({
+              die_cut_tool_code: product.die_cut_tool_code,
+              iml_shape_catalog: product.iml_shape_catalog,
+            })}
+          />
           <InfoField label="Kód montáže" value={fmt(product.assembly_code)} />
           <InfoField label="Pozic na archu" value={fmtNum(product.positions_on_sheet)} />
           <InfoField label="Etiket na TA" value={fmtNum(product.labels_per_sheet)} />
-          <InfoField label="Kusů v krabici" value={fmtNum(product.pieces_per_box)} />
-          <InfoField label="Kusů na paletě" value={fmtNum(product.pieces_per_pallet)} />
+          {product.shape_id == null && (
+            <>
+              <InfoField label="Kusů v krabici" value={fmtNum(product.pieces_per_box)} />
+              <InfoField label="Kusů na paletě" value={fmtNum(product.pieces_per_pallet)} />
+            </>
+          )}
+          {product.shape_id != null && (
+            <p className="sm:col-span-2 text-sm text-gray-500">
+              Balicí matice tvaru je na záložce Balení.
+            </p>
+          )}
           {product.die_cut_id != null && (
             <p className="sm:col-span-2 text-sm text-gray-500">
               Navázáno na katalog výseků (ID {product.die_cut_id}).{" "}
@@ -209,6 +229,35 @@ export default async function ImlProductDetailPage({
           )}
         </div>
       ),
+    },
+    {
+      id: "pack",
+      label: "Balení",
+      icon: <Package className="h-4 w-4" />,
+      content:
+        product.shape_id != null ? (
+          <ShapePackagingReadonly
+            shapeId={String(product.shape_id)}
+            highlightCodes={[
+              product.foil_type,
+              product.color_coverage,
+              product.foil_material?.code,
+              product.foil_material?.name,
+              product.paper_material?.code,
+              product.paper_material?.name,
+            ].filter((x): x is string => !!x)}
+          />
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-500">
+              Produkt nemá přiřazený tvar. Balicí matice se zobrazí po výběru tvaru.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <InfoField label="Kusů v krabici" value={fmtNum(product.pieces_per_box)} />
+              <InfoField label="Kusů na paletě" value={fmtNum(product.pieces_per_pallet)} />
+            </div>
+          </div>
+        ),
     },
     {
       id: "material",
@@ -249,13 +298,6 @@ export default async function ImlProductDetailPage({
       icon: <Droplets className="h-4 w-4" />,
       content: (
         <div className="space-y-4">
-          <div>
-            <h4 className="mb-1 text-sm font-semibold text-gray-700">Procesní barvy (CMYK)</h4>
-            <p className="text-sm text-gray-800">{cmykLabel}</p>
-            {product.print_colors_text && (
-              <p className="mt-1 text-xs text-gray-500">Souhrn: {product.print_colors_text}</p>
-            )}
-          </div>
           {product.iml_product_colors.length > 0 ? (
             <ProductColorsTable
               colors={product.iml_product_colors.map((c) => {
@@ -298,6 +340,12 @@ export default async function ImlProductDetailPage({
       icon: <Printer className="h-4 w-4" />,
       content: (
         <div className="space-y-6">
+          {product.item_status === IML_ITEM_STATUS_DATA_CHANGE && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+              Stav <strong>Změna dat</strong> — tisková data (PDF) byla změněna, smazána nebo
+              nahrazena. Produkt se chová jako neaktivní, dokud stav nepřenastavíte.
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <InfoField label="Stav schválení" value={fmt(product.approval_status)} />
             <InfoField label="Datum schválení" value={fmtDate(product.approval_date)} />
@@ -306,7 +354,6 @@ export default async function ImlProductDetailPage({
               value={product.item_status?.trim() ? fmt(product.item_status) : "bez stavu"}
             />
             <InfoField label="Verze tiskových dat" value={fmt(product.print_data_version)} />
-            <InfoField label="Skladem" value={fmtNum(product.stock_quantity)} />
             <InfoField label="Formát" value={formatDisplay} />
             <InfoField label="Počet barev" value={fmtNum(product.color_count)} />
             <InfoField label="Etiketa" value={imlLabelTypeLabel(product.label_type) || "-"} />
@@ -318,8 +365,30 @@ export default async function ImlProductDetailPage({
               />
             )}
             <InfoField label="EAN kód" value={fmt(product.ean_code)} mono />
-            <InfoField label="Vzor min. tisku" value={product.has_print_sample ? "Ano" : "Ne"} />
-            <InfoField label="Nátisk" value={product.has_print_proof ? "Ano" : "Ne"} />
+            {canEditSampleFlagsOnly ? (
+              <div className="sm:col-span-2">
+                <ProductSampleFlagsEditor
+                  productId={product.id}
+                  hasPrintSample={!!product.has_print_sample}
+                  hasPrintProof={!!product.has_print_proof}
+                />
+              </div>
+            ) : (
+              <>
+                <InfoField
+                  label="Vzor min. tisku"
+                  value={product.has_print_sample ? "Ano" : "Ne"}
+                />
+                <InfoField
+                  label="Nátisk"
+                  value={product.has_print_proof ? "Ano" : "Ne"}
+                />
+              </>
+            )}
+            <InfoField
+              label="Kontrola PitStop"
+              value={product.has_pitstop_check ? "Ano" : "Ne"}
+            />
             <InfoField label="Naposledy editoval" value={fmt(product.last_edited_by)} />
             {product.realization_log && (
               <InfoField label="LOG realizací" value={product.realization_log} span={2} pre />
@@ -339,7 +408,9 @@ export default async function ImlProductDetailPage({
                     productId={product.id}
                     hasImage={hasImage}
                     hasPdf={hasPdf}
+                    isLocked={!!product.is_locked}
                     className="h-60 w-full"
+                    cacheBust={product.updated_at}
                   />
                   <p className="mt-1 text-center text-xs text-gray-400">
                     Kliknutím zvětšit
@@ -347,21 +418,21 @@ export default async function ImlProductDetailPage({
                   </p>
                 </div>
                 <div className="flex flex-col gap-2">
-                  <a
-                    href={`/api/iml/products/${product.id}/pdf`}
+                  <LockedPdfDownload
+                    productId={product.id}
+                    isLocked={!!product.is_locked}
                     download
                     className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
                   >
                     Stáhnout aktuální PDF
-                  </a>
-                  <a
-                    href={`/api/iml/products/${product.id}/pdf`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  </LockedPdfDownload>
+                  <LockedPdfDownload
+                    productId={product.id}
+                    isLocked={!!product.is_locked}
                     className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
                   >
                     Otevřít v novém okně
-                  </a>
+                  </LockedPdfDownload>
                 </div>
               </div>
             ) : (
@@ -372,43 +443,39 @@ export default async function ImlProductDetailPage({
             <h4 className="mb-2 text-sm font-semibold text-gray-700">
               Historie verzí PDF
             </h4>
-            <ProductPdfHistory productId={product.id} canWrite={canWrite} />
+            <ProductPdfHistory
+              productId={product.id}
+              canWrite={canWrite}
+              isLocked={!!product.is_locked}
+            />
+            <div className="mt-6">
+              <ProductEmailApprovalsPanel
+                productId={product.id}
+                canWrite={canWrite}
+                currentUserId={userId}
+                isAdmin={canAdmin}
+              />
+            </div>
+            <ProductAuditTrail productId={product.id} />
           </div>
         </div>
       ),
     },
   ];
 
-  if (hasCustomData) {
-    sections.push({
-      id: "custom",
-      label: "Vlastní pole",
-      icon: <Settings2 className="h-4 w-4" />,
-      content: (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {customFieldsTyped.map((f) => {
-            const val = customData[f.field_key];
-            if (val === undefined || val === null || val === "") return null;
-            return (
-              <InfoField
-                key={f.id}
-                label={f.label}
-                value={typeof val === "boolean" ? (val ? "Ano" : "Ne") : String(val)}
-              />
-            );
-          })}
-        </div>
-      ),
-    });
-  }
-
   const title =
     product.client_name ?? product.ig_short_name ?? product.ig_code ?? `Produkt #${id}`;
   const subtitle = (
-    <>
+    <span className="inline-flex flex-wrap items-center gap-2">
       {product.ig_code && <span className="font-mono">{product.ig_code}</span>}
-      {product.iml_customers && ` • ${product.iml_customers.name}`}
-    </>
+      {product.iml_customers && <span>• {product.iml_customers.name}</span>}
+      {product.is_locked ? (
+        <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+          <Lock className="h-3 w-3" />
+          V úpravě grafikem
+        </span>
+      ) : null}
+    </span>
   );
 
   return (
@@ -427,6 +494,8 @@ export default async function ImlProductDetailPage({
           productId={product.id}
           canWrite={canWrite}
           hasPdf={hasPdf}
+          isLocked={!!product.is_locked}
+          dataChangeHighlight={product.item_status === IML_ITEM_STATUS_DATA_CHANGE}
           sections={sections}
         />
       </>

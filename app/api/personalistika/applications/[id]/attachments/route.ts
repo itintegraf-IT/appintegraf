@@ -39,7 +39,73 @@ export async function GET(
     include: { users: { select: { first_name: true, last_name: true } } },
   });
 
-  return NextResponse.json({ files });
+  type AttachmentDto = {
+    id: number;
+    module: string;
+    record_id: number | null;
+    filename: string;
+    original_filename: string;
+    file_path: string;
+    file_size: number;
+    mime_type: string;
+    uploaded_by: number;
+    created_at: Date;
+    users: { first_name: string; last_name: string } | null;
+  };
+
+  const unified: AttachmentDto[] = files.map((f) => ({
+    id: f.id,
+    module: f.module,
+    record_id: f.record_id,
+    filename: f.filename,
+    original_filename: f.original_filename,
+    file_path: f.file_path,
+    file_size: f.file_size,
+    mime_type: f.mime_type,
+    uploaded_by: f.uploaded_by,
+    created_at: f.created_at,
+    users: f.users,
+  }));
+
+  // Sjednocení: veřejná CV příloha (inline na aplikaci) se zobrazí vedle file_uploads.
+  const publicRows = (await prisma.$queryRawUnsafe(
+    `SELECT attachment_path, attachment_original_name, attachment_mime, attachment_size, created_at
+     FROM hr_candidate_applications WHERE id = ? LIMIT 1`,
+    applicationId
+  )) as Array<{
+    attachment_path: string | null;
+    attachment_original_name: string | null;
+    attachment_mime: string | null;
+    attachment_size: number | null;
+    created_at: Date;
+  }>;
+  const pub = publicRows[0];
+  if (pub?.attachment_path) {
+    const already = unified.some(
+      (f) =>
+        f.file_path === pub.attachment_path ||
+        f.original_filename === pub.attachment_original_name
+    );
+    if (!already) {
+      unified.unshift({
+        id: -applicationId,
+        module: MODULE,
+        record_id: applicationId,
+        filename: pub.attachment_original_name || "cv",
+        original_filename: pub.attachment_original_name || "CV (veřejný formulář)",
+        file_path: pub.attachment_path.startsWith("/")
+          ? pub.attachment_path
+          : `/${pub.attachment_path}`,
+        file_size: pub.attachment_size ?? 0,
+        mime_type: pub.attachment_mime || "application/octet-stream",
+        uploaded_by: 0,
+        created_at: pub.created_at,
+        users: null,
+      });
+    }
+  }
+
+  return NextResponse.json({ files: unified });
 }
 
 export async function POST(

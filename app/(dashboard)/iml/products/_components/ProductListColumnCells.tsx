@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { Eye, Pencil, Trash2, FileText, ImageOff } from "lucide-react";
+import { Eye, Pencil, Trash2, FileText, ImageOff, Lock } from "lucide-react";
 import { withReturnTo } from "@/lib/navigation/return-to";
 import {
+  formatDieCutToolListCellFromProduct,
   formatProductListDate,
   formatProductListFormat,
   formatProductListFoil,
   type ProductListColumnId,
   type ProductListRow,
 } from "@/lib/iml/product-list-columns";
-import { imlProductKindLabel } from "@/lib/iml-constants";
+import { IML_ITEM_STATUS_DATA_CHANGE, imlProductKindLabel } from "@/lib/iml-constants";
+import { LockedPdfDownload } from "./LockedPdfDownload";
 
 export type ProductListCellContext = {
   canWrite: boolean;
@@ -18,12 +20,20 @@ export type ProductListCellContext = {
   onDelete: (id: number, name: string) => void;
 };
 
+function productImageCacheBust(product: ProductListRow): string {
+  const u = product.updated_at;
+  if (u instanceof Date) return String(u.getTime());
+  if (typeof u === "string" && u.length > 0) return u;
+  return String(product.id);
+}
+
 function ProductListThumbnail({ product }: { product: ProductListRow }) {
   if (product.has_image) {
+    const t = encodeURIComponent(productImageCacheBust(product));
     return (
       /* eslint-disable-next-line @next/next/no-img-element */
       <img
-        src={`/api/iml/products/${product.id}/image`}
+        src={`/api/iml/products/${product.id}/image?t=${t}`}
         alt=""
         className="h-10 w-10 rounded border border-gray-200 bg-white object-contain"
         loading="lazy"
@@ -80,9 +90,24 @@ export function renderProductListCell(
     case "status":
       return (
         <span className="inline-flex flex-wrap items-center gap-1">
-          <span className="rounded bg-gray-100 px-2 py-0.5 text-sm">
+          <span
+            className={
+              product.item_status === IML_ITEM_STATUS_DATA_CHANGE
+                ? "rounded bg-red-100 px-2 py-0.5 text-sm font-medium text-red-800"
+                : "rounded bg-gray-100 px-2 py-0.5 text-sm"
+            }
+          >
             {product.item_status?.trim() || "bez stavu"}
           </span>
+          {product.is_locked ? (
+            <span
+              className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900"
+              title="Položka je uzamčena — probíhá úprava grafikem"
+            >
+              <Lock className="h-3 w-3" />
+              V úpravě grafikem
+            </span>
+          ) : null}
           {product.archived_at ? (
             <span
               className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
@@ -95,16 +120,15 @@ export function renderProductListCell(
       );
     case "pdf":
       return product.has_pdf ? (
-        <a
-          href={`/api/iml/products/${product.id}/pdf`}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="inline-flex h-8 w-8 items-center justify-center rounded text-red-600 hover:bg-red-50"
-          title="Otevřít PDF tisková data"
-        >
-          <FileText className="h-5 w-5" />
-        </a>
+        <span onClick={(e) => e.stopPropagation()}>
+          <LockedPdfDownload
+            productId={product.id}
+            isLocked={!!product.is_locked}
+            className="inline-flex h-8 w-8 items-center justify-center rounded text-red-600 hover:bg-red-50"
+          >
+            <FileText className="h-5 w-5" aria-label="Otevřít PDF tisková data" />
+          </LockedPdfDownload>
+        </span>
       ) : (
         <span className="text-gray-300" title="Bez tiskových dat">
           <FileText className="mx-auto h-5 w-5 opacity-30" />
@@ -154,7 +178,7 @@ export function renderProductListCell(
     case "ean_code":
       return dash(product.ean_code);
     case "die_cut_tool_code":
-      return dash(product.die_cut_tool_code);
+      return formatDieCutToolListCellFromProduct(product);
     case "label_shape_code":
       return dash(product.label_shape_code);
     case "assembly_code":

@@ -100,5 +100,9 @@ describe("iml-export-product-columns", () => {
     expect(serializeProductFieldValue(row, "custom_data")).toBe('{"foo":"bar"}');
     expect(serializeProductFieldValue(row, "foil_material_name")).toBe("PP fólie");
     expect(serializeProductFieldValue(row, "pantone_coverage")).toBe("186 C:75%");
+    expect(serializeProductFieldValue(row, "has_pitstop_check")).toBe("ne");
+    expect(
+      serializeProductFieldValue({ ...row, has_pitstop_check: true }, "has_pitstop_check")
+    ).toBe("ano");
   });
 });

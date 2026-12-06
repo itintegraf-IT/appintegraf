@@ -9,7 +9,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 /** Zvyšte po změně prisma/schema.prisma, aby dev server načetl nový klient */
-const PRISMA_CACHE_KEY = "20261003-equipment-label-printing";
+const PRISMA_CACHE_KEY = "20261206-merge-upstream-equipment";
 
 function parseDatabaseUrl(url: string): mariadb.PoolConfig | string {
   try {

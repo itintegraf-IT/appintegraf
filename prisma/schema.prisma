@@ -430,6 +430,8 @@ model makety {
   customer_id                  Int?
   product_id                   Int?
   die_cut_id                   Int?
+  /// Tvar etikety z iml_shape_catalog (povinný před překlopením do IML).
+  shape_id                     Int?
   label_code                   String?              @db.VarChar(100)
   product_name                 String?              @db.VarChar(255)
   job_number                   String?              @db.VarChar(50)
@@ -447,11 +449,13 @@ model makety {
   iml_customers                iml_customers?       @relation(fields: [customer_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "makety_customer_fk")
   iml_products                 iml_products?        @relation(fields: [product_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "makety_product_fk")
   iml_die_cuts                 iml_die_cuts?        @relation(fields: [die_cut_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "makety_die_cut_fk")
+  iml_shape_catalog            iml_shape_catalog?   @relation(fields: [shape_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "makety_shape_fk")
   makety_departments     makety_departments[]
   makety_comments        makety_comments[]
   makety_status_log      makety_status_log[]
   makety_file_events     makety_file_events[]
   makety_softproof_links makety_softproof_links[]
+  iml_products_locked    iml_products[]     @relation("iml_product_locked_by_maketa")
 
   @@index([assignee_user_id], map: "idx_makety_assignee")
   @@index([created_by], map: "idx_makety_creator")
@@ -461,6 +465,7 @@ model makety {
   @@index([work_type, assignee_user_id, queue_position], map: "idx_makety_queue")
   @@index([customer_id], map: "idx_makety_customer")
   @@index([product_id], map: "idx_makety_product")
+  @@index([shape_id], map: "idx_makety_shape")
   @@index([job_number], map: "idx_makety_job_number")
   @@index([prepress_user_id], map: "idx_makety_prepress")
   @@index([final_approver_user_id], map: "idx_makety_final_approver")
@@ -877,6 +882,285 @@ model helpdesk_comments {
   @@index([author_id], map: "idx_helpdesk_comments_author")
 }
 
+/// IT požadavky externích dodavatelů – síť / firewall / servis technologií
+model it_vendor_requests {
+  id                          Int                     @id @default(autoincrement())
+  request_number              String                  @unique @db.VarChar(24)
+  status                      it_vendor_request_status @default(draft)
+  request_date                DateTime?               @db.Date
+  due_date                    DateTime?               @db.Date
+  project_name                String?                 @db.VarChar(255)
+  vendor_company              String?                 @db.VarChar(255)
+  contact_name                String?                 @db.VarChar(150)
+  contact_phone               String?                 @db.VarChar(50)
+  contact_email               String?                 @db.VarChar(190)
+  device_vendor_type          String?                 @db.VarChar(255)
+  install_location            String?                 @db.VarChar(255)
+  preferred_network_placement String?                 @db.VarChar(255)
+  purpose                     String?                 @db.Text
+  tech_description            String?                 @db.Text
+  requested_services          String?                 @db.Text
+  connection_type             String?                 @db.VarChar(100)
+  devices_needing_ip          Int?
+  dhcp_mode                   String?                 @db.VarChar(50)
+  requested_ip_range          String?                 @db.VarChar(255)
+  notes                       String?                 @db.Text
+  requested_vlan              String?                 @db.VarChar(255)
+  vlan_reason                 String?                 @db.Text
+  remote_access_needed        String?                 @db.VarChar(50)
+  remote_access_method        String?                 @db.VarChar(100)
+  vendor_public_ips           String?                 @db.Text
+  has_own_router              String?                 @db.VarChar(50)
+  /// IT-only
+  internal_notes              String?                 @db.Text
+  assigned_vlan               String?                 @db.VarChar(255)
+  assigned_vlan_id            Int?
+  it_network_notes            String?                 @db.Text
+  rejection_reason            String?                 @db.Text
+  vendor_signer_name          String?                 @db.VarChar(150)
+  vendor_signed_at            DateTime?               @db.DateTime(0)
+  pm_name                     String?                 @db.VarChar(150)
+  pm_signed_at                DateTime?               @db.DateTime(0)
+  it_name                     String?                 @db.VarChar(150)
+  it_signed_at                DateTime?               @db.DateTime(0)
+  assigned_it_user_id         Int?
+  created_by                  Int
+  submitted_at                DateTime?               @db.DateTime(0)
+  approved_at                 DateTime?               @db.DateTime(0)
+  created_at                  DateTime                @default(now()) @db.Timestamp(0)
+  updated_at                  DateTime                @default(now()) @updatedAt @db.Timestamp(0)
+  users_created               users                   @relation("it_vendor_requests_created", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_requests_created_fk")
+  users_assigned_it           users?                  @relation("it_vendor_requests_assigned_it", fields: [assigned_it_user_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "it_vendor_assigned_it_fk")
+  network_vlan                it_network_vlans?       @relation("it_vendor_assigned_vlan", fields: [assigned_vlan_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "it_vendor_assigned_vlan_fk")
+  interfaces                  it_vendor_request_interfaces[]
+  ips                         it_vendor_request_ips[]
+  firewall_rules              it_vendor_request_firewall_rules[]
+  protocols                   it_vendor_request_protocols[]
+  security_answers            it_vendor_request_security[]
+  docs                        it_vendor_request_docs[]
+  contacts                    it_vendor_request_contacts[]
+  links                       it_vendor_request_links[]
+  network_ips                 it_network_ips[]
+  network_ip_ports            it_network_ip_ports[]
+
+  @@index([status], map: "idx_it_vendor_req_status")
+  @@index([created_by], map: "idx_it_vendor_req_created_by")
+  @@index([created_at], map: "idx_it_vendor_req_created")
+  @@index([vendor_company], map: "idx_it_vendor_req_vendor")
+  @@index([assigned_vlan_id], map: "idx_it_vendor_req_vlan")
+  @@index([assigned_it_user_id], map: "idx_it_vendor_req_assigned_it")
+}
+
+/// Katalog VLAN pro registr IP
+model it_network_vlans {
+  id          Int                 @id @default(autoincrement())
+  vlan_number Int
+  name        String              @db.VarChar(150)
+  description String?             @db.Text
+  active      Boolean             @default(true)
+  created_at  DateTime            @default(now()) @db.Timestamp(0)
+  updated_at  DateTime            @default(now()) @updatedAt @db.Timestamp(0)
+  subnets     it_network_subnets[]
+  requests    it_vendor_requests[] @relation("it_vendor_assigned_vlan")
+
+  @@unique([vlan_number], map: "it_network_vlans_number_unique")
+  @@index([active], map: "idx_it_network_vlans_active")
+}
+
+model it_network_subnets {
+  id         Int              @id @default(autoincrement())
+  vlan_id    Int
+  cidr       String           @db.VarChar(50)
+  gateway    String?          @db.VarChar(50)
+  note       String?          @db.Text
+  created_at DateTime         @default(now()) @db.Timestamp(0)
+  updated_at DateTime         @default(now()) @updatedAt @db.Timestamp(0)
+  vlan       it_network_vlans @relation(fields: [vlan_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_network_subnet_vlan_fk")
+  ips        it_network_ips[]
+
+  @@unique([cidr], map: "it_network_subnets_cidr_unique")
+  @@index([vlan_id], map: "idx_it_network_subnet_vlan")
+}
+
+enum it_network_ip_status {
+  free
+  allocated
+}
+
+model it_network_ips {
+  id           Int                  @id @default(autoincrement())
+  subnet_id    Int
+  ip_address   String               @db.VarChar(50)
+  status       it_network_ip_status @default(free)
+  request_id   Int?
+  /// Ruční přidělení (server, tiskárna…)
+  device_kind  String?              @db.VarChar(80)
+  label        String?              @db.VarChar(150)
+  mac_address  String?              @db.VarChar(17)
+  description  String?              @db.Text
+  note         String?              @db.VarChar(255)
+  allocated_at DateTime?            @db.DateTime(0)
+  created_at   DateTime             @default(now()) @db.Timestamp(0)
+  updated_at   DateTime             @default(now()) @updatedAt @db.Timestamp(0)
+  subnet       it_network_subnets   @relation(fields: [subnet_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_network_ip_subnet_fk")
+  request      it_vendor_requests?  @relation(fields: [request_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "it_network_ip_request_fk")
+  ports        it_network_ip_ports[]
+
+  @@unique([ip_address], map: "it_network_ips_address_unique")
+  @@index([subnet_id], map: "idx_it_network_ip_subnet")
+  @@index([status], map: "idx_it_network_ip_status")
+  @@index([request_id], map: "idx_it_network_ip_request")
+}
+
+model it_network_ip_ports {
+  id           Int                 @id @default(autoincrement())
+  ip_id        Int
+  request_id   Int?
+  protocol     String?             @db.VarChar(50)
+  port         String?             @db.VarChar(100)
+  service_name String?             @db.VarChar(255)
+  direction    String?             @db.VarChar(80)
+  purpose      String?             @db.Text
+  created_at   DateTime            @default(now()) @db.Timestamp(0)
+  ip           it_network_ips      @relation(fields: [ip_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_network_port_ip_fk")
+  request      it_vendor_requests? @relation(fields: [request_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "it_network_port_request_fk")
+
+  @@index([ip_id], map: "idx_it_network_port_ip")
+  @@index([request_id], map: "idx_it_network_port_request")
+}
+
+model it_vendor_request_contacts {
+  id         Int                @id @default(autoincrement())
+  request_id Int
+  sort_order Int                @default(0)
+  role       String?            @db.VarChar(100)
+  name       String?            @db.VarChar(150)
+  phone      String?            @db.VarChar(50)
+  email      String?            @db.VarChar(190)
+  request    it_vendor_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_contact_req_fk")
+
+  @@index([request_id], map: "idx_it_vendor_contact_request")
+}
+
+model it_vendor_request_interfaces {
+  id                Int                @id @default(autoincrement())
+  request_id        Int
+  sort_order        Int                @default(0)
+  device_group      String?            @db.VarChar(255)
+  interface_type    String?            @db.VarChar(150)
+  speed_mbps        Int?
+  port_count        Int?
+  poe               String?            @db.VarChar(20)
+  requested_vlan    String?            @db.VarChar(150)
+  connection_place  String?            @db.VarChar(255)
+  max_distance_m    Int?
+  note              String?            @db.Text
+  request           it_vendor_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_if_req_fk")
+
+  @@index([request_id], map: "idx_it_vendor_if_request")
+}
+
+model it_vendor_request_ips {
+  id               Int                @id @default(autoincrement())
+  request_id       Int
+  sort_order       Int                @default(0)
+  device_service   String?            @db.VarChar(255)
+  allocation_mode  String?            @db.VarChar(80)
+  ip_count         Int?
+  ip_from          String?            @db.VarChar(100)
+  ip_to            String?            @db.VarChar(100)
+  mask_cidr        String?            @db.VarChar(50)
+  gateway          String?            @db.VarChar(100)
+  dns              String?            @db.VarChar(100)
+  mac_address      String?            @db.VarChar(50)
+  note             String?            @db.Text
+  /// IT-only assigned values
+  assigned_ip_from String?            @db.VarChar(100)
+  assigned_ip_to   String?            @db.VarChar(100)
+  assigned_note    String?            @db.Text
+  request          it_vendor_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_ip_req_fk")
+
+  @@index([request_id], map: "idx_it_vendor_ip_request")
+}
+
+model it_vendor_request_firewall_rules {
+  id               Int                @id @default(autoincrement())
+  request_id       Int
+  sort_order       Int                @default(0)
+  service_name     String?            @db.VarChar(255)
+  source_kind      String?            @db.VarChar(150)
+  source_host      String?            @db.VarChar(255)
+  target_kind      String?            @db.VarChar(150)
+  target_host      String?            @db.VarChar(255)
+  protocol         String?            @db.VarChar(50)
+  target_ports     String?            @db.VarChar(100)
+  direction        String?            @db.VarChar(80)
+  purpose          String?            @db.Text
+  encrypted        String?            @db.VarChar(50)
+  validity         String?            @db.VarChar(80)
+  note             String?            @db.Text
+  /// IT-only
+  implemented      Boolean            @default(false)
+  assigned_ip      String?            @db.VarChar(100)
+  assigned_note    String?            @db.Text
+  request          it_vendor_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_fw_req_fk")
+
+  @@index([request_id], map: "idx_it_vendor_fw_request")
+}
+
+model it_vendor_request_protocols {
+  id           Int                @id @default(autoincrement())
+  request_id   Int
+  protocol_key String             @db.VarChar(50)
+  used         String?            @db.VarChar(20)
+  used_ports   String?            @db.VarChar(100)
+  note         String?            @db.Text
+  request      it_vendor_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_proto_req_fk")
+
+  @@unique([request_id, protocol_key], map: "it_vendor_proto_unique")
+  @@index([request_id], map: "idx_it_vendor_proto_request")
+}
+
+model it_vendor_request_security {
+  id          Int                @id @default(autoincrement())
+  request_id  Int
+  question_key String            @db.VarChar(50)
+  answer      String?            @db.VarChar(50)
+  note        String?            @db.Text
+  request     it_vendor_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_sec_req_fk")
+
+  @@unique([request_id, question_key], map: "it_vendor_sec_unique")
+  @@index([request_id], map: "idx_it_vendor_sec_request")
+}
+
+model it_vendor_request_docs {
+  id         Int                @id @default(autoincrement())
+  request_id Int
+  doc_key    String             @db.VarChar(50)
+  delivered  String?            @db.VarChar(50)
+  file_ref   String?            @db.VarChar(500)
+  request    it_vendor_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_doc_req_fk")
+
+  @@unique([request_id, doc_key], map: "it_vendor_doc_unique")
+  @@index([request_id], map: "idx_it_vendor_doc_request")
+}
+
+model it_vendor_request_links {
+  id            Int                @id @default(autoincrement())
+  request_id    Int
+  token_hash    String             @unique(map: "it_vendor_links_token_hash") @db.VarChar(64)
+  sent_to_email String             @db.VarChar(190)
+  expires_at    DateTime           @db.DateTime(0)
+  revoked_at    DateTime?          @db.DateTime(0)
+  created_by    Int
+  created_at    DateTime           @default(now()) @db.Timestamp(0)
+  request       it_vendor_requests @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_link_req_fk")
+  users_created users              @relation("it_vendor_links_created", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "it_vendor_link_user_fk")
+
+  @@index([request_id], map: "idx_it_vendor_link_request")
+  @@index([expires_at], map: "idx_it_vendor_link_expires")
+}
+
 model equipment_transfers {
   id                                              Int                               @id @default(autoincrement())
   equipment_id                                    Int
@@ -1282,6 +1566,8 @@ model users {
   is_active                                                      Boolean?                      @default(true)
   display_in_list                                                Boolean?                      @default(true)
   email_notifications                                            String?                       @db.LongText
+  /// Per-user UI preferences (JSON): column visibility/order/widths, etc.
+  ui_prefs                                                       String?                       @db.LongText
   last_login                                                     DateTime?                     @db.DateTime(0)
   created_at                                                     DateTime                      @default(now()) @db.Timestamp(0)
   updated_at                                                     DateTime                      @default(now()) @db.Timestamp(0)
@@ -1317,6 +1603,9 @@ model users {
   helpdesk_tickets_requester                                     helpdesk_tickets[]            @relation("helpdesk_tickets_requester")
   helpdesk_tickets_assigned                                      helpdesk_tickets[]            @relation("helpdesk_tickets_assigned")
   helpdesk_comments_authored                                     helpdesk_comments[]           @relation("helpdesk_comments_author")
+  it_vendor_requests_created                                     it_vendor_requests[]          @relation("it_vendor_requests_created")
+  it_vendor_requests_assigned_it                                 it_vendor_requests[]          @relation("it_vendor_requests_assigned_it")
+  it_vendor_links_created                                        it_vendor_request_links[]     @relation("it_vendor_links_created")
   equipment_transfers_equipment_transfers_from_user_idTousers    equipment_transfers[]         @relation("equipment_transfers_from_user_idTousers")
   equipment_transfers_equipment_transfers_to_user_idTousers      equipment_transfers[]         @relation("equipment_transfers_to_user_idTousers")
   equipment_transfers_equipment_transfers_transferred_byTousers  equipment_transfers[]         @relation("equipment_transfers_transferred_byTousers")
@@ -1359,6 +1648,7 @@ model users {
   makety_status_log_entries                                      makety_status_log[]           @relation("makety_status_log_user")
   makety_file_events_entries                                     makety_file_events[]          @relation("makety_file_events_user")
   makety_softproof_links_created                                 makety_softproof_links[]      @relation("makety_softproof_links_created")
+  iml_product_preview_shares_created                             iml_product_preview_shares[]  @relation("iml_product_preview_shares_created")
   makety_user_customers                                          makety_user_customers[]
   stitky_orders_created                                          stitky_orders[]               @relation("stitky_orders_creator")
   stitky_orders_changed                                          stitky_orders[]               @relation("stitky_orders_changed")
@@ -1402,6 +1692,7 @@ model shared_machines {
   updated_at     DateTime       @default(now()) @db.Timestamp(0)
   vykresy        vykresy[]
   technologie    technologie[]
+  iml_imposition_catalog iml_imposition_catalog[]
 
   @@index([is_active], map: "idx_shared_machines_active")
   @@index([sort_order], map: "idx_shared_machines_sort")
@@ -1454,21 +1745,54 @@ model technologie_sheet_sizes {
   created_at  DateTime      @default(now()) @db.Timestamp(0)
   updated_at  DateTime      @default(now()) @db.Timestamp(0)
   technologie technologie[]
+  iml_imposition_catalog iml_imposition_catalog[]
 
   @@index([is_active], map: "idx_technologie_sheet_sizes_active")
   @@index([sort_order], map: "idx_technologie_sheet_sizes_sort")
   @@index([name], map: "idx_technologie_sheet_sizes_name")
 }
 
+/// Číselník výsekových zařízení (Montex, Atlas, …).
+model technologie_die_cut_devices {
+  id          Int           @id @default(autoincrement())
+  name        String        @db.VarChar(150)
+  is_active   Boolean?      @default(true)
+  sort_order  Int?          @default(0)
+  created_at  DateTime      @default(now()) @db.Timestamp(0)
+  updated_at  DateTime      @default(now()) @db.Timestamp(0)
+  technologie technologie[]
+  iml_imposition_catalog iml_imposition_catalog[]
+
+  @@index([is_active], map: "idx_technologie_die_cut_devices_active")
+  @@index([sort_order], map: "idx_technologie_die_cut_devices_sort")
+  @@index([name], map: "idx_technologie_die_cut_devices_name")
+}
+
+/// Produktové řádky rozkresu (název / formát / poznámka) pod jedním kódem.
+model technologie_products {
+  id             Int         @id @default(autoincrement())
+  technologie_id Int
+  name           String      @db.VarChar(255)
+  format_text    String?     @db.VarChar(64)
+  note           String?     @db.Text
+  sort_order     Int         @default(0)
+  created_at     DateTime    @default(now()) @db.Timestamp(0)
+  updated_at     DateTime    @default(now()) @db.Timestamp(0)
+  technologie    technologie @relation(fields: [technologie_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "technologie_products_technologie_fk")
+
+  @@index([technologie_id, sort_order], map: "idx_technologie_products_tech_sort")
+  @@index([name], map: "idx_technologie_products_name")
+}
+
 model technologie {
   id                      Int                       @id @default(autoincrement())
   code                    String                    @unique(map: "technologie_code") @db.VarChar(32)
-  name                    String                    @db.VarChar(255)
   sheet_type_id           Int?
-  format_text             String?                   @db.VarChar(64)
   sheet_size_id           Int?
   print_machine_id        Int?
-  note                    String?                   @db.Text
+  die_cut_device_id       Int?
+  /// Technologie určená pro IML výrobu.
+  is_iml                  Boolean                   @default(false)
   preview_updated_at      DateTime?                 @db.Timestamp(0)
   created_by              Int
   created_at              DateTime                  @default(now()) @db.Timestamp(0)
@@ -1476,13 +1800,16 @@ model technologie {
   technologie_sheet_types technologie_sheet_types?  @relation(fields: [sheet_type_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "technologie_sheet_type_fk")
   technologie_sheet_sizes technologie_sheet_sizes?  @relation(fields: [sheet_size_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "technologie_sheet_size_fk")
   shared_machines         shared_machines?          @relation(fields: [print_machine_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "technologie_print_machine_fk")
+  technologie_die_cut_devices technologie_die_cut_devices? @relation(fields: [die_cut_device_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "technologie_die_cut_device_fk")
   users_created_by        users                     @relation("technologie_created_by", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "technologie_created_by_fk")
+  technologie_products    technologie_products[]
 
   @@index([code], map: "idx_technologie_code")
-  @@index([name], map: "idx_technologie_name")
   @@index([sheet_type_id], map: "idx_technologie_sheet_type")
   @@index([sheet_size_id], map: "idx_technologie_sheet_size")
   @@index([print_machine_id], map: "idx_technologie_print_machine")
+  @@index([die_cut_device_id], map: "idx_technologie_die_cut_device")
+  @@index([is_iml], map: "idx_technologie_is_iml")
   @@index([created_by], map: "idx_technologie_created_by")
   @@index([created_at], map: "idx_technologie_created_at")
   @@index([updated_at], map: "idx_technologie_updated_at")
@@ -1501,6 +1828,15 @@ model notifications {
 
   @@index([user_id], map: "idx_user_id")
   @@index([read_at], map: "idx_read_at")
+}
+
+/// Idempotence oznamování systémových novinek z data/release-notes.json
+model system_release_announcements {
+  id              Int      @id @default(autoincrement())
+  release_id      String   @unique(map: "uq_system_release_id") @db.VarChar(120)
+  announced_at    DateTime @default(now()) @db.Timestamp(0)
+  git_sha         String?  @db.VarChar(64)
+  recipient_count Int      @default(0)
 }
 
 enum questions_difficulty {
@@ -1562,6 +1898,16 @@ enum helpdesk_status {
   resi_se
   vyreseno
   uzavreno
+}
+
+enum it_vendor_request_status {
+  draft
+  sent
+  submitted
+  in_review
+  approved
+  rejected
+  cancelled
 }
 
 enum questions_correct_answer {
@@ -1705,6 +2051,11 @@ model iml_customers {
   pallet_packaging   String? @db.Text
   prepress_notes     String? @db.Text
 
+  /// Prefix IG řady (např. 01, 045) — číslo zákazníka v kódu prefix-typ-pořadí.
+  ig_code_prefix String? @db.VarChar(10)
+  /// integraf = naše řada (našeptávač); customer = kódy zákazníka (bez našeptávače).
+  ig_code_mode   String  @default("integraf") @db.VarChar(20)
+
   parent_id  Int?
   unit_type  String @default("standalone") @db.VarChar(20)
   sort_order Int    @default(0)
@@ -1722,6 +2073,7 @@ model iml_customers {
   iml_customer_emails             iml_customer_emails[]
   iml_customer_contacts           iml_customer_contacts[]
   iml_die_cuts                    iml_die_cuts[]
+  shape_assignments               iml_shape_customer_assignment[]
   makety                          makety[]
   makety_user_customers           makety_user_customers[]
 
@@ -1775,6 +2127,11 @@ model iml_products {
   product_format       String?   @db.VarChar(100)
   format_width_mm      Decimal?  @db.Decimal(8, 2)
   format_height_mm     Decimal?  @db.Decimal(8, 2)
+  /// Velikost čistých grafických dat pro Fénix (odděleně od formátu výseku).
+  raw_data_width_mm    Decimal?  @db.Decimal(6, 2)
+  raw_data_height_mm   Decimal?  @db.Decimal(6, 2)
+  /// Barevnost etikety (souhrn / Fénix).
+  colors_spec          String?   @db.VarChar(100)
   die_cut_tool_code    String?   @db.VarChar(100)
   assembly_code        String?   @db.VarChar(100)
   positions_on_sheet   Int?
@@ -1792,6 +2149,8 @@ model iml_products {
   pdf_data             Bytes?    @db.LongBlob
   has_print_sample     Boolean   @default(false)
   has_print_proof      Boolean   @default(false)
+  /// Kontrola tiskových dat v Enfocus PitStop před tiskem.
+  has_pitstop_check    Boolean   @default(false)
   ean_code             String?   @db.VarChar(50)
   production_notes     String?   @db.Text
   approval_status      String?   @db.VarChar(50)
@@ -1815,10 +2174,21 @@ model iml_products {
   custom_data          Json?     @db.Json
   labels_per_sheet     Int?
   die_cut_id           Int?
+  /// Tříúrovňový model výseků (nový katalog).
+  shape_id               Int?
+  selected_tool_id       Int?
+  selected_imposition_id Int?
+  /// Balicí předpis (expedice) — boxes_per_pallet / pallet_weight; pieces_* už existují.
+  box_type_id          Int?
+  boxes_per_pallet     Int?
+  pallet_weight        Decimal?  @db.Decimal(8, 2)
   /// Logický archiv produktu (PDF na disku); metadata zůstávají ve vyhledávání.
   archived_at          DateTime? @db.DateTime(0)
   /// Cesta k legacy `pdf_data` na disku (relativní vůči IML_ARCHIVE_DIR).
   pdf_archive_path     String?   @db.VarChar(500)
+  /// Zámek při úpravě grafiky (makety data_kind=uprava_dat).
+  is_locked            Boolean   @default(false)
+  locked_maketa_id     Int?
 
   created_at DateTime @default(now()) @db.DateTime(0)
   updated_at DateTime @updatedAt @db.DateTime(0)
@@ -1826,6 +2196,10 @@ model iml_products {
   iml_customers       iml_customers?       @relation(fields: [customer_id], references: [id], onDelete: SetNull)
   iml_foils           iml_foils?           @relation(fields: [foil_id], references: [id], onDelete: SetNull)
   iml_die_cuts        iml_die_cuts?        @relation(fields: [die_cut_id], references: [id], onDelete: SetNull)
+  iml_shape_catalog   iml_shape_catalog?   @relation(fields: [shape_id], references: [id], onDelete: SetNull)
+  iml_tool_catalog    iml_tool_catalog?    @relation(fields: [selected_tool_id], references: [id], onDelete: SetNull)
+  iml_imposition_catalog iml_imposition_catalog? @relation(fields: [selected_imposition_id], references: [id], onDelete: SetNull)
+  iml_box_types       iml_box_types?       @relation(fields: [box_type_id], references: [id], onDelete: SetNull)
   iml_order_items     iml_order_items[]
   iml_product_colors  iml_product_colors[]
   iml_product_files   iml_product_files[]
@@ -1835,6 +2209,8 @@ model iml_products {
   paper_material        materials?           @relation("ImlProductPaper", fields: [paper_material_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
   lacquer_material      materials?           @relation("ImlProductLacquer", fields: [lacquer_material_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
   makety                makety[]
+  locked_by_maketa      makety?              @relation("iml_product_locked_by_maketa", fields: [locked_maketa_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  iml_product_preview_share_items iml_product_preview_share_items[]
 
   @@index([customer_id])
   @@index([ig_code])
@@ -1843,15 +2219,52 @@ model iml_products {
   @@index([product_kind])
   @@index([foil_id])
   @@index([die_cut_id])
+  @@index([shape_id])
+  @@index([selected_tool_id])
+  @@index([selected_imposition_id])
+  @@index([box_type_id])
   @@index([foil_material_id], map: "idx_iml_products_foil_material")
   @@index([color_material_id], map: "idx_iml_products_color_material")
   @@index([paper_material_id], map: "idx_iml_products_paper_material")
   @@index([lacquer_material_id], map: "idx_iml_products_lacquer_material")
   @@index([archived_at], map: "idx_iml_products_archived_at")
+  @@index([is_locked], map: "idx_iml_products_is_locked")
+  @@index([locked_maketa_id], map: "idx_iml_products_locked_maketa")
   @@map("iml_products")
 }
 
-/// Typy krabic pro katalog výseků.
+/// Veřejný hromadný náhled softproofů produktů (bez schvalování).
+model iml_product_preview_shares {
+  id            Int       @id @default(autoincrement())
+  token_hash    String    @unique(map: "iml_product_preview_shares_token_hash") @db.VarChar(64)
+  title         String?   @db.VarChar(255)
+  note          String?   @db.Text
+  sent_to_email String?   @db.VarChar(190)
+  expires_at    DateTime  @db.DateTime(0)
+  created_by    Int
+  created_at    DateTime  @default(now()) @db.Timestamp(0)
+  users         users     @relation("iml_product_preview_shares_created", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "iml_preview_shares_user_fk")
+  items         iml_product_preview_share_items[]
+
+  @@index([expires_at], map: "idx_iml_preview_shares_expires")
+  @@index([created_by], map: "idx_iml_preview_shares_created_by")
+  @@map("iml_product_preview_shares")
+}
+
+model iml_product_preview_share_items {
+  id         Int @id @default(autoincrement())
+  share_id   Int
+  product_id Int
+  sort_order Int @default(0)
+  share      iml_product_preview_shares @relation(fields: [share_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "iml_preview_share_items_share_fk")
+  product    iml_products               @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "iml_preview_share_items_product_fk")
+
+  @@unique([share_id, product_id], map: "iml_preview_share_items_unique")
+  @@index([product_id], map: "idx_iml_preview_share_items_product")
+  @@map("iml_product_preview_share_items")
+}
+
+/// Typy krabic pro katalog výseků a balení produktů.
 model iml_box_types {
   id          Int      @id @default(autoincrement())
   code        String   @unique @db.VarChar(50)
@@ -1862,6 +2275,7 @@ model iml_box_types {
   updated_at  DateTime @updatedAt @db.DateTime(0)
 
   iml_die_cuts iml_die_cuts[]
+  iml_products iml_products[]
 
   @@index([is_active])
   @@map("iml_box_types")
@@ -1908,6 +2322,169 @@ model iml_die_cuts {
   @@index([customer_id])
   @@index([box_type_id])
   @@map("iml_die_cuts")
+}
+
+/// Číselník typů tvarů (CUP/LID/… + uživatelské položky).
+model iml_shape_types {
+  id         Int      @id @default(autoincrement())
+  code       String   @unique @db.VarChar(20)
+  name       String   @db.VarChar(100)
+  is_active  Boolean  @default(true)
+  sort_order Int      @default(0)
+  created_at DateTime @default(now()) @db.DateTime(0)
+  updated_at DateTime @updatedAt @db.DateTime(0)
+
+  @@index([is_active])
+  @@map("iml_shape_types")
+}
+
+/// Číselník geometrických tvarů etiket (úroveň 1).
+model iml_shape_catalog {
+  id                Int      @id @default(autoincrement())
+  shape_code        String   @unique @db.VarChar(30)
+  shape_type        String   @db.VarChar(20)
+  width_mm          Decimal  @db.Decimal(6, 2)
+  height_mm         Decimal  @db.Decimal(6, 2)
+  internal_note     String?  @db.VarChar(255)
+  drawing_file_path String?  @db.VarChar(255)
+  created_at        DateTime @default(now()) @db.DateTime(0)
+  updated_at        DateTime @updatedAt @db.DateTime(0)
+
+  tool_assignments     iml_shape_tool_assignment[]
+  customer_assignments iml_shape_customer_assignment[]
+  material_packaging   iml_shape_material_packaging[]
+  imposition_shapes    iml_imposition_shapes[]
+  iml_products         iml_products[]
+  makety               makety[]
+
+  @@index([shape_type])
+  @@index([width_mm, height_mm])
+  @@map("iml_shape_catalog")
+}
+
+/// Přiřazení zákazníků ke tvaru (multiselect, nepovinné).
+model iml_shape_customer_assignment {
+  id          Int @id @default(autoincrement())
+  shape_id    Int
+  customer_id Int
+
+  shape    iml_shape_catalog @relation(fields: [shape_id], references: [id], onDelete: Cascade)
+  customer iml_customers     @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+
+  @@unique([shape_id, customer_id])
+  @@index([customer_id])
+  @@map("iml_shape_customer_assignment")
+}
+
+/// Materiálová a balicí matice tvaru (hmotnosti / ks dle gramáže).
+model iml_shape_material_packaging {
+  id                   Int      @id @default(autoincrement())
+  shape_id             Int
+  material_code        String   @db.VarChar(30)
+  weight_per_thousand  Decimal  @default(0) @db.Decimal(8, 3)
+  pcs_per_box          Int      @default(0)
+  pcs_per_pallet       Int      @default(0)
+  box_type             String?  @db.VarChar(50)
+  created_at           DateTime @default(now()) @db.DateTime(0)
+  updated_at           DateTime @updatedAt @db.DateTime(0)
+
+  shape iml_shape_catalog @relation(fields: [shape_id], references: [id], onDelete: Cascade)
+
+  @@unique([shape_id, material_code])
+  @@index([material_code])
+  @@map("iml_shape_material_packaging")
+}
+
+/// Číselník fyzických výsekových nástrojů (úroveň 2).
+model iml_tool_catalog {
+  id              Int      @id @default(autoincrement())
+  tool_code_new   String   @unique @db.VarChar(30)
+  tool_code_orig  String   @db.VarChar(30)
+  technology      String   @db.VarChar(30)
+  /// Primární výsekový stroj (v2; hmotnosti přesunuty do shape_material_packaging).
+  primary_machine String?  @db.VarChar(50)
+  /// @deprecated – použijte iml_shape_material_packaging (EUP50).
+  weight_50g      Decimal? @db.Decimal(6, 3)
+  /// @deprecated – použijte iml_shape_material_packaging (EUP60).
+  weight_60g      Decimal? @db.Decimal(6, 3)
+  status          String   @default("ACTIVE") @db.VarChar(20)
+  note            String?  @db.Text
+  created_at      DateTime @default(now()) @db.DateTime(0)
+  updated_at      DateTime @updatedAt @db.DateTime(0)
+
+  shape_assignments iml_shape_tool_assignment[]
+  impositions       iml_imposition_catalog[]
+  iml_products      iml_products[]
+
+  @@index([tool_code_orig])
+  @@index([technology])
+  @@index([status])
+  @@map("iml_tool_catalog")
+}
+
+/// Vazba tvar ↔ nástroje s prioritou (max. PRIMARY + 3 ALT).
+model iml_shape_tool_assignment {
+  id       Int    @id @default(autoincrement())
+  shape_id Int
+  tool_id  Int
+  priority String @default("PRIMARY") @db.VarChar(10)
+
+  shape iml_shape_catalog @relation(fields: [shape_id], references: [id], onDelete: Cascade)
+  tool  iml_tool_catalog  @relation(fields: [tool_id], references: [id], onDelete: Restrict)
+
+  @@unique([shape_id, tool_id])
+  @@unique([shape_id, priority])
+  @@index([tool_id])
+  @@map("iml_shape_tool_assignment")
+}
+
+/// Číselník montáží / musterů (úroveň 3; nástroj volitelný u režimu řezání).
+model iml_imposition_catalog {
+  id                 Int      @id @default(autoincrement())
+  tool_id            Int?
+  imposition_code    String   @unique @db.VarChar(60)
+  positions_count    Int
+  layout_type        String   @default("SOLO") @db.VarChar(10)
+  description        String?  @db.VarChar(255)
+  sheet_size_id      Int?
+  print_machine_id   Int?
+  die_cut_device_id  Int?
+  /// Řezání bez fyzického výsekového nástroje.
+  is_cut_only        Boolean  @default(false)
+  created_at         DateTime @default(now()) @db.DateTime(0)
+  updated_at         DateTime @updatedAt @db.DateTime(0)
+
+  tool                    iml_tool_catalog?              @relation(fields: [tool_id], references: [id], onDelete: SetNull)
+  sheet_size              technologie_sheet_sizes?       @relation(fields: [sheet_size_id], references: [id], onDelete: SetNull)
+  print_machine           shared_machines?               @relation(fields: [print_machine_id], references: [id], onDelete: SetNull)
+  die_cut_device          technologie_die_cut_devices?   @relation(fields: [die_cut_device_id], references: [id], onDelete: SetNull)
+  shapes                  iml_imposition_shapes[]
+  iml_products            iml_products[]
+
+  @@index([tool_id])
+  @@index([sheet_size_id])
+  @@index([print_machine_id])
+  @@index([die_cut_device_id])
+  @@index([is_cut_only])
+  @@map("iml_imposition_catalog")
+}
+
+/// Užitky montáže: které tvary a kolikrát na archu (sety bez fiktivních tvarů).
+model iml_imposition_shapes {
+  id                 Int     @id @default(autoincrement())
+  imposition_id      Int
+  shape_id           Int
+  positions_on_sheet Int
+  /// Primární montáž pro daný tvar (max. jedna napříč katalogem — vynucuje API).
+  is_primary         Boolean @default(false)
+
+  imposition iml_imposition_catalog @relation(fields: [imposition_id], references: [id], onDelete: Cascade)
+  shape      iml_shape_catalog      @relation(fields: [shape_id], references: [id], onDelete: Restrict)
+
+  @@unique([imposition_id, shape_id])
+  @@index([shape_id])
+  @@index([shape_id, is_primary])
+  @@map("iml_imposition_shapes")
 }
 
 model iml_orders {
@@ -2089,12 +2666,15 @@ model iml_export_templates {
   format     String   @default("csv") @db.VarChar(10)
   columns    Json     @db.Json
   filters    Json?    @db.Json
+  /// Viditelná pro všechny uživatele s přístupem k IML (nejen vlastník).
+  is_shared  Boolean  @default(false)
   created_at DateTime @default(now()) @db.DateTime(0)
   updated_at DateTime @updatedAt @db.DateTime(0)
 
   users users @relation("iml_export_templates_owner", fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([user_id, entity], map: "idx_iml_export_templates_user_entity")
+  @@index([entity, is_shared], map: "idx_iml_export_templates_entity_shared")
   @@map("iml_export_templates")
 }
 

@@ -21,6 +21,8 @@ type Props = {
   initialLocale?: string | null;
   /** Nadpis dialogu (výchozí: odeslání softproofu). */
   title?: string;
+  /** Výchozí stav „Odeslat jako připomínku“ (typicky zapnuto při znovuodeslání). */
+  defaultAsReminder?: boolean;
   onClose: () => void;
   onConfirm: (payload: {
     fileId: number;
@@ -29,6 +31,7 @@ type Props = {
     message: string;
     locale: string;
     reminderEnabled: boolean;
+    asReminder: boolean;
   }) => void;
 };
 
@@ -40,6 +43,7 @@ export function SoftproofSendConfirmDialog({
   initialFileId = null,
   initialLocale = null,
   title = "Odeslat softproof klientovi",
+  defaultAsReminder = false,
   onClose,
   onConfirm,
 }: Props) {
@@ -59,12 +63,14 @@ export function SoftproofSendConfirmDialog({
   const [localError, setLocalError] = useState<string | null>(null);
   const [reminderFeatureEnabled, setReminderFeatureEnabled] = useState(false);
   const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [asReminder, setAsReminder] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setClientEmail(defaultEmail);
     setAttachFile(false);
     setMessage("");
+    setAsReminder(defaultAsReminder);
     setLocalError(null);
     const preferredFile =
       initialFileId != null && softproofFiles.some((f) => f.id === initialFileId)
@@ -101,7 +107,7 @@ export function SoftproofSendConfirmDialog({
         setReminderFeatureEnabled(false);
         setReminderEnabled(false);
       });
-  }, [open, defaultEmail, softproofFiles, initialFileId, initialLocale]);
+  }, [open, defaultEmail, softproofFiles, initialFileId, initialLocale, defaultAsReminder]);
 
   if (!open) return null;
 
@@ -124,6 +130,7 @@ export function SoftproofSendConfirmDialog({
       message: message.trim(),
       locale,
       reminderEnabled: reminderFeatureEnabled && reminderEnabled,
+      asReminder,
     });
   };
 
@@ -226,6 +233,23 @@ export function SoftproofSendConfirmDialog({
                 disabled={submitting}
               />
               Přiložit soubor k e-mailu (max 8 MB), jinak jen odkaz
+            </label>
+
+            <label className="flex items-start gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={asReminder}
+                onChange={(e) => setAsReminder(e.target.checked)}
+                disabled={submitting}
+              />
+              <span>
+                Odeslat jako připomínku
+                <span className="mt-0.5 block text-xs font-normal text-gray-500">
+                  Použije šablonu připomínky (jiný předmět a úvod) — jasné, že nejde o novou
+                  grafiku.
+                </span>
+              </span>
             </label>
 
             {reminderFeatureEnabled && (

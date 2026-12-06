@@ -63,6 +63,8 @@ type CustomerApi = {
   label_requirements: string | null;
   pallet_packaging: string | null;
   prepress_notes: string | null;
+  ig_code_prefix?: string | null;
+  ig_code_mode?: string | null;
   iml_customer_emails?: Array<{
     email: string;
     kind: string;
@@ -152,6 +154,8 @@ function buildSubmitPayload(
             : null,
           individual_requirements: b.individual_requirements,
           customer_note: b.customer_note,
+          ig_code_prefix: b.ig_code_prefix,
+          ig_code_mode: b.ig_code_mode,
           emails: mergeBillingEmailIntoRows(b.billing_email, b.emails).filter((r) =>
             r.email.trim()
           ),
@@ -249,6 +253,8 @@ export default function CustomerFormWizard({
         label_requirements: data.label_requirements ?? "",
         pallet_packaging: data.pallet_packaging ?? "",
         prepress_notes: data.prepress_notes ?? "",
+        ig_code_prefix: data.ig_code_prefix ?? "",
+        ig_code_mode: data.ig_code_mode === "customer" ? "customer" : "integraf",
         allow_under_over_delivery_percent:
           data.allow_under_over_delivery_percent != null
             ? String(data.allow_under_over_delivery_percent)

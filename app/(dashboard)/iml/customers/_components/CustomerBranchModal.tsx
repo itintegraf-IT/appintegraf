@@ -50,6 +50,8 @@ type CustomerApi = {
   city: string | null;
   postal_code: string | null;
   country: string | null;
+  ig_code_prefix?: string | null;
+  ig_code_mode?: string | null;
   iml_customer_emails?: Array<{
     email: string;
     kind: string;
@@ -147,6 +149,8 @@ export default function CustomerBranchModal({
             label_requirements: "",
             pallet_packaging: "",
             prepress_notes: "",
+            ig_code_prefix: data.ig_code_prefix ?? "",
+            ig_code_mode: data.ig_code_mode === "customer" ? "customer" : "integraf",
             allow_under_over_delivery_percent: "",
             individual_requirements: "",
             customer_note: "",

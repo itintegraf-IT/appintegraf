@@ -26,6 +26,8 @@ export type CustomerFormState = {
   label_requirements: string;
   pallet_packaging: string;
   prepress_notes: string;
+  ig_code_prefix: string;
+  ig_code_mode: string;
   allow_under_over_delivery_percent: string;
   individual_requirements: string;
   customer_note: string;
@@ -336,6 +338,34 @@ export default function CustomerFormSections({
       icon: <Wrench className="h-4 w-4" />,
       content: (
         <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Prefix IG řady"
+            error={err.ig_code_prefix}
+            hint="Číslo zákazníka v kódu (01, 02, 045…). Prázdné = našeptávač vypnutý."
+          >
+            <input
+              type="text"
+              value={form.ig_code_prefix}
+              onChange={(e) => setField("ig_code_prefix", e.target.value)}
+              placeholder="např. 02"
+              inputMode="numeric"
+              className={fieldCls(!!err.ig_code_prefix)}
+            />
+          </Field>
+          <Field
+            label="Režim kódů"
+            error={err.ig_code_mode}
+            hint="Náš = prefix-typ-pořadí. Zákazník = jejich kódy (bez našeptávače)."
+          >
+            <select
+              value={form.ig_code_mode}
+              onChange={(e) => setField("ig_code_mode", e.target.value)}
+              className={fieldCls(!!err.ig_code_mode)}
+            >
+              <option value="integraf">Náš kód (Integraf)</option>
+              <option value="customer">Kód zákazníka</option>
+            </select>
+          </Field>
           <Field label="Požadavky na etikety" span={2} error={err.label_requirements}>
             <textarea
               value={form.label_requirements}
@@ -510,6 +540,8 @@ export const emptyCustomerForm: CustomerFormState = {
   label_requirements: "",
   pallet_packaging: "",
   prepress_notes: "",
+  ig_code_prefix: "",
+  ig_code_mode: "integraf",
   allow_under_over_delivery_percent: "",
   individual_requirements: "",
   customer_note: "",

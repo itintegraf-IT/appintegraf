@@ -14,6 +14,7 @@ import {
   Upload,
   FileQuestion,
   Layers,
+  Wrench,
 } from "lucide-react";
 import { subMonths } from "date-fns";
 
@@ -36,6 +37,7 @@ export default async function ImlPage() {
     productsCount,
     ordersCount,
     dieCutsCount,
+    productsWithoutShape,
     ordersByStatus,
     ordersToProcess,
     recentOrders,
@@ -44,11 +46,15 @@ export default async function ImlPage() {
     ordersLast12Months,
     inquiriesLast12Months,
     inquiriesConvertedLast12,
+    technologieImlCount,
   ] = await Promise.all([
     prisma.iml_customers.count(),
     prisma.iml_products.count({ where: { is_active: true } }),
     prisma.iml_orders.count(),
     prisma.iml_die_cuts.count({ where: { is_active: true } }),
+    prisma.iml_products.count({
+      where: { is_active: true, shape_id: null, archived_at: null },
+    }),
     prisma.iml_orders.groupBy({
       by: ["status"],
       _count: { id: true },
@@ -86,6 +92,7 @@ export default async function ImlPage() {
         converted_order_id: { not: null },
       },
     }),
+    prisma.technologie.count({ where: { is_iml: true } }),
   ]);
 
   const inquiryConversionPct =
@@ -122,11 +129,18 @@ export default async function ImlPage() {
     { href: "/iml/customers", icon: Users, value: customersCount, label: "Zákazníci" },
     { href: "/iml/products", icon: Package, value: productsCount, label: "Produkty" },
     {
-      href: "/iml/die-cuts",
+      href: "/iml/products?missing_shape=1&sort=format",
+      icon: Layers,
+      value: productsWithoutShape,
+      label: "Bez tvaru",
+      hint: "Aktivní etikety ke spárování (bulk assign)",
+    },
+    {
+      href: "/iml/vyseky",
       icon: Layers,
       value: dieCutsCount,
       label: "Výseky",
-      hint: "Katalog tvarů etikety",
+      hint: "Tvary · nástroje · montáže",
     },
     { href: "/iml/orders", icon: ShoppingCart, value: ordersCount, label: "Objednávky" },
     {
@@ -163,6 +177,13 @@ export default async function ImlPage() {
       hint: "Vlastní pole • Fólie • Pantone • Archiv",
     });
   }
+  cards.push({
+    href: "/iml/technologie",
+    icon: Wrench,
+    value: technologieImlCount,
+    label: "Technologie",
+    hint: "Technologie označené IML",
+  });
 
   return (
     <>
@@ -193,7 +214,7 @@ export default async function ImlPage() {
                 Import / Export
               </Link>
               <Link
-                href="/iml/die-cuts"
+                href="/iml/vyseky"
                 className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
               >
                 <Layers className="h-4 w-4" />

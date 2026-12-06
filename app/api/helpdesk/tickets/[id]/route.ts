@@ -136,6 +136,12 @@ export async function PATCH(
     if (assignId !== null && Number.isNaN(assignId)) {
       return NextResponse.json({ error: "Neplatné ID řešitele" }, { status: 400 });
     }
+    if (assignId !== null && !(await canManageHelpdesk(assignId))) {
+      return NextResponse.json(
+        { error: "Ticket lze přiřadit jen správci IT nebo administrátorovi" },
+        { status: 400 }
+      );
+    }
     data.assigned_to_id = assignId;
     if (assignId && !data.status) {
       data.status = ticket.status === "novy" ? "prirazeno" : ticket.status;

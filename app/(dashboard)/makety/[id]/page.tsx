@@ -18,6 +18,9 @@ import {
   userCanApproveMaketaQuote,
   userCanOperateGrafikaAutomation,
   userCanCopyMaketa,
+  userCanTransferMaketaOwnership,
+  userCanForceClaimMaketaOwnership,
+  getUsersWhoCanZadatMaketyWork,
   canManageMaketyQueue,
   userCanDeleteMaketyFile,
   isMaketyProhlizecKlientaOnly,
@@ -28,6 +31,8 @@ import { MaketyDetailPrioritySelect } from "./MaketyDetailPrioritySelect";
 import { MaketyDetailDataKindSelect } from "./MaketyDetailDataKindSelect";
 import { DeleteMaketaButton } from "./DeleteMaketaButton";
 import { CopyMaketaButton } from "./CopyMaketaButton";
+import { TransferOwnershipButton } from "./TransferOwnershipButton";
+import { ForceClaimOwnershipButton } from "./ForceClaimOwnershipButton";
 import { formatDateTimeCz } from "@/lib/datetime-cz";
 import {
   maketaPriorityBadgeClass,
@@ -47,7 +52,10 @@ import { SoftproofLinkStatusBox } from "./SoftproofLinkStatusBox";
 import { GrafikaAutomationPanel } from "./GrafikaAutomationPanel";
 import { MaketyFileEventsPanel } from "./MaketyFileEventsPanel";
 import { GrafikaWorkflowPicker } from "../GrafikaWorkflowPicker";
+import { AwaitingFinalApprovalBanner } from "./AwaitingFinalApprovalBanner";
 import { buildMaketyCommentParticipants } from "@/lib/makety-comment-participants";
+import { getMaketyImlFileTransferStatus } from "@/lib/makety-transfer-product-files";
+import { isMaketaAwaitingFinalApproval } from "@/lib/makety/awaiting-final-approval";
 
 export const dynamic = "force-dynamic";
 
@@ -119,6 +127,11 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
   const canEdit = await userCanEditMaketa(userId, id);
   const canDelete = await userCanDeleteMaketa(userId, id);
   const canCopy = await userCanCopyMaketa(userId, id);
+  const canTransferOwnership = await userCanTransferMaketaOwnership(userId, id);
+  const transferCandidates = canTransferOwnership
+    ? await getUsersWhoCanZadatMaketyWork(workType)
+    : [];
+  const canForceClaimOwnership = await userCanForceClaimMaketaOwnership(userId, id);
   const canComplete = await userCanCompleteMaketa(userId, id);
   const canSubmitQuote = await userCanSubmitMaketaQuote(userId, id);
   const canApproveQuote = await userCanApproveMaketaQuote(userId, id);
@@ -140,6 +153,10 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
       ? await userCanOperateGrafikaAutomation(userId, id)
       : { allowed: false, viaOverride: false };
   const canGrafikaAutomation = grafikaAutomation.allowed;
+  const imlFileTransferStatus =
+    workType === "grafika" && maketa.iml_applied_at != null
+      ? await getMaketyImlFileTransferStatus(id, maketa.product_id)
+      : null;
   const softproofDefaultEmail =
     maketa.iml_customers?.email?.trim() ||
     maketa.iml_customers?.iml_customer_emails[0]?.email?.trim() ||
@@ -178,6 +195,34 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
           },
         })
       : null;
+  const clientRejectHadPdf =
+    workType === "grafika" && clientSoftproofDecision?.used_action === "rejected"
+      ? await prisma.makety_file_events.findFirst({
+          where: { maketa_id: id, event_type: "client_rejected" },
+          orderBy: { created_at: "desc" },
+          select: { meta: true },
+        })
+      : null;
+  const rejectPdfMeta =
+    clientRejectHadPdf?.meta &&
+    typeof clientRejectHadPdf.meta === "object" &&
+    !Array.isArray(clientRejectHadPdf.meta)
+      ? (clientRejectHadPdf.meta as Record<string, unknown>)
+      : null;
+  const hadRejectPdf = rejectPdfMeta?.had_reject_pdf === true;
+  const rejectPdfFilename =
+    typeof rejectPdfMeta?.reject_pdf_filename === "string"
+      ? rejectPdfMeta.reject_pdf_filename
+      : null;
+  const rejectPdfFileId =
+    typeof rejectPdfMeta?.reject_pdf_file_id === "number"
+      ? rejectPdfMeta.reject_pdf_file_id
+      : typeof rejectPdfMeta?.reject_pdf_file_id === "string" &&
+          /^\d+$/.test(rejectPdfMeta.reject_pdf_file_id)
+        ? parseInt(rejectPdfMeta.reject_pdf_file_id, 10)
+        : null;
+  const awaitingFinalApproval =
+    workType === "grafika" ? await isMaketaAwaitingFinalApproval(id) : false;
   const commentParticipants = buildMaketyCommentParticipants({
     workType,
     excludeUserId: userId,
@@ -204,6 +249,12 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
         ← Zpět na přehled
       </Link>
 
+      {awaitingFinalApproval && (
+        <AwaitingFinalApprovalBanner
+          clientEmail={clientSoftproofDecision?.sent_to_email ?? null}
+        />
+      )}
+
       <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
@@ -219,6 +270,16 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
               </div>
               <div className="flex flex-wrap gap-2">
                 {canCopy && <CopyMaketaButton id={maketa.id} />}
+                {canTransferOwnership && (
+                  <TransferOwnershipButton
+                    maketaId={maketa.id}
+                    currentOwnerId={maketa.created_by}
+                    candidates={transferCandidates}
+                  />
+                )}
+                {canForceClaimOwnership && (
+                  <ForceClaimOwnershipButton maketaId={maketa.id} />
+                )}
                 {canEdit && (
                   <Link
                     href={`/makety/${maketa.id}/edit`}
@@ -387,6 +448,7 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
                   canGrafikaAutomation && maketa.status === "sent_for_approval"
                 }
                 softproofViaOverride={grafikaAutomation.viaOverride}
+                awaitingFinalApproval={awaitingFinalApproval}
                 lastSoftproofPrefill={
                   lastSoftproofLink
                     ? {
@@ -443,7 +505,8 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
         )}
       </div>
 
-      {clientSoftproofDecision?.used_action === "approved" && (
+      {!awaitingFinalApproval &&
+        clientSoftproofDecision?.used_action === "approved" && (
         <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900 dark:border-green-800 dark:bg-green-950/40 dark:text-green-100">
           Klient schválil softproof
           {clientSoftproofDecision.sent_to_email
@@ -464,6 +527,26 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
           {clientSoftproofDecision.reject_reason && (
             <p className="mt-1 whitespace-pre-wrap">
               Důvod: {clientSoftproofDecision.reject_reason}
+            </p>
+          )}
+          {hadRejectPdf && (
+            <p className="mt-1">
+              <span className="font-medium">Připomínky klienta (PDF)</span>
+              {rejectPdfFilename ? `: ${rejectPdfFilename}` : ""}
+              {" — "}
+              uloženo u zakázky (odděleně od softproofu a tiskových dat)
+              {rejectPdfFileId != null ? (
+                <>
+                  {" · "}
+                  <a
+                    href={`/api/makety/${id}/files/${rejectPdfFileId}?download=1`}
+                    className="font-medium underline hover:no-underline"
+                  >
+                    Stáhnout připomínky klienta
+                  </a>
+                </>
+              ) : null}
+              .
             </p>
           )}
         </div>
@@ -511,6 +594,11 @@ export default async function MaketaDetailPage({ params, searchParams }: PagePro
           hasCustomer={maketa.customer_id != null}
           hasProduct={maketa.product_id != null}
           imlApplied={maketa.iml_applied_at != null}
+          filesIncomplete={imlFileTransferStatus?.filesIncomplete ?? false}
+          printDataOnProduct={imlFileTransferStatus?.printDataOnProduct ?? false}
+          softproofOnProduct={imlFileTransferStatus?.softproofOnProduct ?? false}
+          hadPrintDataOnMaketa={imlFileTransferStatus?.hadPrintDataOnMaketa ?? false}
+          hadSoftproofOnMaketa={imlFileTransferStatus?.hadSoftproofOnMaketa ?? false}
         />
       )}
 

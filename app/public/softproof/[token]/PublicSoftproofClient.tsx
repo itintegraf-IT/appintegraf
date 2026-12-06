@@ -5,6 +5,17 @@ import {
   getSoftproofPublicChrome,
   type SoftproofPublicChrome,
 } from "@/lib/makety-softproof-templates";
+import {
+  downloadBlobAsFile,
+  filenameFromContentDisposition,
+} from "@/lib/download-blob-as-file";
+import {
+  SOFTPROOF_REJECT_PDF_LABEL_MISMATCH,
+  filenameContainsLabelCode,
+} from "@/lib/makety-softproof-reject-pdf";
+
+/** Stejný limit jako SOFTPROOF_REJECT_PDF_MAX_BYTES na serveru. */
+const REJECT_PDF_MAX_BYTES = 8 * 1024 * 1024;
 
 type Texts = SoftproofPublicChrome & {
   pageTitle: string;
@@ -39,6 +50,7 @@ export function PublicSoftproofClient({ token }: { token: string }) {
   const [blocked, setBlocked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [rejectPdf, setRejectPdf] = useState<File | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [submitting, setSubmitting] = useState<"approved" | "rejected" | null>(null);
   const [done, setDone] = useState<"approved" | "rejected" | null>(null);
@@ -100,15 +112,38 @@ export function PublicSoftproofClient({ token }: { token: string }) {
       setError(ui.rejectRequired);
       return;
     }
+    if (action === "rejected" && rejectPdf) {
+      const mime = (rejectPdf.type || "").toLowerCase();
+      const nameOk = rejectPdf.name.toLowerCase().endsWith(".pdf");
+      if (mime && mime !== "application/pdf" && mime !== "application/x-pdf" && !nameOk) {
+        setError(ui.rejectPdfInvalid);
+        return;
+      }
+      if (rejectPdf.size > REJECT_PDF_MAX_BYTES) {
+        setError(ui.rejectPdfTooLarge);
+        return;
+      }
+      if (!filenameContainsLabelCode(rejectPdf.name, meta?.labelCode)) {
+        setError(ui.rejectPdfLabelMismatch || SOFTPROOF_REJECT_PDF_LABEL_MISMATCH);
+        return;
+      }
+    }
     setSubmitting(action);
     try {
-      const res = await fetch(apiBase, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          action === "approved" ? { action } : { action, reason: reason.trim() }
-        ),
-      });
+      let res: Response;
+      if (action === "approved") {
+        res = await fetch(apiBase, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        });
+      } else {
+        const form = new FormData();
+        form.set("action", "rejected");
+        form.set("reason", reason.trim());
+        if (rejectPdf) form.set("file", rejectPdf);
+        res = await fetch(apiBase, { method: "POST", body: form });
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(
@@ -121,6 +156,7 @@ export function PublicSoftproofClient({ token }: { token: string }) {
         return;
       }
       setRejectOpen(false);
+      setRejectPdf(null);
       setDone(action);
     } catch {
       setError(ui.networkError);
@@ -160,6 +196,20 @@ export function PublicSoftproofClient({ token }: { token: string }) {
   const previewUrl = `${apiBase}?file=1`;
   const downloadUrl = `${apiBase}?download=1`;
 
+  const onDownload = async () => {
+    try {
+      const res = await fetch(downloadUrl);
+      if (!res.ok) throw new Error("download failed");
+      const blob = await res.blob();
+      const fromHeader = filenameFromContentDisposition(
+        res.headers.get("Content-Disposition")
+      );
+      downloadBlobAsFile(blob, fromHeader || meta.fileName || "softproof.pdf");
+    } catch {
+      setError(ui.networkError);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -192,12 +242,13 @@ export function PublicSoftproofClient({ token }: { token: string }) {
       )}
 
       <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-        <a
-          href={downloadUrl}
+        <button
+          type="button"
+          onClick={() => void onDownload()}
           className="inline-flex rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
         >
           {meta.texts.downloadLabel}
-        </a>
+        </button>
 
         <div className="mt-6 space-y-3 border-t border-gray-100 pt-4">
           {error && !rejectOpen && <p className="text-sm text-red-600">{error}</p>}
@@ -247,6 +298,23 @@ export function PublicSoftproofClient({ token }: { token: string }) {
                 disabled={submitting != null}
               />
             </label>
+            <label className="mt-4 block text-sm font-medium text-gray-700">
+              {ui.rejectPdfLabel}
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                className="mt-1 block w-full text-sm text-gray-700 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-gray-800 hover:file:bg-gray-200"
+                disabled={submitting != null}
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  setRejectPdf(f);
+                  setError(null);
+                }}
+              />
+              <span className="mt-1 block text-xs font-normal text-gray-500">
+                {ui.rejectPdfHint}
+              </span>
+            </label>
             {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
             <div className="mt-6 flex justify-end gap-2">
               <button
@@ -255,6 +323,7 @@ export function PublicSoftproofClient({ token }: { token: string }) {
                 onClick={() => {
                   setRejectOpen(false);
                   setReason("");
+                  setRejectPdf(null);
                   setError(null);
                 }}
                 className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"

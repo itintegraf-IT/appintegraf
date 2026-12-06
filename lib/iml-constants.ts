@@ -14,11 +14,15 @@ export const IML_ITEM_STATUSES = [
   "testovací",
   "zablokovaná",
   "neaktivní",
+  "Změna dat",
   "rozpracováno grafikem",
   "chyba",
 ] as const;
 
 export type ImlItemStatus = (typeof IML_ITEM_STATUSES)[number];
+
+/** Po změně / smazání / nahrazení tiskových PDF (chování jako neaktivní pro objednávky). */
+export const IML_ITEM_STATUS_DATA_CHANGE: ImlItemStatus = "Změna dat";
 
 /**
  * Label pro <option> – v tuto chvíli jen capitalized value, ale necháváme
@@ -91,3 +95,6 @@ export type ImlApprovalStatus = (typeof IML_APPROVAL_STATUSES)[number];
 
 /** Počet barev na záložce Tisková data (`iml_products.color_count`). */
 export const IML_COLOR_COUNT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+
+/** Verze tiskových dat (`iml_products.print_data_version`). */
+export const IML_PRINT_DATA_VERSIONS = ["AK1", "AK2", "AK3", "AK4", "AK5", "AK6"] as const;

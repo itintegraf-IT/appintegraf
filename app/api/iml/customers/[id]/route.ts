@@ -139,6 +139,8 @@ export async function PUT(
       label_requirements = null,
       pallet_packaging = null,
       prepress_notes = null,
+      ig_code_prefix = existing.ig_code_prefix,
+      ig_code_mode = existing.ig_code_mode,
       parent_id = existing.parent_id,
       unit_type = existing.unit_type,
       sort_order = existing.sort_order,
@@ -272,6 +274,11 @@ export async function PUT(
           label_requirements: label_requirements ? String(label_requirements).trim() : null,
           pallet_packaging: pallet_packaging ? String(pallet_packaging).trim() : null,
           prepress_notes: prepress_notes ? String(prepress_notes).trim() : null,
+          ig_code_prefix: (() => {
+            const p = ig_code_prefix != null ? String(ig_code_prefix).trim() : "";
+            return p && /^\d{2,3}$/.test(p) ? p : null;
+          })(),
+          ig_code_mode: ig_code_mode === "customer" ? "customer" : "integraf",
           parent_id: unitCheck.parentId,
           unit_type: unitCheck.unitType,
           sort_order: parseInt(String(sort_order), 10) || 0,
