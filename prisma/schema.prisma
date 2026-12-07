@@ -622,6 +622,8 @@ model equipment_rooms {
   location_history_from        equipment_location_history[]  @relation("equipment_loc_hist_from")
   location_history_to          equipment_location_history[]  @relation("equipment_loc_hist_to")
   inventory_lines_expected     equipment_inventory_lines[]
+  inventory_lines_found        equipment_inventory_lines[]   @relation("equipment_inv_lines_found_room")
+  inventory_room_sessions      equipment_inventory_room_sessions[]
   floor_plan                   equipment_floor_plans?        @relation(fields: [floor_plan_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "equipment_rooms_floor_plan_fk")
 
   @@index([is_active], map: "idx_equipment_rooms_active")
@@ -758,16 +760,72 @@ model equipment_inventories {
   status      String                     @default("draft") @db.VarChar(20)
   scope_type  String                     @default("all") @db.VarChar(20)
   scope_id    Int?
+  /// Inventarizace, do které inventura skupiny patří (null = starší inventura bez inventarizace)
+  campaign_id      Int?
+  /// Zodpovědná osoba skupiny v okamžiku založení inventury
+  assigned_user_id Int?
+  /// scan | document
+  method           String                @default("scan") @db.VarChar(20)
   created_by  Int
   completed_at DateTime?                 @db.Timestamp(0)
+  submitted_at     DateTime?             @db.Timestamp(0)
+  submitted_by     Int?
+  approved_at      DateTime?             @db.Timestamp(0)
+  approved_by      Int?
+  returned_note    String?               @db.VarChar(500)
   notes       String?                    @db.Text
   created_at  DateTime                   @default(now()) @db.Timestamp(0)
   updated_at  DateTime                   @default(now()) @db.Timestamp(0)
   users       users                      @relation("equipment_inventories_created", fields: [created_by], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_inventories_user_fk")
+  campaign         equipment_inventory_campaigns? @relation(fields: [campaign_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_inventories_campaign_fk")
+  assigned_user    users?                @relation("equipment_inventories_assigned", fields: [assigned_user_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_inventories_assigned_fk")
   lines       equipment_inventory_lines[]
+  room_sessions    equipment_inventory_room_sessions[]
 
   @@index([status], map: "idx_eq_inv_status")
   @@index([created_by], map: "idx_eq_inv_created")
+  @@index([campaign_id], map: "idx_eq_inv_campaign")
+  @@index([assigned_user_id], map: "idx_eq_inv_assigned")
+}
+
+/// Inventarizace k rozhodnému dni — zastřešuje inventury jednotlivých skupin majetku
+model equipment_inventory_campaigns {
+  id              Int                     @id @default(autoincrement())
+  name            String                  @db.VarChar(200)
+  as_of_date      DateTime                @db.Date
+  status          String                  @default("draft") @db.VarChar(20)
+  /// Osoba odpovědná za provedení inventarizace
+  manager_user_id Int
+  started_at      DateTime?               @db.Timestamp(0)
+  closed_at       DateTime?               @db.Timestamp(0)
+  notes           String?                 @db.Text
+  created_by      Int
+  created_at      DateTime                @default(now()) @db.Timestamp(0)
+  updated_at      DateTime                @default(now()) @db.Timestamp(0)
+  manager         users                   @relation("equipment_inv_campaigns_manager", fields: [manager_user_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_inv_campaigns_manager_fk")
+  users           users                   @relation("equipment_inv_campaigns_created", fields: [created_by], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_inv_campaigns_user_fk")
+  inventories     equipment_inventories[]
+
+  @@index([status], map: "idx_eq_inv_campaigns_status")
+  @@index([manager_user_id], map: "idx_eq_inv_campaigns_manager")
+  @@index([created_by], map: "idx_eq_inv_campaigns_created")
+}
+
+/// Relace místnosti v inventuře (otevřená místnost při skenování; closed_at = null znamená otevřenou)
+model equipment_inventory_room_sessions {
+  id           Int                   @id @default(autoincrement())
+  inventory_id Int
+  room_id      Int
+  opened_by    Int
+  opened_at    DateTime              @default(now()) @db.Timestamp(0)
+  closed_at    DateTime?             @db.Timestamp(0)
+  inventory    equipment_inventories @relation(fields: [inventory_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_inv_sessions_inv_fk")
+  room         equipment_rooms       @relation(fields: [room_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_inv_sessions_room_fk")
+  users        users                 @relation("equipment_inv_sessions_opened", fields: [opened_by], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "equipment_inv_sessions_user_fk")
+
+  @@index([inventory_id, closed_at], map: "idx_eq_inv_sessions_open")
+  @@index([room_id], map: "idx_eq_inv_sessions_room")
+  @@index([opened_by], map: "idx_eq_inv_sessions_user")
 }
 
 model equipment_inventory_lines {
@@ -775,17 +833,32 @@ model equipment_inventory_lines {
   inventory_id     Int
   equipment_id     Int
   expected_room_id Int?
+  /// Místnost, kde byla položka při inventuře skutečně nalezena
+  found_room_id    Int?
+  /// Jak byla položka nalezena (sken, ručně, doklad)
+  found_method     String?               @db.VarChar(20)
   scanned_at       DateTime?             @db.Timestamp(0)
   scanned_by       Int?
   line_status      String                @default("missing") @db.VarChar(20)
+  /// Očekávané a napočítané množství (u položek s množstvím)
+  expected_qty     Int?
+  counted_qty      Int?
   notes            String?               @db.VarChar(255)
+  /// Vysvětlení rozdílu (manko, přebytek, jiná místnost)
+  explanation      String?               @db.VarChar(500)
+  /// dispose | move
+  proposed_action  String?               @db.VarChar(20)
+  /// Zmrazený stav řádku při schválení (podklad inventurního soupisu)
+  snapshot         Json?
   inventory        equipment_inventories @relation(fields: [inventory_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "equipment_inv_lines_inv_fk")
   equipment_items  equipment_items       @relation(fields: [equipment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "equipment_inv_lines_item_fk")
   expected_room    equipment_rooms?      @relation(fields: [expected_room_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "equipment_inv_lines_room_fk")
+  found_room       equipment_rooms?      @relation("equipment_inv_lines_found_room", fields: [found_room_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "equipment_inv_lines_found_room_fk")
   users_scanned    users?                @relation("equipment_inv_lines_scanned", fields: [scanned_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "equipment_inv_lines_user_fk")
 
   @@unique([inventory_id, equipment_id], map: "equipment_inv_lines_unique")
   @@index([equipment_id], map: "idx_eq_inv_lines_equipment")
+  @@index([found_room_id], map: "idx_eq_inv_lines_found_room")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
@@ -1617,6 +1690,10 @@ model users {
   equipment_qr_pool_assigned                                     equipment_qr_pool[]           @relation("equipment_qr_pool_assigned")
   equipment_inventories_created                                  equipment_inventories[]       @relation("equipment_inventories_created")
   equipment_inv_lines_scanned                                    equipment_inventory_lines[]   @relation("equipment_inv_lines_scanned")
+  equipment_inventories_assigned                                 equipment_inventories[]       @relation("equipment_inventories_assigned")
+  equipment_inv_campaigns_manager                                equipment_inventory_campaigns[] @relation("equipment_inv_campaigns_manager")
+  equipment_inv_campaigns_created                                equipment_inventory_campaigns[] @relation("equipment_inv_campaigns_created")
+  equipment_inv_sessions_opened                                  equipment_inventory_room_sessions[] @relation("equipment_inv_sessions_opened")
   equipment_floor_plans_created                                  equipment_floor_plans[]       @relation("equipment_floor_plans_created")
   file_uploads                                                   file_uploads[]
   person_tags                                                    person_tags[]

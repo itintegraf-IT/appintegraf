@@ -13,7 +13,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, "..");
 const envPath = join(root, ".env");
 
-const SQL_PATHS = [join(root, "prisma", "migrations", "20261003120000_equipment_label_printing", "migration.sql")];
+const SQL_PATHS = [
+  join(root, "prisma", "migrations", "20261003120000_equipment_label_printing", "migration.sql"),
+  join(root, "prisma", "migrations", "20261207120000_equipment_inventory_v2", "migration.sql"),
+];
 
 function loadDatabaseUrl() {
   if (!existsSync(envPath)) {
