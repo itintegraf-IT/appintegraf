@@ -72,6 +72,12 @@ export async function POST(
 
   const inv = await prisma.equipment_inventories.findUnique({ where: { id } });
   if (!inv) return NextResponse.json({ error: "Nenalezeno" }, { status: 404 });
+  if (inv.campaign_id != null) {
+    return NextResponse.json(
+      { error: "Inventura patří do inventarizace — použijte obrazovku inventury" },
+      { status: 409 }
+    );
+  }
   if (inv.status === "completed") {
     return NextResponse.json({ error: "Inventura je uzavřená" }, { status: 400 });
   }

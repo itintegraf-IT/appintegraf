@@ -16,7 +16,7 @@ const OTHER = 2;
 
 const h = vi.hoisted(() => {
   type UserRow = { id: number; first_name: string; last_name: string; is_active: boolean | null };
-  const state = { currentUser: 1, inventoriesInProgress: 0, items: [] as ItemRow[], users: [] as UserRow[] };
+  const state = { currentUser: 1, inventoriesInProgress: 0, activeCampaigns: 0, items: [] as ItemRow[], users: [] as UserRow[] };
   const rooms = [{ id: 7, code: "1001", name: "Recepce hlavní vstup", description: null, is_active: true }];
   const itemsUpdateMany = vi.fn(async (args: { where: { id: number }; data: Record<string, unknown> }) => {
     const row = state.items.find((i) => i.id === args.where.id);
@@ -67,6 +67,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     ...h.tx,
     equipment_inventories: { count: vi.fn(async () => h.state.inventoriesInProgress) },
+    equipment_inventory_campaigns: { count: vi.fn(async () => h.state.activeCampaigns) },
     $transaction: vi.fn(async (fn: (t: typeof h.tx) => Promise<unknown>) => fn(h.tx)),
   },
 }));
@@ -98,6 +99,7 @@ const row = (id: number, location: string | null, extra: Partial<ItemRow> = {}):
 beforeEach(() => {
   state.currentUser = ADMIN;
   state.inventoriesInProgress = 0;
+  state.activeCampaigns = 0;
   state.items = [row(1, "Recepce hlavní vstup (1001)"), row(2, "tiskarna (s20000)")];
   state.users = [{ id: 40, first_name: "Jan", last_name: "Novák", is_active: true }];
   for (const fn of [itemsUpdateMany, historyCreateMany, assignmentCreate, audit]) fn.mockClear();
@@ -123,6 +125,15 @@ describe("data-prep — místnosti", () => {
     const res = await call("POST", "rooms", { pairs: [{ itemId: 1, roomId: 7 }] });
     expect(res.status).toBe(409);
     expect(itemsUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("během inventarizace (active, všechny skupiny už odevzdané) 409 a náhled hlásí blokaci", async () => {
+    state.activeCampaigns = 1;
+    const res = await call("POST", "rooms", { pairs: [{ itemId: 1, roomId: 7 }] });
+    expect(res.status).toBe(409);
+    expect(itemsUpdateMany).not.toHaveBeenCalled();
+    const preview = await call("GET", "rooms");
+    await expect(preview.json()).resolves.toMatchObject({ inventoryInProgress: true });
   });
 
   it("provede pár z plánu: místnost, historie „Z původní evidence“ bez protokolu, audit v transakci", async () => {

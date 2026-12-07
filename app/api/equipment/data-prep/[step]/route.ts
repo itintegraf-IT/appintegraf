@@ -26,8 +26,16 @@ async function guard(): Promise<{ userId: number } | NextResponse> {
   return { userId };
 }
 
+/**
+ * Probíhající inventura nebo inventarizace ve stavu `active` (blokuje po celou dobu, i když jsou
+ * inventury skupin už odevzdané — změna místností by rozhodila soupis).
+ */
 async function inventoryInProgress(): Promise<boolean> {
-  return (await prisma.equipment_inventories.count({ where: { status: "in_progress" } })) > 0;
+  const [inventories, campaigns] = await Promise.all([
+    prisma.equipment_inventories.count({ where: { status: "in_progress" } }),
+    prisma.equipment_inventory_campaigns.count({ where: { status: "active" } }),
+  ]);
+  return inventories > 0 || campaigns > 0;
 }
 
 /** Páry z požadavku: celá kladná čísla, každá položka nejvýš jednou. */
