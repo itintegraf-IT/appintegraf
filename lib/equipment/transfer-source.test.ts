@@ -7,6 +7,7 @@ describe("transferSourceLabel", () => {
     ["manual", "Ručně"],
     ["bulk", "Hromadně"],
     ["import", "Z původní evidence"],
+    ["inventory", "Inventura"],
     ["neco", "Jiné"],
     [null, "Jiné"],
   ] as const)("%s → %s", (source, label) => {

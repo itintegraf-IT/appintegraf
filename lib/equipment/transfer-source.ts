@@ -4,6 +4,7 @@ const LABELS: Record<string, string> = {
   manual: "Ručně",
   bulk: "Hromadně",
   import: "Z původní evidence",
+  inventory: "Inventura",
 };
 
 /** Řádek historie z úklidu dat (zařazení podle původní evidence) — nemá protokol přesunu. */
