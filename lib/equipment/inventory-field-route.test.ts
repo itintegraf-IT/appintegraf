@@ -164,7 +164,7 @@ beforeEach(() => {
     { id: 102, name: "Židle", asset_tag: "100002", cover_file_id: null, category_id: 3, room_id: ROOM_B, quantity: 1, status: null },
     { id: 103, name: "Monitor", asset_tag: null, cover_file_id: null, category_id: 3, room_id: null, quantity: 1, status: null },
     { id: 104, name: "Kabely", asset_tag: "100004", cover_file_id: null, category_id: 3, room_id: ROOM_A, quantity: 5, status: null },
-    { id: 105, name: "Nový tiskárna", asset_tag: "100005", cover_file_id: null, category_id: 3, room_id: ROOM_B, quantity: 1, status: null },
+    { id: 105, name: "Nová tiskárna", asset_tag: "100005", cover_file_id: null, category_id: 3, room_id: ROOM_B, quantity: 1, status: null },
     { id: 201, name: "Vrtačka", asset_tag: "200001", cover_file_id: null, category_id: 4, room_id: ROOM_A, quantity: 1, status: null },
   ];
   tables.equipment_inventories = [
@@ -581,6 +581,13 @@ describe("document_verify", () => {
     expect((await res.json()).lines).toHaveLength(2);
     expect(auditActions()).toEqual(["inventory_document_verify"]);
     expect(audit.mock.calls[0][0].detail).toMatchObject({ lineIds: [11, 12] });
+    // Audit nese staré hodnoty všech měněných polí, i času a autora zjištění.
+    expect(audit.mock.calls[0][0].oldValues).toEqual({
+      lines: {
+        11: { line_status: "missing", found_method: null, notes: null, scanned_at: null, scanned_by: null },
+        12: { line_status: "missing", found_method: null, notes: null, scanned_at: null, scanned_by: null },
+      },
+    });
   });
 
   it("řádek jiné inventury → 400 a nic se nezmění", async () => {

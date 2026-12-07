@@ -16,7 +16,7 @@ import { canAdministerEquipment, canReadEquipment, canWriteEquipment } from "@/l
 import { getItemHistoryCounts, itemDeleteBlockReason } from "@/lib/equipment/item-history";
 import { DeleteItemButton } from "./DeleteItemButton";
 import { LabelPrintButton } from "../_components/LabelPrintButton";
-import { TRANSFER_SOURCE_IMPORT, transferSourceLabel } from "@/lib/equipment/transfer-source";
+import { transferHasProtocol, transferSourceLabel } from "@/lib/equipment/transfer-source";
 
 const historyDate = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Prague" });
 
@@ -279,7 +279,7 @@ export default async function EquipmentViewPage({
                         {h.users.first_name})
                       </span>
                     </span>
-                    {h.source === TRANSFER_SOURCE_IMPORT ? null : (
+                    {!transferHasProtocol(h.source) ? null : (
                       <a
                         href={`/equipment/protokol/presun-mistnosti?historyId=${h.id}`}
                         className="text-red-700 hover:underline"

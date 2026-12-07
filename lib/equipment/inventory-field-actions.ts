@@ -497,7 +497,16 @@ export async function fieldDocumentVerify(
       tableName: "equipment_inventory_lines",
       oldValues: {
         lines: Object.fromEntries(
-          lines.map((l) => [l.id, { line_status: l.line_status, found_method: l.found_method, notes: l.notes }])
+          lines.map((l) => [
+            l.id,
+            {
+              line_status: l.line_status,
+              found_method: l.found_method,
+              notes: l.notes,
+              scanned_at: l.scanned_at,
+              scanned_by: l.scanned_by,
+            },
+          ])
         ),
       },
       detail: {
