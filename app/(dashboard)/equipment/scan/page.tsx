@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
-import type { Html5Qrcode } from "html5-qrcode";
 import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import {
   EQUIPMENT_MANUAL_CODE_HINT_WITH_ROOM,
@@ -10,8 +9,8 @@ import {
 } from "../_components/EquipmentCodeBadge";
 import { EquipmentDialog } from "../_components/EquipmentDialog";
 import { MovementNotifyCheckbox, useMovementNotifyPreference } from "../_components/MovementNotifyCheckbox";
+import { QrCameraReader } from "../_components/QrCameraReader";
 import { FieldFetchTimeoutError, fieldFetch, fieldFetchErrorMessage } from "@/lib/equipment/field-fetch";
-import { createScanGate } from "@/lib/equipment/scan-gate";
 
 type RoomInfo = { id: number; name: string; code: string };
 type LookupResult = {
@@ -47,11 +46,10 @@ export default function EquipmentScanClient() {
   const [choice, setChoice] = useState<Choice | null>(null);
   const [placing, setPlacing] = useState(false);
   const [notify, setNotify] = useMovementNotifyPreference();
-  const scannerRef = useRef<HTMLDivElement>(null);
   const roomRef = useRef<RoomInfo | null>(null);
   const busyRef = useRef(false);
-  /** Brána proti opakovanému zpracování kódu, který drží v záběru kamery. */
-  const gateRef = useRef(createScanGate());
+  /** Změna vymaže paměť brány kamery (po změně místnosti jde vše naskenovat znovu). */
+  const [gateResetKey, setGateResetKey] = useState(0);
 
   roomRef.current = room;
 
@@ -138,14 +136,12 @@ export default function EquipmentScanClient() {
     return false;
   };
 
-  const handleCode = async (raw: string, source: "camera" | "manual") => {
+  /** Kód z kamery prošel bránou `QrCameraReader`; zpracuje se, jen když obrazovka nic nezpracovává. */
+  const handleCode = async (raw: string) => {
     const code = raw.trim();
     if (!code) return;
-    const now = Date.now();
-    if (source === "camera" && !gateRef.current.shouldHandle(code, now)) return;
     if (busyRef.current) return;
     busyRef.current = true;
-    if (source === "camera") gateRef.current.markHandled(code, now);
     setStatus(null);
 
     let keepLock = false;
@@ -178,46 +174,6 @@ export default function EquipmentScanClient() {
       if (!keepLock) busyRef.current = false;
     }
   };
-
-  // Kamera volá vždy nejnovější handleCode (efekt kamery běží jen jednou).
-  const handleCodeRef = useRef(handleCode);
-  handleCodeRef.current = handleCode;
-
-  useEffect(() => {
-    let cancelled = false;
-    let scanner: Html5Qrcode | null = null;
-    let started: Promise<unknown> | null = null;
-    (async () => {
-      if (!scannerRef.current) return;
-      try {
-        const { Html5Qrcode } = await import("html5-qrcode");
-        if (cancelled) return;
-        scanner = new Html5Qrcode("equipment-qr-reader");
-        started = scanner.start(
-          { facingMode: "environment" },
-          // Čtvercový náhled: na výšku telefonu zůstane stav nad kamerou i tlačítka pod ní na obrazovce.
-          { fps: 8, qrbox: { width: 240, height: 240 }, aspectRatio: 1 },
-          (decoded) => {
-            if (!cancelled) void handleCodeRef.current(decoded, "camera");
-          },
-          () => undefined
-        );
-        await started;
-      } catch {
-        if (!cancelled) setError("Kameru nelze spustit – použijte ruční zadání (HTTPS / oprávnění).");
-      }
-    })();
-    return () => {
-      cancelled = true;
-      const s = scanner;
-      // Kamera se vypne, i když odchod přišel během dotazu na povolení (start ještě běží).
-      // Bez clear(): ten hledá kontejner podle id až při volání a po rychlém návratu
-      // na stránku by vymazal náhled nové kamery. Starý kontejner odstraní React.
-      if (s && started) {
-        void started.then(() => s.stop()).catch(() => undefined);
-      }
-    };
-  }, []);
 
   const pick = (result: LookupResult) => {
     setChoice(null);
@@ -252,7 +208,7 @@ export default function EquipmentScanClient() {
               setPendingItem(null);
               setStatus(null);
               busyRef.current = false;
-              gateRef.current.reset();
+              setGateResetKey((k) => k + 1);
             }}
           >
             Změnit
@@ -292,13 +248,21 @@ export default function EquipmentScanClient() {
         </div>
       ) : null}
 
-      <div id="equipment-qr-reader" ref={scannerRef} className="overflow-hidden rounded-xl border bg-black" />
+      <QrCameraReader
+        onCode={(code) => {
+          // Zaneprázdněná obrazovka kód nepřevezme — brána si ho nezapamatuje (jako dřív).
+          if (busyRef.current) return false;
+          void handleCode(code);
+        }}
+        onError={setError}
+        resetKey={gateResetKey}
+      />
 
       <form
         className="space-y-1"
         onSubmit={(e) => {
           e.preventDefault();
-          void handleCode(manual, "manual");
+          void handleCode(manual);
           setManual("");
         }}
       >
