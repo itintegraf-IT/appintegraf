@@ -16,7 +16,7 @@
 - Oprávnění výhradně přes `lib/equipment/access.ts`. Správa inventarizace = `canManageRegister`; práce na inventuře skupiny = `canWriteEquipment(userId, inventory.scope_id)` (zahrnuje aktuálního zodpovědného i správu).
 - Každá route: `auth()` → 401 `{ error: "Neautorizováno" }` → oprávnění → 403 `{ error: "Nemáte oprávnění" }`; chyby česky, nikdy `e.message` klientovi; neplatný vstup 400 s `field`.
 - Každá mutace: `prisma.$transaction` + audit `logEquipmentAudit(params, tx)` se starými i novými hodnotami.
-- Sdílené soubory: mění se jen `prisma/schema.prisma` (nové modely `equipment_*`, nové sloupce v `equipment_inventories` / `equipment_inventory_lines`, zpětné relace v `users` a `equipment_rooms`). Nic jiného sdíleného (`lib/auth-utils.ts`, `Sidebar.tsx`, `lib/db.ts` …).
+- Sdílené soubory: mění se jen `prisma/schema.prisma` (nové modely `equipment_*`, nové sloupce v `equipment_inventories` / `equipment_inventory_lines`, zpětné relace v `users` a `equipment_rooms`). Jediná další změna sdíleného souboru: nová hodnota `PRISMA_CACHE_KEY` v `lib/db.ts` (nutná po změně schématu). Nic jiného sdíleného (`lib/auth-utils.ts`, `Sidebar.tsx` …).
 - Migrace: jedna idempotentní SQL `prisma/migrations/20261207120000_equipment_inventory_v2/migration.sql` (vzor `20261003120000_equipment_label_printing`: `INFORMATION_SCHEMA` + `PREPARE`, žádné `ADD COLUMN IF NOT EXISTS`), přidaná na konec `SQL_PATHS` v `scripts/run-equipment-migrations.mjs`.
 - Stavy inventury skupiny: `in_progress` → `submitted` → `approved`; `submitted` → `in_progress` při vrácení. Starý stav `completed` zůstává jen pro inventury bez `campaign_id`.
 - Stavy inventarizace: `draft` → `active` → `closed`.
