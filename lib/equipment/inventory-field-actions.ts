@@ -120,6 +120,25 @@ async function lineInInventory(tx: Db, inventoryId: number, lineId: number) {
 
 const LINE_NOT_FOUND = () => fail(404, "Řádek inventury nenalezen", "lineId");
 
+/**
+ * Stav chybějícího řádku po ručním nálezu (ruční nález, počet > 0) — stejné rozlišení místnosti
+ * jako sken (`decideFieldScan`): v jiné než očekávané otevřené místnosti „nalezeno jinde“,
+ * jinak (očekávaná místnost, bez očekávané místnosti, nic neotevřeno) „nalezeno“.
+ */
+function manualFoundStatus(
+  inv: FieldInventory,
+  line: { id: number; equipment_id: number; expected_room_id: number | null },
+  openRoomId: number | null
+): "found" | "unexpected" {
+  const decision = decideFieldScan({
+    inventoryCategoryId: inv.categoryId,
+    openRoomId,
+    item: { id: line.equipment_id, category_id: inv.categoryId, room_id: null, quantity: 1 },
+    line: { id: line.id, line_status: "missing", expected_room_id: line.expected_room_id },
+  });
+  return "status" in decision && decision.status === "unexpected" ? "unexpected" : "found";
+}
+
 /** Otevře místnost (předchozí otevřená místnost téže inventury se zavře). */
 export async function fieldRoomOpen(
   tx: Db,
@@ -352,8 +371,9 @@ export async function fieldScan(
 }
 
 /**
- * Zjištěný počet u řádku. 0 = chybí (údaje o nálezu se vymažou); počet > 0 u chybějícího řádku
- * = nalezeno ručně (v otevřené místnosti, je-li); u už zjištěného řádku se mění jen počet.
+ * Zjištěný počet u řádku. 0 = chybí (údaje o nálezu se vymažou; u řádku navíc 400); počet > 0
+ * u chybějícího řádku = nalezeno ručně (v otevřené místnosti, je-li, s rozlišením „nalezeno jinde“);
+ * u už zjištěného řádku se mění jen počet.
  */
 export async function fieldCount(
   tx: Db,
@@ -364,6 +384,11 @@ export async function fieldCount(
 ): Promise<FieldActionResult> {
   const line = await lineInInventory(tx, inv.id, lineId);
   if (!line) return LINE_NOT_FOUND();
+
+  if (countedQty === 0 && line.line_status === "extra") {
+    // Řádek navíc vznikl jen skenem — položka fyzicky je; „chybí“ by ji v soupisu zkreslilo.
+    return fail(400, "Položka navíc byla fyzicky nalezena — počet musí být alespoň 1.", "countedQty");
+  }
 
   let data: Prisma.equipment_inventory_linesUncheckedUpdateInput;
   if (countedQty === 0) {
@@ -379,7 +404,7 @@ export async function fieldCount(
     const roomId = await openRoomId(tx, inv.id);
     data = {
       counted_qty: countedQty,
-      line_status: "found",
+      line_status: manualFoundStatus(inv, line, roomId),
       found_method: "manual",
       found_room_id: roomId,
       scanned_at: new Date(),
@@ -419,7 +444,7 @@ export async function fieldManualFound(
   const updated = await tx.equipment_inventory_lines.update({
     where: { id: line.id },
     data: {
-      line_status: "found",
+      line_status: manualFoundStatus(inv, line, roomId),
       found_method: "manual",
       found_room_id: roomId,
       scanned_at: new Date(),

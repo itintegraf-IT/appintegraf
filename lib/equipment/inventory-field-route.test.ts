@@ -511,6 +511,58 @@ describe("count / manual_found", () => {
     const res = await call({ action: "manual_found", lineId: 2 });
     expect(res.status).toBe(409);
   });
+
+  // R13: řádek „navíc“ vznikl jen skenem — položka fyzicky je, počet 0 by ji v soupisu udělal chybějící.
+  it("count 0 u řádku navíc → 400 field countedQty a nic se nezapíše", async () => {
+    tables.equipment_inventory_lines.push({
+      id: 20, inventory_id: INV, equipment_id: 105, expected_room_id: ROOM_B, expected_qty: 1, line_status: "extra",
+      found_room_id: ROOM_A, found_method: "scan", scanned_at: new Date(), scanned_by: 1, counted_qty: null, notes: null,
+    });
+    const res = await call({ action: "count", lineId: 20, countedQty: 0 });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "Položka navíc byla fyzicky nalezena — počet musí být alespoň 1.",
+      field: "countedQty",
+    });
+    expect(line(20)).toMatchObject({ line_status: "extra", counted_qty: null, found_room_id: ROOM_A });
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  // R14: ruční nález a počet > 0 rozliší místnost stejně jako sken.
+  const openSession = (roomId: number) =>
+    tables.equipment_inventory_room_sessions.push({ id: 1, inventory_id: INV, room_id: roomId, opened_by: 1, opened_at: new Date(), closed_at: null });
+
+  it("manual_found v jiné než očekávané místnosti → nalezeno jinde (unexpected)", async () => {
+    openSession(ROOM_A);
+    const res = await call({ action: "manual_found", lineId: 2 }); // čeká se ve Skladu B
+    expect(res.status).toBe(200);
+    expect(line(2)).toMatchObject({ line_status: "unexpected", found_method: "manual", found_room_id: ROOM_A });
+    expect((await res.json()).line.status).toBe("unexpected");
+  });
+
+  it("manual_found v očekávané místnosti → found", async () => {
+    openSession(ROOM_B);
+    await call({ action: "manual_found", lineId: 2 });
+    expect(line(2)).toMatchObject({ line_status: "found", found_room_id: ROOM_B });
+  });
+
+  it("manual_found u položky bez očekávané místnosti → found", async () => {
+    openSession(ROOM_A);
+    await call({ action: "manual_found", lineId: 3 });
+    expect(line(3)).toMatchObject({ line_status: "found", found_room_id: ROOM_A });
+  });
+
+  it("count > 0 u chybějícího řádku v jiné místnosti → unexpected", async () => {
+    openSession(ROOM_B);
+    const res = await call({ action: "count", lineId: 4, countedQty: 2 }); // čeká se v Kanceláři A
+    expect(res.status).toBe(200);
+    expect(line(4)).toMatchObject({ line_status: "unexpected", counted_qty: 2, found_method: "manual", found_room_id: ROOM_B });
+  });
+
+  it("count > 0 u chybějícího řádku bez otevřené místnosti → found, found_room_id null", async () => {
+    await call({ action: "count", lineId: 4, countedQty: 2 });
+    expect(line(4)).toMatchObject({ line_status: "found", counted_qty: 2, found_method: "manual", found_room_id: null });
+  });
 });
 
 describe("document_verify", () => {
