@@ -31,8 +31,17 @@ function fromIsoDate(s: string | null): Date | null {
   return s ? new Date(`${s}T00:00:00.000Z`) : null;
 }
 
-/** Výběr položek z formuláře: JSON pole kladných celých čísel bez opakování. */
-function parseItemIds(raw: FormDataEntryValue | null): number[] | null {
+/**
+ * Vybraná položka a hodnoty, které správce viděl v náhledu. Staré hodnoty jsou jen podmínka
+ * (položka se od náhledu nezměnila) — zapisuje se vždy cena ze souboru.
+ */
+type Selection = { itemId: number; oldPrice: string | null; oldDate: string | null };
+
+const PRICE_RE = /^\d{1,8}\.\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Výběr z formuláře: JSON pole `{ itemId, oldPrice, oldDate }`, každá položka nejvýš jednou. */
+function parseSelection(raw: FormDataEntryValue | null): Selection[] | null {
   if (typeof raw !== "string") return null;
   let value: unknown;
   try {
@@ -42,11 +51,17 @@ function parseItemIds(raw: FormDataEntryValue | null): number[] | null {
   }
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_ITEM_IDS) return null;
   const seen = new Set<number>();
-  for (const v of value) {
-    if (typeof v !== "number" || !Number.isInteger(v) || v <= 0 || seen.has(v)) return null;
-    seen.add(v);
+  const out: Selection[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") return null;
+    const { itemId, oldPrice, oldDate } = entry as Record<string, unknown>;
+    if (typeof itemId !== "number" || !Number.isInteger(itemId) || itemId <= 0 || seen.has(itemId)) return null;
+    if (oldPrice !== null && !(typeof oldPrice === "string" && PRICE_RE.test(oldPrice))) return null;
+    if (oldDate !== null && !(typeof oldDate === "string" && DATE_RE.test(oldDate))) return null;
+    seen.add(itemId);
+    out.push({ itemId, oldPrice, oldDate });
   }
-  return [...seen];
+  return out;
 }
 
 type Db = Pick<PrismaTransactionClient, "equipment_items">;
@@ -90,7 +105,7 @@ type ApplyResult = {
 async function applyPlan(
   tx: PrismaTransactionClient,
   sheet: PriceSheetResult,
-  itemIds: number[],
+  selection: Selection[],
   overwrite: boolean,
   userId: number,
   fileName: string
@@ -101,12 +116,19 @@ async function applyPlan(
   const skipped: ApplyResult["skipped"] = { notInPlan: [], conflict: [], changed: [] };
   const applied: PricePlanRow[] = [];
 
-  for (const id of [...itemIds].sort((a, b) => a - b)) {
+  for (const seen of [...selection].sort((a, b) => a.itemId - b.itemId)) {
+    const id = seen.itemId;
     const step = planned.get(id);
     if (!step) {
       skipped.notInPlan.push(id);
       continue;
     }
+    // Cena nebo datum se od náhledu změnily → správce tenhle stav neviděl (ani jako konflikt).
+    if (step.oldPrice !== seen.oldPrice || step.oldDate !== seen.oldDate) {
+      skipped.changed.push(id);
+      continue;
+    }
+    // Přepis platí jen pro konflikty, které správce v náhledu viděl (stará cena sedí s náhledem).
     if (step.conflict && !overwrite) {
       skipped.conflict.push(id);
       continue;
@@ -193,12 +215,12 @@ export async function POST(req: NextRequest) {
   if (!lower.endsWith(".xlsx") && !lower.endsWith(".xls")) return bad("Povolené formáty: .xlsx, .xls", "file");
   if (file.size > MAX_FILE_BYTES) return bad("Soubor je větší než 10 MB.", "file");
 
-  let itemIds: number[] = [];
+  let selection: Selection[] = [];
   let overwrite = false;
   if (mode === "apply") {
-    const ids = parseItemIds(formData.get("itemIds"));
-    if (!ids) return bad("Neplatný výběr položek", "itemIds");
-    itemIds = ids;
+    const parsed = parseSelection(formData.get("items"));
+    if (!parsed) return bad("Neplatný výběr položek", "items");
+    selection = parsed;
     const ow = formData.get("overwrite");
     if (ow !== null && ow !== "true" && ow !== "false") return bad("Neplatná volba přepisu cen", "overwrite");
     overwrite = ow === "true";
@@ -214,7 +236,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await prisma.$transaction(
-      (tx) => applyPlan(tx, sheet, itemIds, overwrite, userId, fileName),
+      (tx) => applyPlan(tx, sheet, selection, overwrite, userId, fileName),
       { maxWait: 5000, timeout: 120000 }
     );
     return NextResponse.json(result);

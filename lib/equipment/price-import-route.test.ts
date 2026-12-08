@@ -154,8 +154,18 @@ describe("POST /api/equipment/price-import", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 
+  /** Výběr z náhledu: ID + staré hodnoty, jak je správce viděl (jen podmínka, ne data). */
+  const sel = (...entries: [number, string | null, string | null][]) =>
+    JSON.stringify(entries.map(([itemId, oldPrice, oldDate]) => ({ itemId, oldPrice, oldDate })));
+
   it("provedení: zapíše jen vybrané z plánu, konflikt bez přepisu přeskočí, cizí ID ohlásí", async () => {
-    const res = await call(form({ mode: "apply", itemIds: JSON.stringify([1, 2, 4, 77]), overwrite: "false" }));
+    const res = await call(
+      form({
+        mode: "apply",
+        items: sel([1, null, null], [2, "800.00", null], [4, "300.00", null], [77, null, null]),
+        overwrite: "false",
+      })
+    );
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.applied).toBe(1);
@@ -181,7 +191,7 @@ describe("POST /api/equipment/price-import", () => {
 
   it("provedení s přepisem zapíše i konflikt; cena ze serveru, ne od klienta", async () => {
     const res = await call(
-      form({ mode: "apply", itemIds: JSON.stringify([2, 3]), overwrite: "true", price: "1" })
+      form({ mode: "apply", items: sel([2, "800.00", null], [3, null, null]), overwrite: "true", price: "1" })
     );
     const body = await res.json();
     expect(body.applied).toBe(2);
@@ -194,22 +204,59 @@ describe("POST /api/equipment/price-import", () => {
     ]);
   });
 
-  it("položka změněná mezitím se přeskočí jako changed", async () => {
+  it("položka bez ceny v náhledu, která mezitím cenu dostala, se nepřepíše ani s přepisem", async () => {
+    // Náhled: položka 1 bez ceny (Spárováno). Před provedením jí někdo zapsal cenu → teď by byla konflikt.
+    state.items[0].purchase_price = dec("700.00");
+    const res = await call(form({ mode: "apply", items: sel([1, null, null], [3, null, null]), overwrite: "true" }));
+    const body = await res.json();
+    expect(body.applied).toBe(1);
+    expect(body.skipped).toEqual({ notInPlan: [], conflict: [], changed: [1] });
+    expect(state.items[0].purchase_price?.toFixed(2)).toBe("700.00");
+    const [params] = audit.mock.calls[0] as [{ detail: { items: { itemId: number }[] } }];
+    expect(params.detail.items.map((i) => i.itemId)).toEqual([3]);
+  });
+
+  it("změna jen data jiným uživatelem od náhledu → changed, nic se nezapíše", async () => {
+    // Náhled: konflikt položky 2 (800 Kč, bez data). Mezitím jí někdo doplnil datum.
+    state.items[1].purchase_date = new Date("2020-02-02T00:00:00.000Z");
+    const res = await call(form({ mode: "apply", items: sel([2, "800.00", null]), overwrite: "true" }));
+    const body = await res.json();
+    expect(body.applied).toBe(0);
+    expect(body.skipped).toEqual({ notInPlan: [], conflict: [], changed: [2] });
+    expect(state.items[1].purchase_price?.toFixed(2)).toBe("800.00");
+    expect(itemsUpdateMany).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("položka změněná až při zápisu (podmíněný update) se přeskočí jako changed", async () => {
     itemsUpdateMany.mockResolvedValueOnce({ count: 0 });
-    const res = await call(form({ mode: "apply", itemIds: JSON.stringify([1]) }));
+    const res = await call(form({ mode: "apply", items: sel([1, null, null]) }));
     const body = await res.json();
     expect(body.applied).toBe(0);
     expect(body.skipped.changed).toEqual([1]);
     expect(audit).not.toHaveBeenCalled();
   });
 
-  it("neplatný výběr ID → 400 s polem itemIds; neplatný přepis → 400 overwrite", async () => {
-    for (const bad of ["nejson", "[]", "[1,1]", "[0]", "[1.5]", JSON.stringify({ a: 1 })]) {
-      const res = await call(form({ mode: "apply", itemIds: bad }));
+  it("neplatný výběr → 400 s polem items; neplatný přepis → 400 overwrite", async () => {
+    const bad = [
+      "nejson",
+      "[]",
+      "[1]",
+      JSON.stringify({ a: 1 }),
+      sel([1, null, null], [1, null, null]),
+      sel([0, null, null]),
+      JSON.stringify([{ itemId: 1.5, oldPrice: null, oldDate: null }]),
+      JSON.stringify([{ itemId: 1, oldDate: null }]),
+      sel([1, "1250,50", null]),
+      sel([1, "-1.00", null]),
+      sel([1, null, "5. 3. 2021"]),
+    ];
+    for (const value of bad) {
+      const res = await call(form({ mode: "apply", items: value }));
       expect(res.status).toBe(400);
-      expect((await res.json()).field).toBe("itemIds");
+      expect((await res.json()).field).toBe("items");
     }
-    const res = await call(form({ mode: "apply", itemIds: "[1]", overwrite: "ano" }));
+    const res = await call(form({ mode: "apply", items: sel([1, null, null]), overwrite: "ano" }));
     expect(res.status).toBe(400);
     expect((await res.json()).field).toBe("overwrite");
   });
@@ -222,8 +269,8 @@ describe("POST /api/equipment/price-import", () => {
       rows.push([String(200000 + i), "10"]);
       state.items.push(item(i, String(200000 + i), null));
     }
-    const ids = state.items.map((i) => i.id);
-    const res = await call(form({ mode: "apply", itemIds: JSON.stringify(ids) }, xlsx(rows)));
+    const items = sel(...state.items.map((i): [number, null, null] => [i.id, null, null]));
+    const res = await call(form({ mode: "apply", items }, xlsx(rows)));
     expect((await res.json()).applied).toBe(n);
     expect(audit).toHaveBeenCalledTimes(3);
     const parts = audit.mock.calls.map((c) => (c[0] as { detail: { part: number; parts: number; items: unknown[] } }).detail);

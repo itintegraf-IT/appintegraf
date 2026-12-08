@@ -158,6 +158,26 @@ function findHeader(text: unknown[][]): SheetColumns | null {
   return null;
 }
 
+/**
+ * Skutečný rozsah listu podle buněk s hodnotou. Exporty mívají rozsah přes celé sloupce
+ * (A1:H1048576 kvůli formátování) — bez ořezu by se prázdné řádky převáděly milionkrát.
+ * Začátek zůstává A1, aby čísla řádků odpovídala Excelu.
+ */
+function usedRange(ws: XLSX.WorkSheet): string | null {
+  let maxR = -1;
+  let maxC = -1;
+  for (const key of Object.keys(ws)) {
+    if (key.startsWith("!")) continue;
+    const cell = ws[key] as XLSX.CellObject | undefined;
+    if (!cell || cell.t === "z" || cell.v == null || cell.v === "") continue;
+    const { r, c } = XLSX.utils.decode_cell(key);
+    if (r > maxR) maxR = r;
+    if (c > maxC) maxC = c;
+  }
+  if (maxR < 0) return null;
+  return XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: maxC } });
+}
+
 const MISSING_COLUMNS = `V souboru chybí sloupce inventárního čísla a ceny (očekáváno např. „${PRICE_IMPORT_HEADERS.assetTag[0]}“ a „${PRICE_IMPORT_HEADERS.price[0]}“).`;
 
 /** Přečte export z ABRA Gen: první list, který má sloupce inventárního čísla a ceny. */
@@ -173,14 +193,17 @@ export function parseGenPriceSheet(buf: Buffer | Uint8Array): PriceSheetResult {
   for (const sheetName of wb.SheetNames) {
     const ws = wb.Sheets[sheetName];
     if (!ws) continue;
+    const range = usedRange(ws);
+    if (!range) continue;
     // Text (jak ho vidí uživatel) pro hlavičky a čísla; syrové hodnoty pro cenu a datum.
-    const text = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false, blankrows: true }) as unknown[][];
+    const opts = { header: 1 as const, defval: "", blankrows: true, range };
+    const text = XLSX.utils.sheet_to_json(ws, { ...opts, raw: false }) as unknown[][];
     const cols = findHeader(text);
     if (!cols) continue;
-    const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true, blankrows: true }) as unknown[][];
     if (text.length - cols.headerRow - 1 > PRICE_IMPORT_MAX_ROWS) {
       return empty(`Soubor má víc než ${PRICE_IMPORT_MAX_ROWS} řádků — rozdělte ho.`);
     }
+    const raw = XLSX.utils.sheet_to_json(ws, { ...opts, raw: true }) as unknown[][];
 
     const headers = (text[cols.headerRow] ?? []).map((h) => String(h ?? ""));
     const rows: PriceRow[] = [];

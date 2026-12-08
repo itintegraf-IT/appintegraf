@@ -24,7 +24,9 @@ const UNKNOWN_OUTCOME =
 function applyMessage(r: ApplyResult): FieldMessage {
   const parts = [`Zapsáno cen: ${r.applied}.`];
   if (r.skipped.conflict.length) parts.push(`Konflikty bez přepisu přeskočeny: ${r.skipped.conflict.length}.`);
-  if (r.skipped.changed.length) parts.push(`Mezitím změněné položky přeskočeny: ${r.skipped.changed.length}.`);
+  if (r.skipped.changed.length) {
+    parts.push(`Položky změněné od náhledu přeskočeny (nic se u nich nezapsalo): ${r.skipped.changed.length}.`);
+  }
   if (r.skipped.notInPlan.length) parts.push(`Už nejsou v plánu (přeskočeno): ${r.skipped.notInPlan.length}.`);
   const skipped = r.skipped.conflict.length + r.skipped.changed.length + r.skipped.notInPlan.length;
   return { tone: skipped ? "warning" : "success", text: parts.join(" ") };
@@ -89,7 +91,11 @@ export default function PriceImportClient() {
     const body = new FormData();
     body.append("mode", "apply");
     body.append("file", file);
-    body.append("itemIds", JSON.stringify(selected.map((r) => r.itemId)));
+    // Staré hodnoty z náhledu jsou pro server jen podmínka (položka se mezitím nezměnila), cena jde ze souboru.
+    body.append(
+      "items",
+      JSON.stringify(selected.map((r) => ({ itemId: r.itemId, oldPrice: r.oldPrice, oldDate: r.oldDate })))
+    );
     body.append("overwrite", overwrite ? "true" : "false");
     fetch("/api/equipment/price-import", { method: "POST", body })
       .then((res) => readApiResponse<ApplyResult>(res, UNKNOWN_OUTCOME))
@@ -301,7 +307,8 @@ export default function PriceImportClient() {
           Doplní se pořizovací cena a datum pořízení podle souboru {preview?.fileName}.
           {selectedConflicts > 0 ? ` Z toho ${selectedConflicts} položek už má jinou cenu — přepíše se.` : ""}
           {selectedOver > 0 ? ` ${selectedOver} položek má cenu nad 80 000 Kč (v ABRA Gen odepisovaný majetek).` : ""} Změna se
-          zapíše do záznamu změn se starými i novými hodnotami. Položky, které se mezitím změnily, se přeskočí.
+          zapíše do záznamu změn se starými i novými hodnotami. Přepíše se jen cena, kterou vidíte v náhledu: položka,
+          které od náhledu někdo změnil cenu nebo datum, se přeskočí a nic se u ní nezapíše.
         </p>
       </EquipmentDialog>
     </div>

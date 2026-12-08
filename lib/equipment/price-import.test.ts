@@ -160,6 +160,34 @@ describe("parseGenPriceSheet", () => {
     for (const e of res.errors) expect(e.error).toMatch(/^[A-ZČŘŠŽÚ]/);
   });
 
+  it("list s rozsahem přes celé sloupce (A1:H1048576) a pár řádky se čte podle skutečných buněk", () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ["Inventární číslo", "Pořizovací cena"],
+      ["100001", "10"],
+      ["100002", "20"],
+    ]);
+    ws["!ref"] = "A1:H1048576";
+    XLSX.utils.book_append_sheet(wb, ws, "Majetek");
+    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+    expect(XLSX.read(buf, { type: "buffer" }).Sheets.Majetek["!ref"]).toBe("A1:H1048576");
+
+    const started = Date.now();
+    const res = parseGenPriceSheet(buf);
+    expect(res.fileError).toBeNull();
+    expect(res.rows.map((r) => [r.assetTag, r.price, r.rowNumber])).toEqual([
+      ["100001", "10.00", 2],
+      ["100002", "20.00", 3],
+    ]);
+    expect(Date.now() - started).toBeLessThan(500); // před opravou ~7 s
+  });
+
+  it("víc než 20 000 skutečných datových řádků → chyba souboru", () => {
+    const rows: unknown[][] = [["Inventární číslo", "Pořizovací cena"]];
+    for (let i = 0; i < 20001; i++) rows.push([String(300000 + i), 1]);
+    expect(parseGenPriceSheet(workbook(rows)).fileError).toMatch(/20000/);
+  });
+
   it("bez rozpoznaných sloupců vrátí chybu souboru", () => {
     const res = parseGenPriceSheet(workbook([["Název", "Množství"], ["Stůl", 1]]));
     expect(res.fileError).toMatch(/Inventární číslo/);
