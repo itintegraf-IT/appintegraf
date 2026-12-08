@@ -279,9 +279,13 @@ describe("POST /api/equipment/inventory-campaigns/[id] — spuštění", () => {
     expect(linesCreateMany).toHaveBeenCalledWith({
       data: [{ inventory_id: 501, equipment_id: 201, expected_room_id: 8, expected_qty: 1, line_status: "missing" }],
     });
-    expect(tx.equipment_items.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ disposed_at: null }) })
-    );
+    // Vyřazení se v modulu eviduje stavem „vyřazeno“ (R27), ne datem vyřazení.
+    const itemsWhere = (tx.equipment_items.findMany.mock.calls.at(-1) as unknown as [{ where: Record<string, unknown> }])[0]
+      .where;
+    expect(itemsWhere).toMatchObject({
+      OR: [{ status: null }, { status: { not: "vyřazeno" } }],
+    });
+    expect(itemsWhere).not.toHaveProperty("disposed_at");
     expect(campaignsUpdate).toHaveBeenCalledWith({
       where: { id: 5 },
       data: expect.objectContaining({ status: "active", started_at: expect.any(Date) }),

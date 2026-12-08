@@ -1,5 +1,6 @@
 import type { PrismaTransactionClient } from "@/lib/db";
 import { planCampaignInventories } from "@/lib/equipment/inventory-campaign";
+import { EQUIPMENT_ITEM_STATUS } from "@/lib/equipment-status";
 
 export type StartCampaignResult =
   | { status: "not_found" }
@@ -45,7 +46,12 @@ export async function startCampaignInTx(
   // is_active null = aktivní (stejně jako při zakládání inventury skupiny).
   const activeIds = categories.filter((c) => c.is_active !== false).map((c) => c.id);
   const items = await tx.equipment_items.findMany({
-    where: { disposed_at: null, category_id: { in: activeIds } },
+    // Vyřazení modul eviduje stavem „vyřazeno“ (stejně jako štítky, Příprava dat, přesuny); položka bez stavu
+    // je nevyřazená. Datum vyřazení samo o sobě nerozhoduje (R27).
+    where: {
+      category_id: { in: activeIds },
+      OR: [{ status: null }, { status: { not: EQUIPMENT_ITEM_STATUS.VYRAZENO } }],
+    },
     select: { id: true, category_id: true, room_id: true, quantity: true },
     orderBy: { id: "asc" },
   });
