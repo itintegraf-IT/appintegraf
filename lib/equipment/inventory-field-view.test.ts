@@ -7,7 +7,6 @@ import {
   fieldLineLabel,
   groupLinesByRoom,
   isDifference,
-  isRoomCodeScanError,
   needsExplanation,
   scanFeedback,
   searchMissingLines,
@@ -151,10 +150,5 @@ describe("hlášky skenu", () => {
       "Položka patří do skupiny Auta (zodpovědný Jan Novák). Nic se nezapsalo."
     );
     expect(scanFeedback({ decision: "found_no_room", line: l }).text).toContain("nemá místnost");
-  });
-
-  it("pozná chybu kódu místnosti při skenu položky", () => {
-    expect(isRoomCodeScanError("Toto je QR kód místnosti. Místnost otevřete skenem místnosti.")).toBe(true);
-    expect(isRoomCodeScanError("Položka nenalezena")).toBe(false);
   });
 });

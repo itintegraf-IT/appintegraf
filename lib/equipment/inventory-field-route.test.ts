@@ -282,7 +282,9 @@ describe("room_open / room_close", () => {
     resolveScanCode.mockResolvedValueOnce({ resolution: { type: "wrong_kind", found: "item" } });
     const res = await call({ action: "room_open", code: "100001" });
     expect(res.status).toBe(400);
-    expect((await res.json()).field).toBe("code");
+    const body = await res.json();
+    expect(body.field).toBe("code");
+    expect(body.code).toBe("item_code");
   });
 
   it("otevření jiné místnosti zavře předchozí relaci; znovuotevření téže vrátí stejnou relaci", async () => {
@@ -445,11 +447,12 @@ describe("scan", () => {
     expect(afterCount).toMatchObject({ decision: "already", requiresCount: false });
   });
 
-  it("QR místnosti při skenu položky → 400", async () => {
+  it("QR místnosti při skenu položky → 400 se strojovým kódem room_qr", async () => {
     await openRoom();
     resolveScanCode.mockResolvedValueOnce({ resolution: { type: "wrong_kind", found: "room" } });
     const res = await call({ action: "scan", code: "RM-A" });
     expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ field: "code", code: "room_qr" });
   });
 
   it("neznámý kód → 404", async () => {
@@ -635,5 +638,85 @@ describe("assign_room", () => {
     expect(tables.equipment_location_history[0]).not.toHaveProperty("protocol_number");
     expect(auditActions()).toEqual(["inventory_assign_room"]);
     expect(audit.mock.calls[0][0]).toMatchObject({ recordId: 3, oldValues: { room_id: null }, detail: { room_id: ROOM_A } });
+  });
+});
+
+// R16: akce míří na místnost, kterou obrazovka ukazuje — jinak 409 room_changed a nic se nezapíše.
+describe("zobrazená místnost (roomId)", () => {
+  const openSession = (roomId: number) =>
+    tables.equipment_inventory_room_sessions.push({
+      id: 1, inventory_id: INV, room_id: roomId, opened_by: 1, opened_at: new Date(), closed_at: null,
+    });
+  const roomChanged = { error: "Místnost se mezitím změnila na jiném zařízení. Obrazovka se obnoví.", code: "room_changed" };
+
+  it("scan se shodnou místností projde", async () => {
+    openSession(ROOM_A);
+    itemCode(101);
+    const res = await call({ action: "scan", code: "100001", roomId: ROOM_A });
+    expect(res.status).toBe(200);
+    expect(line(1)).toMatchObject({ line_status: "found", found_room_id: ROOM_A });
+  });
+
+  it("scan s jinou místností → 409 room_changed, nic se nezapíše", async () => {
+    openSession(ROOM_B);
+    itemCode(101);
+    const res = await call({ action: "scan", code: "100001", roomId: ROOM_A });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual(roomChanged);
+    expect(line(1).line_status).toBe("missing");
+    expect(audit).not.toHaveBeenCalled();
+    // Kontrola až pod zámkem inventury (v transakci).
+    expect(transaction).toHaveBeenCalled();
+    expect(tx.$queryRaw).toHaveBeenCalled();
+  });
+
+  it("scan s roomId, když žádná místnost není otevřená → 409 room_changed", async () => {
+    itemCode(101);
+    const res = await call({ action: "scan", code: "100001", roomId: ROOM_A });
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("room_changed");
+    expect(line(1).line_status).toBe("missing");
+  });
+
+  it("room_close s jinou místností → 409 a relace zůstane otevřená; se shodnou ji zavře", async () => {
+    openSession(ROOM_B);
+    const wrong = await call({ action: "room_close", roomId: ROOM_A });
+    expect(wrong.status).toBe(409);
+    expect((await wrong.json()).code).toBe("room_changed");
+    expect(tables.equipment_inventory_room_sessions[0].closed_at).toBeNull();
+    expect(audit).not.toHaveBeenCalled();
+    const ok = await call({ action: "room_close", roomId: ROOM_B });
+    expect(ok.status).toBe(200);
+    expect(tables.equipment_inventory_room_sessions[0].closed_at).not.toBeNull();
+  });
+
+  it("manual_found a count s jinou místností → 409 bez zápisu; se shodnou projdou", async () => {
+    openSession(ROOM_B);
+    const manual = await call({ action: "manual_found", lineId: 2, roomId: ROOM_A });
+    expect(manual.status).toBe(409);
+    expect(line(2).line_status).toBe("missing");
+    const count = await call({ action: "count", lineId: 4, countedQty: 3, roomId: ROOM_A });
+    expect(count.status).toBe(409);
+    expect(line(4)).toMatchObject({ line_status: "missing", counted_qty: null });
+    expect(audit).not.toHaveBeenCalled();
+
+    expect((await call({ action: "manual_found", lineId: 2, roomId: ROOM_B })).status).toBe(200);
+    expect(line(2)).toMatchObject({ line_status: "found", found_room_id: ROOM_B });
+    expect((await call({ action: "count", lineId: 4, countedQty: 3, roomId: ROOM_B })).status).toBe(200);
+    expect(line(4)).toMatchObject({ counted_qty: 3, found_room_id: ROOM_B });
+  });
+
+  it("bez roomId se chová jako dosud (zpětná kompatibilita)", async () => {
+    openSession(ROOM_B);
+    itemCode(101);
+    const res = await call({ action: "scan", code: "100001" });
+    expect(res.status).toBe(200);
+    expect(line(1).line_status).toBe("unexpected");
+  });
+
+  it("neplatné roomId → 400 field roomId", async () => {
+    const res = await call({ action: "room_close", roomId: "A" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).field).toBe("roomId");
   });
 });

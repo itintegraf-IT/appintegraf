@@ -10,7 +10,7 @@ import type { PrismaTransactionClient } from "@/lib/db";
 import { EQUIPMENT_ITEM_STATUS } from "@/lib/equipment-status";
 import { logEquipmentAudit } from "@/lib/equipment/audit";
 import { equipmentFileUrl } from "@/lib/equipment/file-url";
-import { decideFieldScan, type FieldScanDecision } from "@/lib/equipment/inventory-field";
+import { FIELD_ERROR_CODES, decideFieldScan, type FieldScanDecision } from "@/lib/equipment/inventory-field";
 import { TRANSFER_SOURCE_INVENTORY } from "@/lib/equipment/transfer-source";
 
 type Db = PrismaTransactionClient;
@@ -120,6 +120,25 @@ async function lineInInventory(tx: Db, inventoryId: number, lineId: number) {
 
 const LINE_NOT_FOUND = () => fail(404, "Řádek inventury nenalezen", "lineId");
 
+/** 409 s kódem `room_changed`: obrazovka ukazuje jinou otevřenou místnost než server. */
+export const ROOM_CHANGED_MESSAGE ="Místnost se mezitím změnila na jiném zařízení. Obrazovka se obnoví.";
+
+/**
+ * Kontrola zobrazené místnosti (`roomId` z obrazovky): akce míří na místnost, kterou uživatel vidí.
+ * Bez `roomId` (`undefined`) se nekontroluje nic (zpětná kompatibilita). Volá se v transakci po
+ * zámku inventury, takže mezi kontrolou a zápisem jinou místnost nikdo neotevře.
+ */
+async function roomChanged(
+  tx: Db,
+  inv: FieldInventory,
+  expectedRoomId: number | undefined
+): Promise<FieldActionResult | null> {
+  if (expectedRoomId === undefined) return null;
+  const current = await openRoomId(tx, inv.id);
+  if (current === expectedRoomId) return null;
+  return { status: 409, body: { error: ROOM_CHANGED_MESSAGE, code: FIELD_ERROR_CODES.roomChanged } };
+}
+
 /**
  * Stav chybějícího řádku po ručním nálezu (ruční nález, počet > 0) — stejné rozlišení místnosti
  * jako sken (`decideFieldScan`): v jiné než očekávané otevřené místnosti „nalezeno jinde“,
@@ -193,7 +212,14 @@ export async function fieldRoomOpen(
 }
 
 /** Zavře otevřenou místnost a vrátí souhrn: kolik je tu nalezeno a co z očekávaného chybí. */
-export async function fieldRoomClose(tx: Db, inv: FieldInventory, userId: number): Promise<FieldActionResult> {
+export async function fieldRoomClose(
+  tx: Db,
+  inv: FieldInventory,
+  userId: number,
+  expectedRoomId?: number
+): Promise<FieldActionResult> {
+  const changed = await roomChanged(tx, inv, expectedRoomId);
+  if (changed) return changed;
   const [session] = await openSessions(tx, inv.id);
   if (!session) return fail(409, "Žádná místnost není otevřená.");
   const roomId = session.room_id;
@@ -232,8 +258,11 @@ export async function fieldScan(
   tx: Db,
   inv: FieldInventory,
   userId: number,
-  itemId: number
+  itemId: number,
+  expectedRoomId?: number
 ): Promise<FieldActionResult> {
+  const changed = await roomChanged(tx, inv, expectedRoomId);
+  if (changed) return changed;
   const item = await tx.equipment_items.findUnique({
     where: { id: itemId },
     select: { id: true, category_id: true, room_id: true, quantity: true },
@@ -380,8 +409,11 @@ export async function fieldCount(
   inv: FieldInventory,
   userId: number,
   lineId: number,
-  countedQty: number
+  countedQty: number,
+  expectedRoomId?: number
 ): Promise<FieldActionResult> {
+  const changed = await roomChanged(tx, inv, expectedRoomId);
+  if (changed) return changed;
   const line = await lineInInventory(tx, inv.id, lineId);
   if (!line) return LINE_NOT_FOUND();
 
@@ -434,8 +466,11 @@ export async function fieldManualFound(
   tx: Db,
   inv: FieldInventory,
   userId: number,
-  lineId: number
+  lineId: number,
+  expectedRoomId?: number
 ): Promise<FieldActionResult> {
+  const changed = await roomChanged(tx, inv, expectedRoomId);
+  if (changed) return changed;
   const line = await lineInInventory(tx, inv.id, lineId);
   if (!line) return LINE_NOT_FOUND();
   if (line.line_status !== "missing") return fail(409, "Položka už je zjištěná.");

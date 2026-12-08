@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { prisma, type PrismaTransactionClient } from "@/lib/db";
 import { canWriteEquipment } from "@/lib/equipment/access";
-import { validateCountedQty } from "@/lib/equipment/inventory-field";
+import { FIELD_ERROR_CODES, validateCountedQty } from "@/lib/equipment/inventory-field";
 import {
   fieldAssignRoom,
   fieldCount,
@@ -38,11 +38,16 @@ async function resolveCode(code: string, target: "room" | "item"): Promise<numbe
   if (target === "item" && resolution.type === "item") return resolution.itemId;
   switch (resolution.type) {
     case "wrong_kind":
-      return bad(
-        resolution.found === "item"
-          ? "Toto je kód položky. Nejdřív naskenujte QR místnosti."
-          : "Toto je QR kód místnosti. Místnost otevřete skenem místnosti.",
-        "code"
+      return NextResponse.json(
+        {
+          error:
+            resolution.found === "item"
+              ? "Toto je kód položky. Nejdřív naskenujte QR místnosti."
+              : "Toto je QR kód místnosti. Místnost otevřete skenem místnosti.",
+          field: "code",
+          code: resolution.found === "item" ? FIELD_ERROR_CODES.itemCode : FIELD_ERROR_CODES.roomQr,
+        },
+        { status: 400 }
       );
     case "qr_pool":
       return bad("Tento kód z fondu QR ještě není přiřazený žádné položce.", "code");
@@ -87,6 +92,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return bad("Neznámá akce", "action");
   }
 
+  // Zobrazená otevřená místnost (volitelné): scan, room_close, count a manual_found ji ověří v transakci.
+  let roomId: number | undefined;
+  if (body?.roomId !== undefined && body?.roomId !== null) {
+    const parsed = positiveInt(body.roomId);
+    if (parsed == null) return bad("Neplatná místnost", "roomId");
+    roomId = parsed;
+  }
+
   // Validace vstupu a převod kódu ještě před transakcí (zámek inventury se drží co nejkratší dobu).
   let run: (tx: PrismaTransactionClient, inv: FieldInventory) => Promise<FieldActionResult>;
   switch (action as Action) {
@@ -101,18 +114,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       run =
         action === "room_open"
           ? (tx, inv) => fieldRoomOpen(tx, inv, userId, resolved)
-          : (tx, inv) => fieldScan(tx, inv, userId, resolved);
+          : (tx, inv) => fieldScan(tx, inv, userId, resolved, roomId);
       break;
     }
     case "room_close":
-      run = (tx, inv) => fieldRoomClose(tx, inv, userId);
+      run = (tx, inv) => fieldRoomClose(tx, inv, userId, roomId);
       break;
     case "count": {
       const lineId = positiveInt(body?.lineId);
       if (lineId == null) return bad("Neplatný řádek inventury", "lineId");
       const qty = validateCountedQty(body?.countedQty);
       if (!qty.ok) return bad(qty.error, "countedQty");
-      run = (tx, inv) => fieldCount(tx, inv, userId, lineId, qty.value);
+      run = (tx, inv) => fieldCount(tx, inv, userId, lineId, qty.value, roomId);
       break;
     }
     case "manual_found":
@@ -121,7 +134,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (lineId == null) return bad("Neplatný řádek inventury", "lineId");
       run =
         action === "manual_found"
-          ? (tx, inv) => fieldManualFound(tx, inv, userId, lineId)
+          ? (tx, inv) => fieldManualFound(tx, inv, userId, lineId, roomId)
           : (tx, inv) => fieldAssignRoom(tx, inv, userId, lineId);
       break;
     }

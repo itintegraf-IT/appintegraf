@@ -1,5 +1,16 @@
 /** Sken v terénu (inventura skupiny po místnostech) — čisté funkce bez DB. */
 
+/**
+ * Strojové kódy chyb terénního API (vedle české hlášky) — klient se rozhoduje podle nich, ne podle textu.
+ * `room_qr`: při skenu položky přišel QR místnosti; `item_code`: při otevření místnosti kód položky;
+ * `room_changed`: obrazovka ukazuje jinou otevřenou místnost než server (409, nic se nezapsalo).
+ */
+export const FIELD_ERROR_CODES = {
+  roomQr: "room_qr",
+  itemCode: "item_code",
+  roomChanged: "room_changed",
+} as const;
+
 export type FieldScanDecision =
   | { kind: "no_room_open" }
   | { kind: "other_category"; categoryId: number }

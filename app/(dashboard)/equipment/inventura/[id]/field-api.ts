@@ -17,6 +17,8 @@ export type InventoryActionResult<T> =
       sessionExpired: boolean;
       /** Překážky odevzdání (`submit` → 400). */
       blockers?: string[];
+      /** Strojový kód chyby (`FIELD_ERROR_CODES`: room_qr, item_code, room_changed). */
+      code?: string;
     };
 
 export async function postInventoryAction<T>(
@@ -38,11 +40,12 @@ export async function postInventoryAction<T>(
   const raw: unknown = res.ok ? null : await res.clone().json().catch(() => null);
   const result = await readApiResponse<T>(res, fallbackError);
   if (result.ok) return result;
-  const blockers = (raw as { blockers?: unknown } | null)?.blockers;
+  const { blockers, code } = (raw ?? {}) as { blockers?: unknown; code?: unknown };
   return {
     ...result,
     status: res.status,
     ...(Array.isArray(blockers) ? { blockers: blockers.filter((b): b is string => typeof b === "string") } : {}),
+    ...(typeof code === "string" ? { code } : {}),
   };
 }
 

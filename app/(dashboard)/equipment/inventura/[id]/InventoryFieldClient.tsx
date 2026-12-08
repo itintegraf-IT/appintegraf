@@ -10,12 +10,12 @@ import {
   fieldCounters,
   groupLinesByRoom,
   isDifference,
-  isRoomCodeScanError,
   needsExplanation,
   scanFeedback,
   type FieldViewLine,
   type ScanResponse,
 } from "@/lib/equipment/inventory-field-view";
+import { FIELD_ERROR_CODES } from "@/lib/equipment/inventory-field";
 import type { FieldLine } from "@/lib/equipment/inventory-field-actions";
 import { itemsCountLabel } from "@/lib/equipment/inventory-status";
 import { DifferencesPanel } from "./DifferencesPanel";
@@ -216,6 +216,15 @@ export function InventoryFieldClient({
     return merged;
   };
 
+  /**
+   * Zobrazená otevřená místnost do požadavku (R16): server akci odmítne (409 `room_changed`), když
+   * mezitím jiné zařízení otevřelo jinou místnost — sken ani nález se pak nezapíše jinam, než uživatel vidí.
+   */
+  const roomBody = (): { roomId?: number } => {
+    const room = openRoomRef.current;
+    return room ? { roomId: room.id } : {};
+  };
+
   const openCount = (line: FieldViewLine) => {
     setCountError("");
     setCountLine(line);
@@ -227,7 +236,7 @@ export function InventoryFieldClient({
     busyRef.current = true;
     setScanBusy(true);
     try {
-      const res = await postInventoryAction<RoomCloseResult>(inventory.id, "field", { action: "room_close" });
+      const res = await postInventoryAction<RoomCloseResult>(inventory.id, "field", { action: "room_close", roomId: room.id });
       if (!res.ok) {
         showFailure(res);
         return;
@@ -290,9 +299,9 @@ export function InventoryFieldClient({
       await openRoomByCode(code, null);
       return false;
     }
-    const res = await postInventoryAction<ScanResult>(inventory.id, "field", { action: "scan", code });
+    const res = await postInventoryAction<ScanResult>(inventory.id, "field", { action: "scan", code, roomId: room.id });
     if (!res.ok) {
-      if (res.field === "code" && isRoomCodeScanError(res.error)) {
+      if (res.code === FIELD_ERROR_CODES.roomQr) {
         return openRoomByCode(code, room);
       }
       showFailure(res);
@@ -326,8 +335,14 @@ export function InventoryFieldClient({
         action: "count",
         lineId: line.id,
         countedQty: value.trim(),
+        ...roomBody(),
       });
       if (!res.ok) {
+        if (res.code === FIELD_ERROR_CODES.roomChanged) {
+          setCountLine(null);
+          showFailure(res);
+          return;
+        }
         setCountError(res.error);
         if (res.status === 409) router.refresh();
         return;
@@ -368,8 +383,14 @@ export function InventoryFieldClient({
       const res = await postInventoryAction<{ line: ApiLine }>(inventory.id, "field", {
         action: "manual_found",
         lineId: line.id,
+        ...roomBody(),
       });
       if (!res.ok) {
+        if (res.code === FIELD_ERROR_CODES.roomChanged) {
+          setManualOpen(false);
+          showFailure(res);
+          return;
+        }
         setManualError(res.error);
         if (res.status === 409) router.refresh();
         if (!manualOpen) show({ tone: "error", text: res.error });

@@ -170,14 +170,6 @@ export function searchMissingLines(lines: FieldViewLine[], query: string, limit 
   return hits.slice(0, limit);
 }
 
-/**
- * Chyba `scan` u kódu místnosti (`resolveScanCode` s cílem položka našel místnost). Terénní obrazovka
- * pak místo hlášky otevře naskenovanou místnost (opětovný sken otevřené místnosti ji uzavře).
- */
-export function isRoomCodeScanError(error: string): boolean {
-  return error.startsWith("Toto je QR kód místnosti");
-}
-
 export type ScanResponse = {
   decision?: string;
   line?: { name: string; status: string; expectedRoomName: string | null; foundRoomName: string | null };
