@@ -21,6 +21,11 @@ export type InventoryLineSnapshot = {
   foundAt: string | null;
   explanation: string | null;
   proposedAction: "dispose" | "move" | null;
+  /**
+   * Poznámka řádku (u inventury dokladem číslo dokladu). Snímky schválené před zavedením pole
+   * ho nemají — čtenář chybějící hodnotu bere jako null.
+   */
+  note: string | null;
 };
 
 const LINE_STATUSES = ["found", "unexpected", "extra", "missing"] as const;
@@ -40,6 +45,7 @@ export function buildLineSnapshot(src: {
     scanned_at: Date | null;
     explanation: string | null;
     proposed_action: string | null;
+    notes: string | null;
   };
   item: {
     name: string;
@@ -71,5 +77,6 @@ export function buildLineSnapshot(src: {
     foundAt: line.scanned_at ? line.scanned_at.toISOString() : null,
     explanation: line.explanation,
     proposedAction: oneOf(PROPOSED_ACTIONS, line.proposed_action),
+    note: line.notes ?? null,
   };
 }

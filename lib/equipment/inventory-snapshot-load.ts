@@ -17,6 +17,7 @@ export const SNAPSHOT_LINE_SELECT = {
   scanned_at: true,
   explanation: true,
   proposed_action: true,
+  notes: true,
   snapshot: true,
   equipment_items: {
     select: { name: true, asset_tag: true, serial_number: true, purchase_price: true, quantity: true },

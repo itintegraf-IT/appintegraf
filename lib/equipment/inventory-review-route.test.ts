@@ -166,7 +166,7 @@ beforeEach(() => {
     { id: INV, status: "in_progress", method: "scan", scope_type: "category", scope_id: 3, campaign_id: CAMPAIGN, assigned_user_id: RESPONSIBLE, submitted_at: null, submitted_by: null, approved_at: null, approved_by: null, returned_note: null },
     { id: 70, status: "in_progress", method: "scan", scope_type: "all", scope_id: null, campaign_id: null, assigned_user_id: null },
   ];
-  const base = { found_room_id: null, found_method: null, scanned_at: null, scanned_by: null, counted_qty: null, explanation: null, proposed_action: null, snapshot: null };
+  const base = { found_room_id: null, found_method: null, scanned_at: null, scanned_by: null, counted_qty: null, explanation: null, proposed_action: null, notes: null, snapshot: null };
   tables.equipment_inventory_lines = [
     { ...base, id: 1, inventory_id: INV, equipment_id: 101, expected_room_id: ROOM_A, expected_qty: 1, line_status: "found", found_room_id: ROOM_A, found_method: "scan", scanned_at: new Date("2026-12-05T09:30:00.000Z"), scanned_by: RESPONSIBLE },
     { ...base, id: 2, inventory_id: INV, equipment_id: 102, expected_room_id: ROOM_B, expected_qty: 1, line_status: "missing" },
@@ -384,6 +384,7 @@ describe("approve", () => {
       foundAt: "2026-12-05T09:30:00.000Z",
       explanation: null,
       proposedAction: null,
+      note: null,
     });
     expect(snapOf(2)).toMatchObject({ status: "missing", unitPrice: null, explanation: "Rozbitá, vyhozena", proposedAction: "dispose", foundBy: null });
     expect(snapOf(4)).toMatchObject({ expectedQty: 5, countedQty: 3, foundMethod: "manual" });

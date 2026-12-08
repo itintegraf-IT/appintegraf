@@ -12,6 +12,7 @@ const baseLine: Src["line"] = {
   scanned_at: new Date("2026-12-05T09:30:00.000Z"),
   explanation: null,
   proposed_action: null,
+  notes: null,
 };
 const baseItem: Src["item"] = {
   name: "Notebook",
@@ -47,7 +48,14 @@ describe("buildLineSnapshot", () => {
       foundAt: "2026-12-05T09:30:00.000Z",
       explanation: null,
       proposedAction: null,
+      note: null,
     });
+  });
+
+  it("poznámka řádku (číslo dokladu u inventury dokladem) → note", () => {
+    const s = buildLineSnapshot(src({ line: { found_method: "document", notes: "FP-2026-0042" } }));
+    expect(s.note).toBe("FP-2026-0042");
+    expect(s.foundMethod).toBe("document");
   });
 
   it("cena Decimal(\"1250.50\") → \"1250.50\", bez ceny → null", () => {
