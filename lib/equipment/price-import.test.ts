@@ -180,7 +180,9 @@ describe("parseGenPriceSheet", () => {
       ["100002", "20.00", 3],
     ]);
     expect(Date.now() - started).toBeLessThan(500); // před opravou ~7 s
-  });
+    // Limit testu kvůli přípravě souboru: XLSX.write s rozsahem do 1048576 řádků trvá ~2 s, při běhu
+    // celého repa přes 5 s. Rychlost samotného čtení hlídá kontrola výše.
+  }, 30_000);
 
   it("víc než 20 000 skutečných datových řádků → chyba souboru", () => {
     const rows: unknown[][] = [["Inventární číslo", "Pořizovací cena"]];
