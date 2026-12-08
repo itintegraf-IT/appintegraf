@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, CheckCircle2, Circle, Info, XCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Circle, Info, XCircle } from "lucide-react";
 import {
   EQUIPMENT_MANUAL_CODE_HINT,
   EQUIPMENT_MANUAL_CODE_PLACEHOLDER,
@@ -23,7 +23,19 @@ type Inv = {
   name: string;
   status: string;
   scope_type: string;
+  /** Inventura skupiny z inventarizace — má vlastní terénní obrazovku, ve starém seznamu se neukazuje. */
+  campaign_id: number | null;
   _count: { lines: number };
+};
+
+/** Inventura skupiny z probíhající inventarizace (sekce „Moje inventury“). */
+export type CampaignInventoryItem = {
+  id: number;
+  categoryName: string;
+  campaignName: string;
+  status: string;
+  found: number;
+  expected: number;
 };
 type Line = {
   id: number;
@@ -49,9 +61,17 @@ type Props = {
   canManageRegister: boolean;
   /** Smí založit celofiremní inventuru (správce modulu). */
   canAdminister: boolean;
+  /** Inventury skupin z inventarizace, do kterých smí uživatel zapisovat. */
+  campaignInventories: CampaignInventoryItem[];
 };
 
-export function InventuraClient({ canManageRegister, canAdminister }: Props) {
+function campaignStatusTone(status: string): StatusTone {
+  if (status === "approved") return "success";
+  if (status === "submitted") return "warning";
+  return "neutral";
+}
+
+export function InventuraClient({ canManageRegister, canAdminister, campaignInventories }: Props) {
   const [list, setList] = useState<Inv[]>([]);
   const [name, setName] = useState("");
   const [scope, setScope] = useState<"room" | "category" | "all">(canManageRegister ? "room" : "category");
@@ -77,7 +97,7 @@ export function InventuraClient({ canManageRegister, canAdminister }: Props) {
   const load = () => {
     fieldFetch("/api/equipment/inventories")
       .then((r) => (r.ok ? r.json() : []))
-      .then((d) => setList(Array.isArray(d) ? d : []))
+      .then((d) => setList(Array.isArray(d) ? d.filter((inv: Inv) => inv.campaign_id == null) : []))
       .catch(() => setCreateError("Seznam inventur se nepodařilo načíst. Obnovte stránku."));
   };
 
@@ -244,6 +264,42 @@ export function InventuraClient({ canManageRegister, canAdminister }: Props) {
           Zpět
         </Link>
       </div>
+
+      {campaignInventories.length > 0 ? (
+        <section aria-labelledby="inv-mine-heading" className="space-y-2">
+          <h2 id="inv-mine-heading" className="text-lg font-semibold">
+            Moje inventury
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Inventury skupin z probíhající inventarizace — skenování po místnostech, rozdíly a odevzdání.
+          </p>
+          <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+            {campaignInventories.map((inv) => (
+              <li key={inv.id}>
+                <Link
+                  href={`/equipment/inventura/${inv.id}`}
+                  className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-muted"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium break-words">{inv.categoryName}</span>
+                    <span className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        <ToneIcon tone={campaignStatusTone(inv.status)} />
+                        {INVENTORY_STATUS_LABELS[inv.status] ?? "Neznámý stav"}
+                      </span>
+                      <span>
+                        Nalezeno {inv.found} / {inv.expected}
+                      </span>
+                      {inv.campaignName ? <span>{inv.campaignName}</span> : null}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="space-y-3 rounded-xl border border-border bg-card p-4">
         <label htmlFor="inv-name" className="block text-sm font-medium">

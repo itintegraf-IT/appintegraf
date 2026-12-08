@@ -6,6 +6,8 @@ export const INVENTORY_STATUS_LABELS: Record<string, string> = {
   in_progress: "Probíhá",
   completed: "Uzavřena",
   draft: "Koncept",
+  submitted: "Odevzdána",
+  approved: "Schválena",
 };
 
 export const INVENTORY_SCOPE_LABELS: Record<string, string> = {
