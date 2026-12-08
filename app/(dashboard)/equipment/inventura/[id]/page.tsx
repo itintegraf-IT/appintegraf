@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canManageRegister, canWriteEquipment } from "@/lib/equipment/access";
 import { equipmentFileUrl } from "@/lib/equipment/file-url";
+import { isCountedLine } from "@/lib/equipment/inventory-field";
 import type { FieldViewLine } from "@/lib/equipment/inventory-field-view";
 import { InventoryFieldClient } from "./InventoryFieldClient";
 
@@ -92,7 +93,7 @@ export default async function InventoryFieldPage({ params }: { params: Promise<{
       itemRoomId: item.room_id,
       expectedQty: l.expected_qty ?? null,
       countedQty: l.counted_qty ?? null,
-      isCounted: (l.expected_qty ?? item.quantity) > 1 || item.quantity > 1,
+      isCounted: isCountedLine({ expectedQty: l.expected_qty ?? null, itemQuantity: item.quantity }),
       explanation: l.explanation ?? null,
       proposedAction: l.proposed_action ?? null,
       note: l.notes ?? null,

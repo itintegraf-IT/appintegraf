@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideFieldScan, validateCountedQty } from "./inventory-field";
+import { decideFieldScan, isCountedLine, validateCountedQty } from "./inventory-field";
 
 const CAT = 10;
 const ROOM = 50;
@@ -108,4 +108,29 @@ describe("validateCountedQty", () => {
       if (!res.ok) expect(res.error).toMatch(/celé číslo/);
     }
   );
+});
+
+describe("isCountedLine", () => {
+  it("kusová položka (evidováno 1, množství 1) se nepočítá", () => {
+    expect(isCountedLine({ expectedQty: 1, itemQuantity: 1 })).toBe(false);
+    expect(isCountedLine({ expectedQty: null, itemQuantity: 1 })).toBe(false);
+  });
+
+  it("evidované množství > 1 nebo množství položky > 1 → počítaná", () => {
+    expect(isCountedLine({ expectedQty: 5, itemQuantity: 5 })).toBe(true);
+    // Množství položky se po založení inventury změnilo — počítá se dál podle evidovaného i aktuálního.
+    expect(isCountedLine({ expectedQty: 5, itemQuantity: 1 })).toBe(true);
+    expect(isCountedLine({ expectedQty: 1, itemQuantity: 3 })).toBe(true);
+    expect(isCountedLine({ expectedQty: null, itemQuantity: 3 })).toBe(true);
+  });
+
+  it("decideFieldScan chce počet podle stejného pravidla (i evidované množství řádku)", () => {
+    const res = decideFieldScan({
+      inventoryCategoryId: CAT,
+      openRoomId: ROOM,
+      item: { id: 1, category_id: CAT, room_id: ROOM, quantity: 1 },
+      line: { id: 900, line_status: "missing", expected_room_id: ROOM, expected_qty: 4 },
+    });
+    expect(res).toMatchObject({ kind: "found", requiresCount: true });
+  });
 });

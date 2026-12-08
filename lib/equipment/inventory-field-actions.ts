@@ -10,7 +10,12 @@ import type { PrismaTransactionClient } from "@/lib/db";
 import { EQUIPMENT_ITEM_STATUS } from "@/lib/equipment-status";
 import { logEquipmentAudit } from "@/lib/equipment/audit";
 import { equipmentFileUrl } from "@/lib/equipment/file-url";
-import { FIELD_ERROR_CODES, decideFieldScan, type FieldScanDecision } from "@/lib/equipment/inventory-field";
+import {
+  FIELD_ERROR_CODES,
+  decideFieldScan,
+  isCountedLine,
+  type FieldScanDecision,
+} from "@/lib/equipment/inventory-field";
 import { TRANSFER_SOURCE_INVENTORY } from "@/lib/equipment/transfer-source";
 
 type Db = PrismaTransactionClient;
@@ -26,6 +31,8 @@ export type FieldLine = {
   foundRoomName: string | null;
   expectedQty: number | null;
   countedQty: number | null;
+  /** Počítaná položka (`isCountedLine`) — obrazovka podle toho nabízí zadání počtu. */
+  isCounted: boolean;
 };
 
 /** Výsledek akce: HTTP stav + tělo odpovědi (chyby česky, s `field` u neplatného vstupu). */
@@ -60,7 +67,12 @@ export function toFieldLine(line: LineWithRelations): FieldLine {
     foundRoomName: line.found_room?.name ?? null,
     expectedQty: line.expected_qty ?? null,
     countedQty: line.counted_qty ?? null,
+    isCounted: lineIsCounted(line),
   };
+}
+
+function lineIsCounted(line: LineWithRelations): boolean {
+  return isCountedLine({ expectedQty: line.expected_qty ?? null, itemQuantity: line.equipment_items.quantity });
 }
 
 /** Stav řádku, který akce mění — do `oldValues` auditu. */
@@ -285,7 +297,7 @@ export async function fieldScan(
     ok({
       decision: "already",
       line: toFieldLine(line),
-      requiresCount: item.quantity > 1 && line.counted_qty == null,
+      requiresCount: isCountedLine({ expectedQty: line.expected_qty ?? null, itemQuantity: item.quantity }) && line.counted_qty == null,
     });
 
   switch (decision.kind) {
@@ -417,6 +429,10 @@ export async function fieldCount(
   const line = await lineInInventory(tx, inv.id, lineId);
   if (!line) return LINE_NOT_FOUND();
 
+  if (!lineIsCounted(line)) {
+    // Kusová položka se jen najde (sken / ručně); „jiný počet“ u ní nevzniká.
+    return fail(400, "Počet se zadává jen u počítané položky (evidované množství větší než 1).", "countedQty");
+  }
   if (countedQty === 0 && line.line_status === "extra") {
     // Řádek navíc vznikl jen skenem — položka fyzicky je; „chybí“ by ji v soupisu zkreslilo.
     return fail(400, "Položka navíc byla fyzicky nalezena — počet musí být alespoň 1.", "countedQty");

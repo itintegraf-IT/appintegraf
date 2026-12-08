@@ -19,22 +19,30 @@ export type FieldScanDecision =
   | { kind: "extra"; status: "extra"; requiresCount: boolean };
 
 /**
+ * Počítaná položka: evidované množství řádku (při založení) nebo současné množství položky je větší než 1.
+ * Jediné pravidlo pro server (požadavek počtu po skenu, akce `count`, překážka odevzdání) i obrazovku.
+ */
+export function isCountedLine(input: { expectedQty: number | null; itemQuantity: number }): boolean {
+  return (input.expectedQty ?? 1) > 1 || input.itemQuantity > 1;
+}
+
+/**
  * Co udělat po naskenování položky v otevřené místnosti. Pořadí kontrol:
  * bez otevřené místnosti → položka jiné skupiny (nic se nezapisuje) → mimo seznam („navíc“)
  * → už zjištěný řádek → podle očekávané místnosti nalezeno / nalezeno jinde / nalezeno bez místnosti.
- * Počítaná položka (`quantity > 1`) vyžaduje zadat zjištěný počet.
+ * Počítaná položka (`isCountedLine`) vyžaduje zadat zjištěný počet.
  */
 export function decideFieldScan(input: {
   inventoryCategoryId: number;
   openRoomId: number | null;
   item: { id: number; category_id: number; room_id: number | null; quantity: number };
-  line: { id: number; line_status: string; expected_room_id: number | null } | null;
+  line: { id: number; line_status: string; expected_room_id: number | null; expected_qty?: number | null } | null;
 }): FieldScanDecision {
   const { inventoryCategoryId, openRoomId, item, line } = input;
   if (openRoomId === null) return { kind: "no_room_open" };
   if (item.category_id !== inventoryCategoryId) return { kind: "other_category", categoryId: item.category_id };
 
-  const requiresCount = item.quantity > 1;
+  const requiresCount = isCountedLine({ expectedQty: line?.expected_qty ?? null, itemQuantity: item.quantity });
   if (line === null) return { kind: "extra", status: "extra", requiresCount };
   if (line.line_status !== "missing") return { kind: "already", lineId: line.id };
 

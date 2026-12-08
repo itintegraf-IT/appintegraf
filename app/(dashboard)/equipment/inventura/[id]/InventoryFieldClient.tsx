@@ -78,7 +78,7 @@ function fromApiLine(l: ApiLine, extra: Partial<FieldViewLine> = {}): FieldViewL
     itemRoomId: null,
     expectedQty: l.expectedQty,
     countedQty: l.countedQty,
-    isCounted: (l.expectedQty ?? 1) > 1,
+    isCounted: l.isCounted,
     explanation: null,
     proposedAction: null,
     note: null,
@@ -207,6 +207,7 @@ export function InventoryFieldClient({
           foundRoomName: l.foundRoomName,
           expectedQty: l.expectedQty,
           countedQty: l.countedQty,
+          isCounted: l.isCounted,
           ...patch,
         }
       : fromApiLine(l, patch);
@@ -311,11 +312,7 @@ export function InventoryFieldClient({
     const feedback = scanFeedback(data);
     let line: FieldViewLine | null = null;
     if (data.line && data.decision !== "already" && data.decision !== "other_category") {
-      line = applyApiLine(data.line, {
-        foundRoomId: room.id,
-        foundMethod: "scan",
-        ...(data.decision === "extra" ? { isCounted: Boolean(data.requiresCount) } : {}),
-      });
+      line = applyApiLine(data.line, { foundRoomId: room.id, foundMethod: "scan" });
     } else if (data.line) {
       line = lines.find((x) => x.id === data.line!.id) ?? fromApiLine(data.line);
     }

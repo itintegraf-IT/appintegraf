@@ -263,6 +263,7 @@ describe("room_open / room_close", () => {
       foundRoomName: null,
       expectedQty: 1,
       countedQty: null,
+      isCounted: false,
     });
     expect(resolveScanCode).toHaveBeenCalledWith("RM-A", "room");
     expect(auditActions()).toEqual(["inventory_room_open"]);
@@ -497,6 +498,27 @@ describe("count / manual_found", () => {
     expect(line(4)).toMatchObject({ line_status: "unexpected", counted_qty: 7, found_room_id: ROOM_B, found_method: "scan", scanned_at: at });
   });
 
+  // R28: počet jen u počítané položky (stejné pravidlo jako requiresCount po skenu).
+  it("count u kusové položky → 400 field countedQty a nic se nezapíše", async () => {
+    for (const countedQty of [1, 3, 0]) {
+      const res = await call({ action: "count", lineId: 1, countedQty });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "Počet se zadává jen u počítané položky (evidované množství větší než 1).",
+        field: "countedQty",
+      });
+    }
+    expect(line(1)).toMatchObject({ line_status: "missing", counted_qty: null });
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("odpověď API nese isCounted podle serverového pravidla", async () => {
+    const piece = await (await call({ action: "manual_found", lineId: 2 })).json();
+    expect(piece.line.isCounted).toBe(false);
+    const counted = await (await call({ action: "count", lineId: 4, countedQty: 5 })).json();
+    expect(counted.line.isCounted).toBe(true);
+  });
+
   it("count u řádku jiné inventury → 404", async () => {
     const res = await call({ action: "count", lineId: 11, countedQty: 1 });
     expect(res.status).toBe(404);
@@ -518,7 +540,7 @@ describe("count / manual_found", () => {
   // R13: řádek „navíc“ vznikl jen skenem — položka fyzicky je, počet 0 by ji v soupisu udělal chybějící.
   it("count 0 u řádku navíc → 400 field countedQty a nic se nezapíše", async () => {
     tables.equipment_inventory_lines.push({
-      id: 20, inventory_id: INV, equipment_id: 105, expected_room_id: ROOM_B, expected_qty: 1, line_status: "extra",
+      id: 20, inventory_id: INV, equipment_id: 105, expected_room_id: ROOM_B, expected_qty: 3, line_status: "extra",
       found_room_id: ROOM_A, found_method: "scan", scanned_at: new Date(), scanned_by: 1, counted_qty: null, notes: null,
     });
     const res = await call({ action: "count", lineId: 20, countedQty: 0 });
