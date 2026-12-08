@@ -10,8 +10,13 @@ import {
   OrderBulkAssignFoilBar,
   formatProductFoilLabel,
 } from "../../_components/OrderBulkAssignFoilBar";
+import { OrderBulkPricingBar } from "../../_components/OrderBulkPricingBar";
 import { filterProductsByQuery } from "@/lib/iml-product-search";
-import { IML_ORDER_STATUSES, imlOrderStatusLabel } from "@/lib/iml-constants";
+import {
+  IML_ORDER_DOCUMENT_KINDS,
+  IML_ORDER_STATUSES,
+  imlOrderStatusLabel,
+} from "@/lib/iml-constants";
 
 const EMPTY_PICKER = { product_id: "", quantity: "0", unit_price: "" };
 
@@ -26,6 +31,8 @@ type Product = {
   item_status: string | null;
   foil_material_id?: number | null;
   foil_type?: string | null;
+  shape_id?: number | null;
+  label_shape_code?: string | null;
 };
 type SelectedOrderItem = {
   product_id: number;
@@ -66,6 +73,7 @@ export default function ImlOrderEditPage() {
   const [form, setForm] = useState({
     customer_id: "",
     order_number: "",
+    document_kind: "zakazka",
     job_number: "",
     order_date: "",
     expected_ship_date: "",
@@ -102,6 +110,7 @@ export default function ImlOrderEditPage() {
         setForm({
           customer_id: String(o.customer_id ?? ""),
           order_number: o.order_number ?? "",
+          document_kind: o.document_kind === "nabidka" ? "nabidka" : "zakazka",
           job_number: o.job_number ?? "",
           order_date: o.order_date ? new Date(o.order_date).toISOString().slice(0, 10) : "",
           expected_ship_date: o.expected_ship_date
@@ -338,6 +347,7 @@ export default function ImlOrderEditPage() {
         order_date: form.order_date,
         expected_ship_date: form.expected_ship_date.trim() || null,
         status: form.status,
+        document_kind: form.document_kind,
         notes: form.notes || null,
         job_number: form.job_number.trim() || null,
         items: orderItems,
@@ -440,12 +450,26 @@ export default function ImlOrderEditPage() {
             />
           </div>
           <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Typ dokumentu</label>
+            <select
+              value={form.document_kind}
+              onChange={(e) => setForm({ ...form, document_kind: e.target.value })}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+            >
+              {IML_ORDER_DOCUMENT_KINDS.map((k) => (
+                <option key={k.value} value={k.value}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">Číslo objednávky</label>
             <input
               type="text"
               readOnly
               value={form.order_number}
-              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-gray-700"
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-gray-700"
             />
           </div>
           <div>
@@ -596,34 +620,46 @@ export default function ImlOrderEditPage() {
           {itemAddedMessage && (
             <p className="mb-2 text-sm text-green-600">{itemAddedMessage}</p>
           )}
-          {canWrite && selectedItems.length > 0 && (
-            <div className="mb-3">
-              <OrderBulkAssignFoilBar
-                selectedProductIds={[...checkedProductIds]}
+          {selectedItems.length > 0 && (
+            <div className="mb-3 space-y-3">
+              <OrderBulkPricingBar
+                items={selectedItems}
+                selectedIndexes={selectedItems
+                  .map((row, index) =>
+                    checkedProductIds.has(row.product_id) ? index : -1
+                  )
+                  .filter((i) => i >= 0)}
                 productsById={productById}
-                onApplied={reloadProductsAfterFoilAssign}
+                onApply={setSelectedItems}
                 disabled={loading}
               />
+              {canWrite && (
+                <OrderBulkAssignFoilBar
+                  selectedProductIds={[...checkedProductIds]}
+                  productsById={productById}
+                  onApplied={reloadProductsAfterFoilAssign}
+                  disabled={loading}
+                />
+              )}
             </div>
           )}
           <div className="overflow-x-auto rounded-lg border border-gray-200">
             <table className="w-full text-sm">
               <thead className="border-b border-gray-200 bg-gray-50">
                 <tr>
-                  {canWrite && (
-                    <th className="px-3 py-2 text-left font-semibold text-gray-700">
-                      <input
-                        type="checkbox"
-                        checked={allSelectedChecked}
-                        onChange={toggleSelectAllItems}
-                        aria-label="Vybrat všechny položky"
-                        className="rounded border-gray-300"
-                      />
-                    </th>
-                  )}
+                  <th className="px-3 py-2 text-left font-semibold text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={allSelectedChecked}
+                      onChange={toggleSelectAllItems}
+                      aria-label="Vybrat všechny položky"
+                      className="rounded border-gray-300"
+                    />
+                  </th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-700">Kód IG</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-700">Název u klienta</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-700">Fólie</th>
+                  <th className="px-3 py-2 text-left font-semibold text-gray-700">Tvar</th>
                   <th className="px-3 py-2 text-right font-semibold text-gray-700">Skladem</th>
                   <th className="px-3 py-2 text-left font-semibold text-gray-700">Stav</th>
                   <th className="px-3 py-2 text-right font-semibold text-gray-700">Množství</th>
@@ -641,20 +677,22 @@ export default function ImlOrderEditPage() {
                       key={`${row.product_id}-${index}`}
                       className={`border-b border-gray-100 ${inactive ? "bg-amber-50/50" : ""}`}
                     >
-                      {canWrite && (
-                        <td className="px-3 py-2">
-                          <input
-                            type="checkbox"
-                            checked={checkedProductIds.has(row.product_id)}
-                            onChange={() => toggleCheckedProduct(row.product_id)}
-                            aria-label={`Vybrat ${p.ig_code ?? row.product_id}`}
-                            className="rounded border-gray-300"
-                          />
-                        </td>
-                      )}
+                      <td className="px-3 py-2">
+                        <input
+                          type="checkbox"
+                          checked={checkedProductIds.has(row.product_id)}
+                          onChange={() => toggleCheckedProduct(row.product_id)}
+                          aria-label={`Vybrat ${p.ig_code ?? row.product_id}`}
+                          className="rounded border-gray-300"
+                        />
+                      </td>
                       <td className="px-3 py-2 font-mono">{p.ig_code ?? "—"}</td>
                       <td className="px-3 py-2">{p.client_name ?? p.ig_short_name ?? "—"}</td>
                       <td className="px-3 py-2 text-gray-700">{formatProductFoilLabel(p)}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-gray-700">
+                        {p.label_shape_code?.trim() ||
+                          (p.shape_id != null ? `#${p.shape_id}` : "—")}
+                      </td>
                       <td className="px-3 py-2 text-right">
                         {p.stock_quantity != null ? p.stock_quantity : "—"}
                       </td>
@@ -698,10 +736,7 @@ export default function ImlOrderEditPage() {
                 })}
                 {selectedItems.length === 0 && (
                   <tr>
-                    <td
-                      colSpan={canWrite ? 8 : 7}
-                      className="px-3 py-4 text-center text-sm text-gray-500"
-                    >
+                    <td colSpan={9} className="px-3 py-4 text-center text-sm text-gray-500">
                       Zatím nejsou přidané žádné položky.
                     </td>
                   </tr>

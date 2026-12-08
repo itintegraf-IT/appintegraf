@@ -8,6 +8,10 @@ import { redirect } from "next/navigation";
 import { BackLink } from "@/components/navigation/BackLink";
 import { PreserveReturnToLink } from "@/components/navigation/PreserveReturnToLink";
 import { ImlOrderDetailTemplateExport } from "./ImlOrderDetailTemplateExport";
+import {
+  imlOrderDocumentKindLabel,
+  imlOrderStatusLabel,
+} from "@/lib/iml-constants";
 
 export default async function ImlOrderDetailPage({
   params,
@@ -31,8 +35,22 @@ export default async function ImlOrderDetailPage({
       where: { id },
       include: {
         iml_customers: true,
+        users_created_by: {
+          select: { id: true, first_name: true, last_name: true },
+        },
         iml_order_items: {
-          include: { iml_products: { select: { id: true, ig_code: true, ig_short_name: true, client_name: true } } },
+          include: {
+            iml_products: {
+              select: {
+                id: true,
+                ig_code: true,
+                ig_short_name: true,
+                client_name: true,
+                shape_id: true,
+                label_shape_code: true,
+              },
+            },
+          },
         },
       },
     }),
@@ -120,8 +138,24 @@ export default async function ImlOrderDetailPage({
             </p>
           </div>
           <div>
+            <p className="text-sm text-gray-500">Typ</p>
+            <p className="font-medium">{imlOrderDocumentKindLabel(order.document_kind)}</p>
+          </div>
+          <div>
             <p className="text-sm text-gray-500">Stav</p>
-            <p><span className="rounded bg-gray-100 px-2 py-0.5 text-sm">{order.status}</span></p>
+            <p>
+              <span className="rounded bg-gray-100 px-2 py-0.5 text-sm">
+                {imlOrderStatusLabel(order.status)}
+              </span>
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Založil</p>
+            <p className="font-medium">
+              {order.users_created_by
+                ? `${order.users_created_by.first_name} ${order.users_created_by.last_name}`
+                : "—"}
+            </p>
           </div>
           <div>
             <p className="text-sm text-gray-500">Celkem</p>

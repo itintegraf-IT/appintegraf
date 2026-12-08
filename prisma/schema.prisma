@@ -1585,6 +1585,7 @@ model users {
   calendar_event_participants                                    calendar_event_participants[]
   calendar_events                                                calendar_events[]
   calendar_events_deputy                                         calendar_events[]             @relation("calendar_events_deputy")
+  iml_orders_created                                             iml_orders[]                  @relation("iml_orders_created_by")
   contact_imports                                                contact_imports[]
   contract_approvals                                             contract_approvals[]
   contracts_created                                              contracts[]                   @relation("contracts_created_by")
@@ -2496,9 +2497,13 @@ model iml_orders {
   order_date          DateTime  @db.DateTime(0)
   expected_ship_date DateTime? @db.DateTime(0)
   status              String    @default("nová") @db.VarChar(50)
+  /// nabidka | zakazka — N/A typ dokumentu (filtry a logika)
+  document_kind       String    @default("zakazka") @db.VarChar(20)
   total               Decimal?  @db.Decimal(10, 2)
   notes               String?   @db.Text
   custom_data         Json?     @db.Json
+  created_by          Int?
+  archived_at         DateTime? @db.DateTime(0)
 
   inquiry_id          Int? @unique
   shipping_address_id Int?
@@ -2514,6 +2519,7 @@ model iml_orders {
   updated_at DateTime @updatedAt @db.DateTime(0)
 
   iml_customers                   iml_customers                    @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  users_created_by                users?                           @relation("iml_orders_created_by", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
   iml_order_items                 iml_order_items[]
   iml_customer_shipping_addresses iml_customer_shipping_addresses? @relation(fields: [shipping_address_id], references: [id], onDelete: SetNull)
   iml_inquiry_converted           iml_inquiries?                   @relation("inquiry_to_order")
@@ -2521,8 +2527,11 @@ model iml_orders {
   @@index([customer_id])
   @@index([order_date])
   @@index([status])
+  @@index([document_kind])
   @@index([shipping_address_id])
   @@index([job_number])
+  @@index([created_by])
+  @@index([archived_at])
   @@map("iml_orders")
 }
 

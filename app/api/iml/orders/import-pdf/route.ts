@@ -243,6 +243,8 @@ async function handleImport(req: NextRequest, userId: number): Promise<NextRespo
         order_date: orderDate,
         expected_ship_date: expectedShipDate,
         status,
+        document_kind: "zakazka",
+        created_by: userId,
         notes,
         total: null,
       },

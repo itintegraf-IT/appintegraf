@@ -72,12 +72,15 @@ export function buildOrderListOrderBy(
 }
 
 /**
- * Filtr seznamu: zákazník, stav, fulltext (číslo / zakázka / zákazník).
+ * Filtr seznamu: zákazník, stav, typ N/A, archív, fulltext.
+ * Default (archive !== "1" a status !== archív): bez archivovaných.
  */
 export function buildOrderListWhere(params: {
   customerId?: string | null;
   status?: string | null;
   search?: string | null;
+  documentKind?: string | null;
+  archive?: string | null;
 }): Prisma.iml_ordersWhereInput {
   const where: Prisma.iml_ordersWhereInput = {};
 
@@ -88,7 +91,21 @@ export function buildOrderListWhere(params: {
   }
 
   const status = String(params.status ?? "").trim();
-  if (status) where.status = status;
+  if (status) {
+    where.status = status;
+  } else {
+    const archive = String(params.archive ?? "").trim();
+    if (archive === "1" || archive === "only") {
+      where.status = "archív";
+    } else {
+      where.status = { not: "archív" };
+    }
+  }
+
+  const kind = String(params.documentKind ?? "").trim();
+  if (kind === "nabidka" || kind === "zakazka") {
+    where.document_kind = kind;
+  }
 
   const q = String(params.search ?? "").trim();
   if (q) {

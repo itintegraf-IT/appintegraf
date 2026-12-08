@@ -17,6 +17,12 @@ import {
   buildOrderListOrderBy,
   buildOrderListWhere,
 } from "@/lib/iml/order-list-query";
+import {
+  IML_ORDER_STATUS_ARCHIVE,
+  isImlOrderStatus,
+  normalizeImlOrderDocumentKind,
+  normalizeImlOrderStatus,
+} from "@/lib/iml-constants";
 
 function parseOptionalDate(v: unknown): Date | null {
   if (v == null || v === "") return null;
@@ -40,6 +46,8 @@ export async function GET(req: NextRequest) {
     customerId: searchParams.get("customer_id"),
     status: searchParams.get("status"),
     search: searchParams.get("search"),
+    documentKind: searchParams.get("document_kind"),
+    archive: searchParams.get("archive"),
   });
   const orderBy = buildOrderListOrderBy(
     searchParams.get("sort"),
@@ -52,6 +60,9 @@ export async function GET(req: NextRequest) {
     take: 200,
     include: {
       iml_customers: { select: { id: true, name: true } },
+      users_created_by: {
+        select: { id: true, first_name: true, last_name: true },
+      },
       iml_order_items: {
         orderBy: { id: "asc" },
         include: {
@@ -126,6 +137,7 @@ export async function POST(req: NextRequest) {
       order_date,
       expected_ship_date: bodyExpectedShip,
       status = "nová",
+      document_kind: bodyDocumentKind,
       notes,
       items,
       custom_data,
@@ -136,6 +148,17 @@ export async function POST(req: NextRequest) {
     if (!customer_id || !order_number || !order_date) {
       return NextResponse.json({ error: "Vyplňte zákazníka, číslo objednávky a datum" }, { status: 400 });
     }
+
+    const documentKind = normalizeImlOrderDocumentKind(bodyDocumentKind);
+    const statusNormalized = normalizeImlOrderStatus(String(status));
+    if (!isImlOrderStatus(statusNormalized) && statusNormalized !== String(status).trim()) {
+      // legacy string still allowed to persist; prefer new set
+    }
+    const finalStatus = isImlOrderStatus(statusNormalized)
+      ? statusNormalized
+      : isImlOrderStatus(String(status).trim())
+        ? String(status).trim()
+        : "nová";
 
     const jobCheck = requireJobNumberOrConfirm({
       job_number,
@@ -211,7 +234,10 @@ export async function POST(req: NextRequest) {
           job_number: jobCheck.jobNumber,
           order_date: orderDate,
           expected_ship_date: expectedShipDate,
-          status: String(status).trim() || "nová",
+          status: finalStatus,
+          document_kind: documentKind,
+          created_by: userId,
+          archived_at: finalStatus === IML_ORDER_STATUS_ARCHIVE ? new Date() : null,
           notes: notes ? String(notes).trim() : null,
           total: null,
           custom_data: (parseOrderCustomData(custom_data) ?? null) as Parameters<

@@ -36,24 +36,58 @@ export function imlItemStatusLabel(status: string): string {
 /** Povolené stavy objednávky (`iml_orders.status`). */
 export const IML_ORDER_STATUSES = [
   "nová",
-  "potvrzená",
-  "odeslaná",
-  "dokončená",
-  "zrušená",
   "exportovaná",
+  "uvolněno do výroby",
+  "archív",
+  "zrušená",
 ] as const;
 
 export type ImlOrderStatus = (typeof IML_ORDER_STATUSES)[number];
 
 export const IML_ORDER_STATUS_EXPORTED: ImlOrderStatus = "exportovaná";
+export const IML_ORDER_STATUS_ARCHIVE: ImlOrderStatus = "archív";
+
+/** Legacy stavy → zobrazení / výběr v nové sadě. */
+const LEGACY_ORDER_STATUS_MAP: Record<string, ImlOrderStatus> = {
+  potvrzená: "nová",
+  odeslaná: "exportovaná",
+  dokončená: "uvolněno do výroby",
+};
+
+export function normalizeImlOrderStatus(status: string | null | undefined): string {
+  const raw = (status ?? "").trim();
+  if (!raw) return "nová";
+  if ((IML_ORDER_STATUSES as readonly string[]).includes(raw)) return raw;
+  return LEGACY_ORDER_STATUS_MAP[raw] ?? raw;
+}
 
 export function imlOrderStatusLabel(status: string): string {
-  if (!status) return "";
-  return status.charAt(0).toUpperCase() + status.slice(1);
+  const n = normalizeImlOrderStatus(status);
+  if (!n) return "";
+  return n.charAt(0).toUpperCase() + n.slice(1);
 }
 
 export function isImlOrderStatus(value: string): value is ImlOrderStatus {
   return (IML_ORDER_STATUSES as readonly string[]).includes(value);
+}
+
+/** Typ dokumentu objednávky (`iml_orders.document_kind`). */
+export const IML_ORDER_DOCUMENT_KINDS = [
+  { value: "nabidka", label: "Nabídka (N)", prefix: "N" },
+  { value: "zakazka", label: "Zakázka (A)", prefix: "A" },
+] as const;
+
+export type ImlOrderDocumentKind = (typeof IML_ORDER_DOCUMENT_KINDS)[number]["value"];
+
+export function normalizeImlOrderDocumentKind(
+  raw: unknown
+): ImlOrderDocumentKind {
+  return raw === "nabidka" ? "nabidka" : "zakazka";
+}
+
+export function imlOrderDocumentKindLabel(kind: string | null | undefined): string {
+  const k = normalizeImlOrderDocumentKind(kind);
+  return IML_ORDER_DOCUMENT_KINDS.find((d) => d.value === k)?.label ?? k;
 }
 
 /** Typ etikety na záložce Tisková data (`iml_products.label_type`). */

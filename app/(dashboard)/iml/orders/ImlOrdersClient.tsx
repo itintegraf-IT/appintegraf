@@ -18,9 +18,13 @@ import { ImlOrderTemplateExportButton } from "./ImlOrderTemplateExportButton";
 import { useListFilters } from "@/lib/navigation/use-list-filters";
 import { withReturnTo } from "@/lib/navigation/return-to";
 import {
+  IML_ORDER_DOCUMENT_KINDS,
   IML_ORDER_STATUSES,
+  IML_ORDER_STATUS_ARCHIVE,
   IML_ORDER_STATUS_EXPORTED,
+  imlOrderDocumentKindLabel,
   imlOrderStatusLabel,
+  normalizeImlOrderStatus,
 } from "@/lib/iml-constants";
 import {
   isOrderListSortKey,
@@ -31,6 +35,8 @@ import {
 const ORDER_LIST_FILTER_DEFAULTS = {
   customer_id: "",
   status: "",
+  document_kind: "",
+  archive: "",
   search: "",
   sort: "",
   dir: "",
@@ -52,8 +58,15 @@ type Order = {
   order_date: string;
   expected_ship_date: string | null;
   status: string;
+  document_kind?: string | null;
   total: number | null;
+  archived_at?: string | null;
   iml_customers?: { id: number; name: string } | null;
+  users_created_by?: {
+    id: number;
+    first_name: string;
+    last_name: string;
+  } | null;
   list_meta?: ListMeta;
 };
 
@@ -129,6 +142,8 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
 
   const filterCustomer = filters.customer_id;
   const filterStatus = filters.status;
+  const filterDocumentKind = filters.document_kind;
+  const filterArchive = filters.archive;
   const search = filters.search;
   const filterSort = filters.sort;
   const filterDir = filters.dir;
@@ -181,6 +196,8 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
     const params = new URLSearchParams();
     if (filterCustomer) params.set("customer_id", filterCustomer);
     if (filterStatus) params.set("status", filterStatus);
+    if (filterDocumentKind) params.set("document_kind", filterDocumentKind);
+    if (filterArchive) params.set("archive", filterArchive);
     if (search) params.set("search", search);
     if (filterSort) params.set("sort", filterSort);
     if (filterDir) params.set("dir", filterDir);
@@ -190,7 +207,15 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
       setOrders(data.orders ?? []);
     }
     setLoading(false);
-  }, [filterCustomer, filterStatus, search, filterSort, filterDir]);
+  }, [
+    filterCustomer,
+    filterStatus,
+    filterDocumentKind,
+    filterArchive,
+    search,
+    filterSort,
+    filterDir,
+  ]);
 
   useEffect(() => {
     fetch("/api/iml/customers")
@@ -254,10 +279,40 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
         );
         const data = await res.json().catch(() => ({}));
         alert(data.error ?? "Změna stavu selhala");
+      } else if (
+        newStatus === IML_ORDER_STATUS_ARCHIVE ||
+        normalizeImlOrderStatus(prev) === IML_ORDER_STATUS_ARCHIVE
+      ) {
+        void fetchOrders();
       }
     } finally {
       setStatusSavingId(null);
     }
+  };
+
+  const handleRestore = async (orderId: number) => {
+    setStatusSavingId(orderId);
+    try {
+      const res = await fetch(`/api/iml/orders/${orderId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ restore_from_archive: true }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error ?? "Obnovení z archívu selhalo");
+        return;
+      }
+      void fetchOrders();
+    } finally {
+      setStatusSavingId(null);
+    }
+  };
+
+  const creatorName = (o: Order) => {
+    const u = o.users_created_by;
+    if (!u) return "—";
+    return `${u.first_name} ${u.last_name}`.trim() || "—";
   };
 
   const handleDelete = async (id: number, orderNumber: string) => {
@@ -277,7 +332,7 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
   };
 
   const selectedOrderIds = useMemo(() => Array.from(selectedIds), [selectedIds]);
-  const colCount = 13;
+  const colCount = 16;
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -330,6 +385,26 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                 {imlOrderStatusLabel(s)}
               </option>
             ))}
+          </select>
+          <select
+            value={filterDocumentKind}
+            onChange={(e) => setFilter("document_kind", e.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+          >
+            <option value="">N + A</option>
+            {IML_ORDER_DOCUMENT_KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+          <select
+            value={filterArchive}
+            onChange={(e) => setFilter("archive", e.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+          >
+            <option value="">Bez archívu</option>
+            <option value="1">Jen archív</option>
           </select>
           <button
             type="submit"
@@ -438,6 +513,8 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                 dir={filterDir}
                 onCycle={cycleSort}
               />
+              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Typ</th>
+              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Založil</th>
               <th className="px-3 py-3 text-right text-xs font-semibold text-gray-700">Ks</th>
               <th className="max-w-[140px] px-3 py-3 text-left text-xs font-semibold text-gray-700">
                 Produkt / formát
@@ -528,10 +605,16 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                     <td className="px-3 py-2 align-middle">
                       {canWrite ? (
                         <select
-                          value={o.status}
+                          value={
+                            IML_ORDER_STATUSES.includes(
+                              o.status as (typeof IML_ORDER_STATUSES)[number]
+                            )
+                              ? o.status
+                              : normalizeImlOrderStatus(o.status)
+                          }
                           disabled={statusSavingId === o.id}
                           onChange={(e) => void handleStatusChange(o.id, e.target.value)}
-                          className="max-w-[140px] rounded border border-gray-300 bg-white px-2 py-1 text-xs"
+                          className="max-w-[160px] rounded border border-gray-300 bg-white px-2 py-1 text-xs"
                         >
                           {IML_ORDER_STATUSES.map((s) => (
                             <option key={s} value={s}>
@@ -544,6 +627,15 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                           {imlOrderStatusLabel(o.status)}
                         </span>
                       )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 align-middle text-xs text-gray-700">
+                      {imlOrderDocumentKindLabel(o.document_kind)}
+                    </td>
+                    <td
+                      className="max-w-[140px] truncate px-3 py-2 align-middle text-xs text-gray-700"
+                      title={creatorName(o)}
+                    >
+                      {creatorName(o)}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right align-middle text-sm tabular-nums">
                       {meta?.total_qty ?? "—"}
@@ -603,6 +695,19 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                         )}
                         {canWrite && (
                           <>
+                            {(o.status === IML_ORDER_STATUS_ARCHIVE ||
+                              normalizeImlOrderStatus(o.status) ===
+                                IML_ORDER_STATUS_ARCHIVE) && (
+                              <button
+                                type="button"
+                                disabled={statusSavingId === o.id}
+                                onClick={() => void handleRestore(o.id)}
+                                className="rounded px-2 py-1 text-xs text-amber-800 hover:bg-amber-50"
+                                title="Vrátit z archívu"
+                              >
+                                Obnovit
+                              </button>
+                            )}
                             <Link
                               href={withReturnTo(`/iml/orders/${o.id}/edit`, listHref)}
                               className="rounded p-2 text-gray-600 hover:bg-gray-100"

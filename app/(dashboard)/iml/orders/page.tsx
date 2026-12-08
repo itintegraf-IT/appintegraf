@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { hasModuleAccess } from "@/lib/auth-utils";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { ShoppingCart, Plus, ArrowLeft, Upload } from "lucide-react";
+import { ShoppingCart, Plus, ArrowLeft, Upload, Calculator } from "lucide-react";
 import { ImlOrdersClient } from "./ImlOrdersClient";
 
 export default async function ImlOrdersPage() {
@@ -33,6 +33,13 @@ export default async function ImlOrdersPage() {
           >
             <ArrowLeft className="h-4 w-4" />
             Přehled IML
+          </Link>
+          <Link
+            href="/iml/orders/shape-prices"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
+          >
+            <Calculator className="h-4 w-4" />
+            Ceny podle tvaru
           </Link>
           {canWrite && (
             <>
