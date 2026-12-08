@@ -1,6 +1,29 @@
 {
   "releases": [
     {
+      "id": "2026-12-08-novinky",
+      "date": "2026-12-08",
+      "title": "Aktualizace systému (8. 12. 2026)",
+      "items": [
+        {
+          "modules": ["iml"],
+          "text": "IML: objednávky jako Nabídka (N) nebo Zakázka (A) včetně číslování N-/A-."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: nové stavy objednávek včetně archívu a zrušené."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: cenové režimy u objednávky a kalkulace ceny podle tvaru."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: u objednávky je evidovaný autor (kdo ji založil)."
+        }
+      ]
+    },
+    {
       "id": "2026-12-04-novinky",
       "date": "2026-12-04",
       "title": "Aktualizace systému (4. 12. 2026)",
