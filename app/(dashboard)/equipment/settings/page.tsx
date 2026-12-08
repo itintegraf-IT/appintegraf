@@ -2,7 +2,7 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { canAdministerEquipment } from "@/lib/equipment/access";
-import { FolderTree, Shield, Upload, Bell, LayoutGrid, Hash, ListChecks } from "lucide-react";
+import { FolderTree, Shield, Upload, Bell, LayoutGrid, Hash, ListChecks, Banknote } from "lucide-react";
 
 const cards = [
   {
@@ -16,6 +16,12 @@ const cards = [
     icon: Upload,
     title: "Import z Excelu",
     hint: "Hromadné zavedení majetku jako nezařazeného",
+  },
+  {
+    href: "/equipment/settings/ceny",
+    icon: Banknote,
+    title: "Ceny z ABRA Gen",
+    hint: "Pořizovací ceny a data pořízení z exportu Gen — náhled a zápis vybraných",
   },
   {
     href: "/equipment/settings/categories",
@@ -58,7 +64,7 @@ export default async function EquipmentSettingsHubPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Nastavení majetku</h1>
-        <p className="mt-1 text-gray-600">Import, skupiny, přístupy, inventární čísla, štítky, příprava dat a notifikace</p>
+        <p className="mt-1 text-gray-600">Import, ceny, skupiny, přístupy, inventární čísla, štítky, příprava dat a notifikace</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
