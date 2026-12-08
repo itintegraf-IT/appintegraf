@@ -7,11 +7,10 @@
  * Po schválení se `snapshot` řádků už nikdy nepřepisuje (soupis se čte jen z něj).
  */
 
-import { Prisma } from "@prisma/client";
 import type { PrismaTransactionClient } from "@/lib/db";
 import { logEquipmentAudit } from "@/lib/equipment/audit";
 import { summarizeInventoryLines } from "@/lib/equipment/inventory-rules";
-import { buildLineSnapshot } from "@/lib/equipment/inventory-snapshot";
+import { SNAPSHOT_LINE_SELECT, snapshotFromLine } from "@/lib/equipment/inventory-snapshot-load";
 import { inventoryTransition, submitBlockers } from "@/lib/equipment/inventory-workflow";
 
 type Db = PrismaTransactionClient;
@@ -46,9 +45,6 @@ const STATUS_BLOCKED: Record<string, string> = {
   submitted: "Inventura je odevzdaná",
   approved: "Inventura je schválená",
 };
-
-const personName = (u: { first_name: string; last_name: string } | null | undefined) =>
-  u ? `${u.first_name} ${u.last_name}`.trim() || null : null;
 
 /** Zamkne řádek inventury (`FOR UPDATE`). Musí být prvním příkazem transakce. */
 export async function lockReviewInventory(tx: Db, inventoryId: number): Promise<ReviewInventory | null> {
@@ -267,24 +263,6 @@ export async function reviewReturn(
   return ok({ status: transition.status });
 }
 
-const APPROVE_LINE_SELECT = {
-  id: true,
-  line_status: true,
-  expected_qty: true,
-  counted_qty: true,
-  found_method: true,
-  scanned_at: true,
-  explanation: true,
-  proposed_action: true,
-  snapshot: true,
-  equipment_items: {
-    select: { name: true, asset_tag: true, serial_number: true, purchase_price: true, quantity: true },
-  },
-  expected_room: { select: { name: true } },
-  found_room: { select: { name: true } },
-  users_scanned: { select: { first_name: true, last_name: true } },
-} satisfies Prisma.equipment_inventory_linesSelect;
-
 /**
  * Schválení (správa evidence): každý řádek dostane snímek z hodnot v okamžiku schválení
  * (`buildLineSnapshot`), inventura přejde do `approved`. Řádek, který snímek už má, se nepřepisuje.
@@ -296,21 +274,14 @@ export async function reviewApprove(tx: Db, inv: ReviewInventory, actor: ReviewA
   const name = await categoryName(tx, inv.categoryId);
   const lines = await tx.equipment_inventory_lines.findMany({
     where: { inventory_id: inv.id },
-    select: APPROVE_LINE_SELECT,
+    select: SNAPSHOT_LINE_SELECT,
     orderBy: { id: "asc" },
   });
 
   let written = 0;
   for (const line of lines) {
     if (line.snapshot != null) continue;
-    const snapshot = buildLineSnapshot({
-      line,
-      item: line.equipment_items,
-      expectedRoomName: line.expected_room?.name ?? null,
-      foundRoomName: line.found_room?.name ?? null,
-      foundByName: personName(line.users_scanned),
-      categoryName: name,
-    });
+    const snapshot = snapshotFromLine(line, name);
     await tx.equipment_inventory_lines.update({ where: { id: line.id }, data: { snapshot } });
     written++;
   }
