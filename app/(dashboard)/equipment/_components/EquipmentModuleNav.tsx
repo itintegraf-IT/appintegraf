@@ -5,6 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import {
   BarChart3,
   ClipboardCheck,
+  ClipboardList,
   DoorOpen,
   Laptop,
   Map,
@@ -17,6 +18,8 @@ import {
 
 type Props = {
   canAdmin?: boolean;
+  /** Správa evidence — vidí Inventarizaci (založení, schválení, uzavření). */
+  canManageRegister?: boolean;
 };
 
 const MAIN_TABS = [
@@ -70,7 +73,7 @@ const MAIN_TABS = [
   },
 ] as const;
 
-export function EquipmentModuleNav({ canAdmin = false }: Props) {
+export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false }: Props) {
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
 
@@ -79,6 +82,7 @@ export function EquipmentModuleNav({ canAdmin = false }: Props) {
   }
 
   const settingsActive = pathname.startsWith("/equipment/settings");
+  const campaignsActive = pathname.startsWith("/equipment/inventarizace");
   const sklademActive = pathname === "/equipment" && searchParams.get("no_holder") === "1";
 
   const tabClass = (active: boolean) =>
@@ -102,6 +106,12 @@ export function EquipmentModuleNav({ canAdmin = false }: Props) {
           </Link>
         );
       })}
+      {canManageRegister ? (
+        <Link href="/equipment/inventarizace" className={tabClass(campaignsActive)}>
+          <ClipboardList className="h-4 w-4" />
+          Inventarizace
+        </Link>
+      ) : null}
       {canAdmin ? (
         <Link href="/equipment?scope=all&no_holder=1" className={tabClass(sklademActive)}>
           <Package className="h-4 w-4" />

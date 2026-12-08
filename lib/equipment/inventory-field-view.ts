@@ -126,12 +126,12 @@ export function fieldCounters(lines: FieldViewLine[]): FieldCounters {
 }
 
 /** Počítaná položka se zjištěným počtem jiným než evidovaným. */
-export function hasCountDifference(line: FieldViewLine): boolean {
+export function hasCountDifference(line: Pick<FieldViewLine, "countedQty" | "expectedQty">): boolean {
   return line.countedQty != null && line.expectedQty != null && line.countedQty !== line.expectedQty;
 }
 
 /** Rozdíly = chybí, nalezeno jinde, navíc, jiný počet. */
-export function isDifference(line: FieldViewLine): boolean {
+export function isDifference(line: Pick<FieldViewLine, "status" | "countedQty" | "expectedQty">): boolean {
   return line.status === "missing" || line.status === "unexpected" || line.status === "extra" || hasCountDifference(line);
 }
 

@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { canAdministerEquipment } from "@/lib/equipment/access";
+import { canAdministerEquipment, canManageRegister } from "@/lib/equipment/access";
 import { EquipmentModuleNav } from "./_components/EquipmentModuleNav";
 
 export default async function EquipmentLayout({
@@ -10,10 +10,11 @@ export default async function EquipmentLayout({
   const session = await auth();
   const userId = session?.user?.id ? parseInt(session.user.id, 10) : 0;
   const canAdmin = userId > 0 ? await canAdministerEquipment(userId) : false;
+  const canManage = userId > 0 ? await canManageRegister(userId) : false;
 
   return (
     <>
-      <EquipmentModuleNav canAdmin={canAdmin} />
+      <EquipmentModuleNav canAdmin={canAdmin} canManageRegister={canManage} />
       {children}
     </>
   );
