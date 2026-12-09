@@ -652,7 +652,8 @@ describe("document_verify", () => {
     expect(line(12)).toMatchObject({ line_status: "unexpected", found_method: "scan", found_room_id: ROOM_A, notes: null });
     expect(line(13)).toMatchObject({ line_status: "extra", found_method: "scan", notes: null });
     expect(audit.mock.calls[0][0].detail).toMatchObject({ lineIds: [11] });
-    expect(Object.keys(audit.mock.calls[0][0].oldValues.lines)).toEqual(["11"]);
+    const oldValues = audit.mock.calls[0][0].oldValues as { lines: Record<string, unknown> };
+    expect(Object.keys(oldValues.lines)).toEqual(["11"]);
   });
 
   it("všechny vybrané řádky už zjištěné jinak → 409 a nic se nezmění", async () => {
