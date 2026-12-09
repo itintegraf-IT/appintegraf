@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "id": "2026-12-09-novinky",
+      "date": "2026-12-09",
+      "title": "Aktualizace systému (9. 12. 2026)",
+      "items": [
+        {
+          "modules": ["makety"],
+          "text": "Makety: nový typ souboru Podklad od klienta; u příloh je vidět kdo a kdy soubor vložil; v historii stahování lze filtrovat interní stažení."
+        },
+        {
+          "modules": [],
+          "text": "Admin: spolehlivější UNC cesty a bohatší diagnostika u výměnných složek."
+        }
+      ]
+    },
+    {
       "id": "2026-12-08-novinky",
       "date": "2026-12-08",
       "title": "Aktualizace systému (8. 12. 2026)",
