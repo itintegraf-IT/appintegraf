@@ -1,5 +1,5 @@
 import QRCode from "qrcode";
-import { prisma } from "@/lib/db";
+import { prisma, type PrismaTransactionClient } from "@/lib/db";
 import { buildQrPayload, qrLabelBlockedReason, resolveQrBaseUrl } from "@/lib/equipment/qr-url";
 
 // Parser kódu žije v čistém modulu scan-code.ts (bez Prismy, použitelný i v klientu).
@@ -69,13 +69,18 @@ export function allocateUniqueRmQrCodes(count: number, existing: Iterable<string
   return allocateUniqueNumericCodes(count, 12, existing, (d) => `RM-${d}`);
 }
 
-export async function generateUniqueEqQrCode(): Promise<string> {
+/**
+ * Unikátní QR kód položky. `db` = klient transakce, když se kód generuje uvnitř ní
+ * (převzetí stavu) — kontrola unikátnosti pak běží na spojení transakce.
+ */
+export async function generateUniqueEqQrCode(
+  db: Pick<PrismaTransactionClient, "equipment_items" | "equipment_qr_pool"> = prisma
+): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const code = randomDigits(12);
-    const [item, pool] = await Promise.all([
-      prisma.equipment_items.findFirst({ where: { qr_code: code }, select: { id: true } }),
-      prisma.equipment_qr_pool.findFirst({ where: { qr_code: code }, select: { id: true } }),
-    ]);
+    // Postupně, ne Promise.all: dotazy v transakci sdílejí jedno spojení.
+    const item = await db.equipment_items.findFirst({ where: { qr_code: code }, select: { id: true } });
+    const pool = item ? null : await db.equipment_qr_pool.findFirst({ where: { qr_code: code }, select: { id: true } });
     if (!item && !pool) return code;
   }
   throw new Error("Nepodařilo se vygenerovat unikátní QR kód");

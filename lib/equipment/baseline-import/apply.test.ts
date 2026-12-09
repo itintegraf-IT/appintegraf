@@ -178,7 +178,7 @@ vi.mock("@/lib/equipment/asset-number", async (importOriginal) => ({
 
 let qrCounter = 0;
 vi.mock("@/lib/equipment/qr", () => ({
-  generateUniqueEqQrCode: vi.fn(async () => `QR-TEST-${++qrCounter}`),
+  generateUniqueEqQrCode: vi.fn(async (_db?: unknown) => `QR-TEST-${++qrCounter}`),
 }));
 
 vi.mock("@/lib/equipment/audit", () => ({
@@ -214,6 +214,7 @@ import { prisma } from "@/lib/db";
 import { planBaselineImport } from "./plan";
 import { loadBaselineContext } from "./load";
 import { applyBaselineBatch, applyBaselineImport, BASELINE_BATCH_SIZE, sortBaselineRowsForApply } from "./apply";
+import { generateUniqueEqQrCode } from "@/lib/equipment/qr";
 import type { BaselineRow } from "./types";
 
 const TX = tx as unknown as PrismaTransactionClient;
@@ -311,7 +312,7 @@ describe("applyBaselineImport — opakované spuštění (Review Focus 1)", () =
     ];
 
     const first = await applyBaselineImport(rows, all(rows), USER, FILE);
-    expect(first).toEqual({ applied: 2, skipped: [], failedBatch: null });
+    expect(first).toEqual({ applied: 2, skipped: [], partial: [], failedBatch: null });
     expect(tx.equipment_items.create).toHaveBeenCalledTimes(1);
     expect(find(1).purchase_price).toBe("100.00");
     expect(h.db.history).toHaveLength(1);
@@ -347,6 +348,26 @@ describe("applyBaselineBatch — položka změněná mezi náhledem a provedení
     expect(res.skipped[0].reason).toContain("Pořizovací cena");
     expect(find(1).purchase_price).toBe("250.00");
     expect(h.db.audit).toHaveLength(0);
+  });
+
+  it("dvě pole, jedno mezitím vyplněné jinak → prázdné se doplní, řádek se vrátí jako částečně provedený", async () => {
+    h.db.items.push(item({ id: 1, asset_tag: "900001" }));
+    const rows = [row({ rowNumber: 2, action: "doplnit", assetTag: "900001", unitPrice: "100.00", costCenter: "1010" })];
+    expect(planBaselineImport(rows, await loadBaselineContext(TX)).rows[0].conflicts).toEqual([]);
+
+    find(1).purchase_price = "250.00"; // mezitím někdo zadal jinou cenu
+
+    const res = await applyBaselineImport(rows, all(rows), USER, FILE);
+
+    expect(res.applied).toBe(1);
+    expect(res.skipped).toEqual([]);
+    expect(res.partial).toEqual([
+      { rowNumber: 2, reason: "Částečně provedeno — Pořizovací cena: v aplikaci 250,00 Kč, v balíčku 100,00 Kč" },
+    ]);
+    expect(find(1)).toMatchObject({ purchase_price: "250.00", cost_center: "1010" });
+    const auditRow = (h.db.audit[0].params.detail as { rows: Record<string, unknown>[] }).rows[0];
+    expect(auditRow.changes).toEqual({ cost_center: { from: null, to: "1010" } });
+    expect(auditRow.conflicts).toEqual(["Pořizovací cena: v aplikaci 250,00 Kč, v balíčku 100,00 Kč"]);
   });
 
   it("změna těsně před zápisem (podmíněný zápis) → „Položka se mezitím změnila“", async () => {
@@ -453,6 +474,8 @@ describe("applyBaselineBatch — založení a číselná řada", () => {
       status: "skladem",
       room_id: 1,
     });
+    // Unikátnost QR se ověřuje na spojení transakce.
+    expect(generateUniqueEqQrCode).toHaveBeenCalledWith(TX);
     expect(h.db.history).toHaveLength(1);
     expect(h.db.history[0]).toMatchObject({
       equipment_id: h.db.items[0].id,
@@ -535,12 +558,16 @@ describe("applyBaselineBatch — místnosti", () => {
     expect(h.db.history[0].protocol_number).toBeUndefined();
   });
 
-  it("inventární číslo v DB s mezerou se najde i v dávce", async () => {
-    h.db.items.push(item({ id: 1, asset_tag: "900 001" }));
-    const rows = [row({ rowNumber: 2, action: "umistit", assetTag: "900001", roomCode: "9001", date: "2026-09-30" })];
+  it("dávka čte celý snímek: číslo v DB s mezerou i s úzkou mezerou se najde", async () => {
+    h.db.items.push(item({ id: 1, asset_tag: "900 001" }), item({ id: 2, asset_tag: "900\u2009002" }));
+    const rows = [
+      row({ rowNumber: 2, action: "umistit", assetTag: "900001", roomCode: "9001", date: "2026-09-30" }),
+      row({ rowNumber: 3, action: "umistit", assetTag: "900002", roomCode: "9001", date: "2026-09-30" }),
+    ];
     const res = await applyBaselineBatch(TX, rows, USER, FILE);
-    expect(res.applied.map((r) => r.rowNumber)).toEqual([2]);
+    expect(res.applied.map((r) => r.rowNumber)).toEqual([2, 3]);
     expect(find(1).room_id).toBe(1);
+    expect(find(2).room_id).toBe(1);
   });
 });
 
@@ -554,7 +581,7 @@ describe("applyBaselineBatch — kusy a vyřazení", () => {
   });
 
   it("vyradit: stav, datum, důvod, doklad; audit nese skutečné staré hodnoty", async () => {
-    h.db.items.push(item({ id: 1, asset_tag: "900001", disposal_reason: "Starý text" }));
+    h.db.items.push(item({ id: 1, asset_tag: "900001", disposal_document: "  " }));
     const rows = [
       row({ rowNumber: 2, action: "vyradit", assetTag: "900001", date: "2026-09-30", reason: "Nefunkční", document: "Protokol 1" }),
     ];
@@ -567,10 +594,35 @@ describe("applyBaselineBatch — kusy a vyřazení", () => {
       disposal_reason: "Nefunkční",
       disposal_document: "Protokol 1",
     });
-    expect(res.applied[0].changes.disposal_reason).toEqual({ from: "Starý text", to: "Nefunkční" });
-    expect(res.applied[0].changes.disposal_document).toEqual({ from: null, to: "Protokol 1" });
+    expect(res.applied[0].changes.disposal_reason).toEqual({ from: null, to: "Nefunkční" });
+    expect(res.applied[0].changes.disposal_document).toEqual({ from: "  ", to: "Protokol 1" });
     const auditRows = (h.db.audit[0].params.detail as { rows: { changes: Record<string, unknown> }[] }).rows;
-    expect(auditRows[0].changes.disposal_reason).toEqual({ from: "Starý text", to: "Nefunkční" });
+    expect(auditRows[0].changes.disposal_document).toEqual({ from: "  ", to: "Protokol 1" });
+  });
+
+  it("vyradit s jiným neprázdným důvodem v aplikaci → přeskočeno s názvem pole, nic nezapsáno", async () => {
+    h.db.items.push(item({ id: 1, asset_tag: "900001", disposal_reason: "Starý text" }));
+    const rows = [row({ rowNumber: 2, action: "vyradit", assetTag: "900001", date: "2026-09-30", reason: "Nefunkční" })];
+
+    const res = await applyBaselineBatch(TX, rows, USER, FILE);
+
+    expect(res.applied).toEqual([]);
+    expect(res.skipped).toEqual([{ rowNumber: 2, reason: "Důvod vyřazení: v aplikaci Starý text, v balíčku Nefunkční" }]);
+    expect(find(1)).toMatchObject({ status: "skladem", disposal_reason: "Starý text", disposed_at: null });
+    expect(tx.equipment_items.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("vyradit: důvod zapsaný těsně před zápisem → „Položka se mezitím změnila“, nepřepíše se", async () => {
+    h.db.items.push(item({ id: 1, asset_tag: "900001" }));
+    h.hooks.beforeUpdateMany = () => {
+      find(1).disposal_reason = "Mezitím zadaný";
+    };
+    const rows = [row({ rowNumber: 2, action: "vyradit", assetTag: "900001", date: "2026-09-30", reason: "Nefunkční" })];
+
+    const res = await applyBaselineBatch(TX, rows, USER, FILE);
+
+    expect(res.skipped).toEqual([{ rowNumber: 2, reason: "Položka se mezitím změnila" }]);
+    expect(find(1)).toMatchObject({ status: "skladem", disposal_reason: "Mezitím zadaný" });
   });
 
   it("doplnit a vyradit téže položky: doplnění proběhne dřív (pořadí akcí)", async () => {
@@ -582,7 +634,7 @@ describe("applyBaselineBatch — kusy a vyřazení", () => {
     expect(sortBaselineRowsForApply(rows).map((r) => r.rowNumber)).toEqual([3, 2]);
 
     const res = await applyBaselineImport(rows, all(rows), USER, FILE);
-    expect(res).toEqual({ applied: 2, skipped: [], failedBatch: null });
+    expect(res).toEqual({ applied: 2, skipped: [], partial: [], failedBatch: null });
     expect(find(1)).toMatchObject({ purchase_price: "80.00", status: "vyřazeno" });
   });
 });
@@ -623,6 +675,7 @@ describe("audit a dávky", () => {
 
     expect(res.failedBatch).toBe(1);
     expect(res.applied).toBe(0);
+    expect(res.partial).toEqual([]);
     expect(res.skipped).toEqual([{ rowNumber: 2, reason: "Neprovedeno — zápis se zastavil na chybě v dávce 1" }]);
     expect(find(1).purchase_price).toBeNull();
   });

@@ -1,25 +1,23 @@
 /**
  * Převzetí stavu majetku — načtení snímku DB pro plánovač (`planBaselineImport`).
- * Náhled čte celý snímek; zápis (apply.ts) ho čte znovu uvnitř transakce, zúžený na
- * inventární čísla dávky, a řadu předá zamčenou (`lockAssetTagSeries` jako první příkaz).
+ * Náhled i zápis čtou celý snímek (evidence má řádově tisíc položek); zápis (apply.ts) ho
+ * čte znovu uvnitř každé dávky a řadu předá zamčenou (`lockAssetTagSeries` jako první příkaz).
+ * Celý snímek = párování podle normalizovaného čísla (mezery, velikost písmen) je stejné
+ * v náhledu i v zápisu.
  */
 
 import type { Prisma } from "@prisma/client";
 import type { PrismaTransactionClient } from "@/lib/db";
 import { maxSeriesTagInDb, readAssetTagSeries, type AssetTagSeries } from "@/lib/equipment/asset-number";
-import { normalizeAssetTagKey } from "@/lib/equipment/price-import";
 import { baselineImportMarker } from "./plan";
 import type { BaselineDbContext, BaselineDbItem } from "./types";
 
 /** Začátek značky `[import:<Zdroj>]` (formát drží `baselineImportMarker`). */
 const IMPORT_MARKER_PREFIX = baselineImportMarker("").slice(0, -1);
 
-/**
- * Bílé znaky, které `normalizeAssetTagKey` z čísla odstraní. Číslo uložené v zobrazovacím
- * tvaru („100 001“) se v DB podle normalizovaného klíče nenajde — položky s mezerou v čísle
- * se proto načtou vždy a spáruje je až plánovač.
- */
-const TAG_WHITESPACE = [" ", " ", " ", "\t", "\n", "\r"];
+const ITEMS_WHERE: Prisma.equipment_itemsWhereInput = {
+  OR: [{ asset_tag: { not: null } }, { origin_note: { startsWith: IMPORT_MARKER_PREFIX } }],
+};
 
 const ITEM_SELECT = {
   id: true,
@@ -37,6 +35,8 @@ const ITEM_SELECT = {
   supplier: true,
   origin_note: true,
   disposed_at: true,
+  disposal_reason: true,
+  disposal_document: true,
   equipment_assignments: { where: { returned_at: null }, select: { id: true }, take: 1 },
 } satisfies Prisma.equipment_itemsSelect;
 
@@ -48,40 +48,19 @@ function priceText(v: { toFixed(digits: number): string } | string | null): stri
   return typeof v === "string" ? v : v.toFixed(2);
 }
 
-function itemsWhere(assetTags: string[] | undefined): Prisma.equipment_itemsWhereInput {
-  const marked: Prisma.equipment_itemsWhereInput = { origin_note: { startsWith: IMPORT_MARKER_PREFIX } };
-  if (!assetTags) return { OR: [{ asset_tag: { not: null } }, marked] };
-  const tags = new Set<string>();
-  for (const t of assetTags) {
-    const raw = t.trim();
-    if (raw) tags.add(raw);
-    const key = normalizeAssetTagKey(t);
-    if (key) tags.add(key);
-  }
-  return {
-    OR: [
-      ...(tags.size ? [{ asset_tag: { in: [...tags] } }] : []),
-      ...TAG_WHITESPACE.map((ch) => ({ asset_tag: { contains: ch } })),
-      marked,
-    ],
-  };
-}
-
 /**
- * Snímek DB pro plán: položky s inventárním číslem nebo se značkou importu (s otevřeným
- * přiřazením), místnosti, aktivní skupiny, řada a nejvyšší číslo řady (i z fondu QR).
+ * Snímek DB pro plán: všechny položky s inventárním číslem nebo se značkou importu (s otevřeným
+ * přiřazením, důvodem a dokladem vyřazení), místnosti, aktivní skupiny, řada a nejvyšší číslo
+ * řady (i z fondu QR).
  *
- * - `assetTags` zúží položky na čísla dávky (+ všechny se značkou importu a s mezerou v čísle).
- *   Kontrolní součty (`computeBaselineTotals`) potřebují celý snímek — náhled ho nezužuje.
- * - `options.series` = řada už zamčená volajícím (`lockAssetTagSeries`) uvnitř zápisové
- *   transakce; jinak se jen přečte (`readAssetTagSeries`).
+ * `options.series` = řada už zamčená volajícím (`lockAssetTagSeries`) uvnitř zápisové
+ * transakce; jinak se jen přečte (`readAssetTagSeries`).
  */
 export async function loadBaselineContext(
   db: PrismaTransactionClient,
-  assetTags?: string[],
   options?: { series: AssetTagSeries | null }
 ): Promise<BaselineDbContext> {
-  const rows = await db.equipment_items.findMany({ where: itemsWhere(assetTags), select: ITEM_SELECT });
+  const rows = await db.equipment_items.findMany({ where: ITEMS_WHERE, select: ITEM_SELECT });
   const items: BaselineDbItem[] = rows.map((r) => ({
     id: r.id,
     asset_tag: r.asset_tag,
@@ -98,6 +77,8 @@ export async function loadBaselineContext(
     supplier: r.supplier,
     origin_note: r.origin_note,
     disposed_at: isoDate(r.disposed_at),
+    disposal_reason: r.disposal_reason,
+    disposal_document: r.disposal_document,
     hasOpenAssignment: r.equipment_assignments.length > 0,
   }));
 

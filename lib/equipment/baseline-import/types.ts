@@ -61,6 +61,9 @@ export type BaselineDbItem = {
   supplier: string | null;
   origin_note: string | null;
   disposed_at: string | null;
+  /** Důvod a doklad vyřazení v DB; `vyradit` je doplní jen do prázdného (chybí = prázdné). */
+  disposal_reason?: string | null;
+  disposal_document?: string | null;
   hasOpenAssignment: boolean;
 };
 

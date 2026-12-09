@@ -244,6 +244,29 @@ describe("planBaselineImport — vyradit (Review Focus 4)", () => {
     expect(r.conflicts[0]).toContain("Počet kusů");
     expect(plan1(row({ ...base, quantity: 3 }), ctx([item({ id: 1, asset_tag: "900001", quantity: 3 })])).state).toBe("apply");
   });
+
+  it("jiný neprázdný důvod / doklad v aplikaci → conflict s názvem pole, nic se nepřepíše", () => {
+    const r = plan1(
+      row(base),
+      ctx([item({ id: 1, asset_tag: "900001", disposal_reason: "jiný důvod", disposal_document: "Protokol X" })])
+    );
+    expect(r.state).toBe("conflict");
+    expect(r.changes).toEqual({});
+    expect(r.conflicts).toEqual([
+      "Důvod vyřazení: v aplikaci jiný důvod, v balíčku nefunkční",
+      "Doklad k vyřazení: v aplikaci Protokol X, v balíčku Protokol T",
+    ]);
+  });
+
+  it("stejný důvod v aplikaci → bez změny pole; prázdný („  “) → doplní se se skutečnou starou hodnotou", () => {
+    const r = plan1(
+      row(base),
+      ctx([item({ id: 1, asset_tag: "900001", disposal_reason: " nefunkční ", disposal_document: "  " })])
+    );
+    expect(r.state).toBe("apply");
+    expect(r.changes.disposal_reason).toBeUndefined();
+    expect(r.changes.disposal_document).toEqual({ from: "  ", to: "Protokol T" });
+  });
 });
 
 describe("planBaselineImport — zalozit (Review Focus 1, 5)", () => {

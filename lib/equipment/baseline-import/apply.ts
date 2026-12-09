@@ -24,12 +24,22 @@ export const BASELINE_BATCH_SIZE = 200;
 export const BASELINE_DEFAULT_TRANSFER_NOTE = "Inventura k 30. 9. 2026";
 const CREATE_TRANSFER_NOTE = "Založeno převzetím stavu";
 const CHANGED = "Položka se mezitím změnila";
+const PARTIAL_PREFIX = "Částečně provedeno — ";
 const TX_OPTIONS = { maxWait: 10000, timeout: 60000 };
 const MAX_ATTEMPTS = 3;
 
 export type BaselineSkipped = { rowNumber: number; reason: string };
-export type BaselineBatchResult = { applied: BaselinePlanRow[]; skipped: BaselineSkipped[] };
-export type BaselineImportResult = { applied: number; skipped: BaselineSkipped[]; failedBatch: number | null };
+/**
+ * `partial` = provedené řádky, u kterých plán v transakci i tak hlásí rozpor (např. `doplnit`
+ * doplnil prázdná pole, ale jiné pole má mezitím v aplikaci jinou hodnotu, která se nepřepsala).
+ */
+export type BaselineBatchResult = { applied: BaselinePlanRow[]; skipped: BaselineSkipped[]; partial: BaselineSkipped[] };
+export type BaselineImportResult = {
+  applied: number;
+  skipped: BaselineSkipped[];
+  partial: BaselineSkipped[];
+  failedBatch: number | null;
+};
 
 /**
  * Pořadí provádění: doplnění a opravy před vyřazením, aby `doplnit` téže položky
@@ -135,19 +145,24 @@ async function applyQuantity({ tx }: Ctx, row: BaselinePlanRow, itemId: number):
   return res.count === 1;
 }
 
-type DisposalNow = { disposal_reason: string | null; disposal_document: string | null };
+/** Důvod a doklad vyřazení: zapisuje se jen to, co plán doplňuje do prázdného. */
+const DISPOSAL_FIELDS = ["disposal_reason", "disposal_document"] as const;
 
 /**
  * Vyřazení celé položky: jen aktivní (ne vyřazená, přiřazená ani v servisu), bez otevřeného
- * přiřazení a se stejným počtem kusů. Změny pro audit nesou skutečné staré hodnoty z DB.
+ * přiřazení a se stejným počtem kusů. Důvod a doklad jen do prázdného — podmínka drží
+ * hodnotu, kterou plán v transakci viděl (`changes.*.from` = skutečná stará hodnota pro audit).
  */
-async function applyDispose(
-  { tx }: Ctx,
-  row: BaselinePlanRow,
-  itemId: number,
-  now: DisposalNow | undefined
-): Promise<boolean> {
-  if (!now || !row.date) return false;
+async function applyDispose({ tx }: Ctx, row: BaselinePlanRow, itemId: number): Promise<boolean> {
+  if (!row.date) return false;
+  const fieldGuards: Prisma.equipment_itemsWhereInput[] = [];
+  const fieldData: Record<string, string> = {};
+  for (const field of DISPOSAL_FIELDS) {
+    const change = row.changes[field];
+    if (!change) continue;
+    fieldGuards.push({ [field]: change.from });
+    fieldData[field] = String(change.to);
+  }
   const res = await tx.equipment_items.updateMany({
     where: {
       id: itemId,
@@ -168,23 +183,18 @@ async function applyDispose(
           ],
         },
         { equipment_assignments: { none: { returned_at: null } } },
-        { disposal_reason: now.disposal_reason },
-        { disposal_document: now.disposal_document },
+        ...fieldGuards,
         ...(row.quantity != null ? [{ quantity: row.quantity }] : []),
       ],
     },
     data: {
       status: EQUIPMENT_ITEM_STATUS.VYRAZENO,
       disposed_at: toDate(row.date),
-      ...(row.reason ? { disposal_reason: row.reason } : {}),
-      ...(row.document ? { disposal_document: row.document } : {}),
+      ...fieldData,
       updated_at: new Date(),
     },
   });
-  if (res.count !== 1) return false;
-  if (row.changes.disposal_reason) row.changes.disposal_reason.from = now.disposal_reason;
-  if (row.changes.disposal_document) row.changes.disposal_document.from = now.disposal_document;
-  return true;
+  return res.count === 1;
 }
 
 async function applyCreate(
@@ -202,7 +212,7 @@ async function applyCreate(
   }
   if (!row.name || row.categoryId == null) throw new Error("Převzetí stavu: založení bez názvu nebo skupiny");
 
-  const qrCode = await generateUniqueEqQrCode();
+  const qrCode = await generateUniqueEqQrCode(tx);
   const created = await tx.equipment_items.create({
     data: {
       name: row.name,
@@ -254,8 +264,7 @@ export async function applyBaselineBatch(
 ): Promise<BaselineBatchResult> {
   const creates = rows.some((r) => r.action === "zalozit");
   const series = creates ? await lockAssetTagSeries(tx) : undefined;
-  const tags = rows.map((r) => r.assetTag).filter((t): t is string => t != null);
-  const ctx = await loadBaselineContext(tx, tags, series !== undefined ? { series } : undefined);
+  const ctx = await loadBaselineContext(tx, series !== undefined ? { series } : undefined);
   const plan = planBaselineImport(rows, ctx);
 
   const applied: BaselinePlanRow[] = [];
@@ -269,18 +278,6 @@ export async function applyBaselineBatch(
   const untagged = todo.filter((r) => r.action === "zalozit" && !r.assetTag);
   const newTags = untagged.length ? await allocateAssetTags(tx, untagged.length) : [];
   const tagFor = new Map(untagged.map((r, i) => [r.rowNumber, newTags[i]]));
-
-  const disposeIds = todo.filter((r) => r.action === "vyradit" && r.itemId != null).map((r) => r.itemId!);
-  const disposalNow = new Map<number, DisposalNow>(
-    disposeIds.length
-      ? (
-          await tx.equipment_items.findMany({
-            where: { id: { in: disposeIds } },
-            select: { id: true, disposal_reason: true, disposal_document: true },
-          })
-        ).map((i) => [i.id, { disposal_reason: i.disposal_reason, disposal_document: i.disposal_document }])
-      : []
-  );
 
   const c: Ctx = { tx, userId };
   for (const row of todo) {
@@ -298,7 +295,7 @@ export async function applyBaselineBatch(
       if (itemId == null) throw new Error("Převzetí stavu: řádek bez položky");
       if (row.action === "doplnit") ok = await applyFill(c, row, itemId);
       else if (row.action === "kusy") ok = await applyQuantity(c, row, itemId);
-      else if (row.action === "vyradit") ok = await applyDispose(c, row, itemId, disposalNow.get(itemId));
+      else if (row.action === "vyradit") ok = await applyDispose(c, row, itemId);
       else if (row.roomId != null && row.moveKind === "place") ok = await applyPlace(c, row, itemId, row.roomId);
       else if (row.roomId != null && row.moveKind === "move") ok = await applyMove(c, row, itemId, row.roomId);
       else ok = false;
@@ -318,14 +315,24 @@ export async function applyBaselineBatch(
         detail: {
           fileName,
           counts: { applied: counts, skipped: skipped.length },
-          rows: applied.map((r) => ({ rowNumber: r.rowNumber, action: r.action, itemId: r.itemId, changes: r.changes })),
+          rows: applied.map((r) => ({
+            rowNumber: r.rowNumber,
+            action: r.action,
+            itemId: r.itemId,
+            changes: r.changes,
+            ...(r.conflicts.length ? { conflicts: r.conflicts } : {}),
+          })),
         },
       },
       tx
     );
   }
   skipped.sort((a, b) => a.rowNumber - b.rowNumber);
-  return { applied, skipped };
+  const partial = applied
+    .filter((r) => r.conflicts.length > 0)
+    .map((r) => ({ rowNumber: r.rowNumber, reason: `${PARTIAL_PREFIX}${r.conflicts.join("; ")}` }))
+    .sort((a, b) => a.rowNumber - b.rowNumber);
+  return { applied, skipped, partial };
 }
 
 /**
@@ -346,19 +353,22 @@ export async function applyBaselineImport(
 
   let applied = 0;
   const skipped: BaselineSkipped[] = [];
+  const partial: BaselineSkipped[] = [];
+  const byRow = (a: BaselineSkipped, b: BaselineSkipped) => a.rowNumber - b.rowNumber;
   for (let b = 0; b < batches.length; b++) {
     try {
       const res = await runBatch(batches[b], userId, fileName);
       applied += res.applied.length;
       skipped.push(...res.skipped);
+      partial.push(...res.partial);
     } catch (e) {
       console.error(`Převzetí stavu: dávka ${b + 1} selhala`, e);
       const reason = `Neprovedeno — zápis se zastavil na chybě v dávce ${b + 1}`;
       for (const rest of batches.slice(b)) for (const r of rest) skipped.push({ rowNumber: r.rowNumber, reason });
-      return { applied, skipped, failedBatch: b + 1 };
+      return { applied, skipped: skipped.sort(byRow), partial: partial.sort(byRow), failedBatch: b + 1 };
     }
   }
-  return { applied, skipped, failedBatch: null };
+  return { applied, skipped: skipped.sort(byRow), partial: partial.sort(byRow), failedBatch: null };
 }
 
 /** Dávka v transakci; souběh při přidělování čísel / deadlock → celou dávku zopakovat. */

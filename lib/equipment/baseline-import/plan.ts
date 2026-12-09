@@ -186,13 +186,23 @@ function planDispose(row: BaselineRow, item: BaselineDbItem): Outcome {
     conflicts.push(`Počet kusů: v aplikaci ${item.quantity}, v balíčku ${row.quantity} — částečné vyřazení se nedělá`);
   }
   if (!row.date) conflicts.push("Chybí datum vyřazení");
+  // Důvod a doklad se doplňují jen do prázdného; jiná neprázdná hodnota = konflikt.
+  const fills: Changes = {};
+  const fields: [string, string, string | null, string | null | undefined][] = [
+    ["disposal_reason", "Důvod vyřazení", row.reason, item.disposal_reason],
+    ["disposal_document", "Doklad k vyřazení", row.document, item.disposal_document],
+  ];
+  for (const [field, label, pkg, db] of fields) {
+    if (isEmpty(pkg)) continue;
+    if (isEmpty(db)) fills[field] = { from: db ?? null, to: pkg };
+    else if (db!.trim() !== pkg!.trim()) conflicts.push(`${label}: v aplikaci ${db!.trim()}, v balíčku ${pkg!.trim()}`);
+  }
   if (conflicts.length) return { state: "conflict", conflicts };
   const changes: Changes = {
     status: { from: item.status, to: EQUIPMENT_ITEM_STATUS.VYRAZENO },
     disposed_at: { from: item.disposed_at, to: row.date },
+    ...fills,
   };
-  if (row.reason) changes.disposal_reason = { from: null, to: row.reason };
-  if (row.document) changes.disposal_document = { from: null, to: row.document };
   return { state: "apply", changes };
 }
 
