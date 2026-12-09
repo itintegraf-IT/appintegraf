@@ -94,8 +94,10 @@ v Excelu. Podklady jsou obecně:
    - **Beze změny** — už je hotovo (např. po předchozím nahrání); ukazuje se jen v počtech,
    - **Konflikt** — řádek nejde provést nebo by přepsal jiný údaj (viz níže),
    - **K rozhodnutí** — řádky `rozhodnout`.
-3. Projděte **Souhrn po akcích**, **Kontrolní součty**, **Konflikty**, **K rozhodnutí** a **Chyby řádků**
-   (tabulky ukazují nejvýš prvních 1 000 řádků; zbytek najdete v souboru podle čísla řádku).
+3. Projděte **Souhrn po akcích**, **Kontrolní součty**, **Konflikty**, **Provede se částečně**, **K rozhodnutí**
+   a **Chyby řádků** (tabulky ukazují nejvýš prvních 1 000 řádků; zbytek najdete v souboru podle čísla řádku).
+   **Provede se částečně** jsou řádky Provede se, u kterých se doplní jen prázdná pole a jiný údaj v aplikaci se
+   od balíčku liší (zůstane) — důvod je u řádku; rozpor můžete vyřešit ještě před provedením.
 
 ### 3. Provedení vybraných
 
@@ -106,7 +108,10 @@ v Excelu. Podklady jsou obecně:
    se od náhledu změnila, se přeskočí.
 4. Výsledek ukáže počty **provedeno / přeskočeno / částečně provedeno**, kontrolní součty po provedení a tlačítko
    **Stáhnout neprovedené řádky (Excel)** (řádek, akce, inventární číslo, název, důvod). Náhled se pak načte znovu —
-   provedené řádky v něm jsou Beze změny.
+   provedené řádky v něm jsou Beze změny. Když se nový náhled nenačte, hláška o výsledku provedení zůstane a chyba
+   náhledu se připíše pod ni; náhled pak načtěte znovu tlačítkem.
+5. Dvě akce nad toutéž položkou v jednom balíčku (např. dvě opravy kusů, nebo oprava kusů a vyřazení) se navzájem
+   nepřepíšou: druhá se přeskočí s důvodem „Položku už změnil jiný řádek balíčku (řádek N)“.
 
 Pořadí zápisu: doplnění → opravy kusů → první umístění → přesuny → založení → vyřazení.
 
@@ -115,8 +120,10 @@ Pořadí zápisu: doplnění → opravy kusů → první umístění → přesun
 - **Nic se nepřepisuje.** Doplňuje se jen prázdné pole; jiná hodnota, kterou už někdo v aplikaci zadal, zůstane
   a řádek je Konflikt (nebo Částečně provedeno, viz níže).
 - **Historie umístění** u prvního umístění, přesunu a založení s místností nese **datum ze sloupce `Datum`**
-  (rozvahový den), ne den importu; poznámka je `Poznámka` řádku, jinak „Inventura k 30. 9. 2026“. Přesun má číslo
-  protokolu jako každý jiný přesun.
+  (rozvahový den), ne den importu. U prvního umístění a přesunu je poznámka `Poznámka` řádku, jinak „Inventura
+  k 30. 9. 2026“; přesun má číslo protokolu jako každý jiný přesun. U **založené položky s místností** je poznámka
+  vždy „Založeno převzetím stavu“ (`Poznámka` řádku jde do Původu záznamu) a bez vyplněného `Datum` dostane historie
+  **čas importu** — u `zalozit` s kódem místnosti proto `Datum` vyplňte.
 - **Vyřazení:** stav vyřazeno, datum vyřazení = `Datum`, důvod a doklad (jen do prázdného).
 - **Založená položka** je skladem, dostane QR kód a v poli **Původ záznamu** (v detailu položky, vidí jen správa
   evidence) má na prvním řádku značku `[import:<Zdroj>]` a pod ní text z `Poznámka`. Značku neupravujte — podle ní
@@ -130,8 +137,8 @@ Hodnota položky = cena za kus × počet kusů. Počítá se jen **drobný majet
 | Řádek | Význam |
 |---|---|
 | **Referenční stav** | počet a součet řádků `doplnit` a `zalozit` s účtem `501700` a cenou (cena × `Ks`, bez `Ks` 1 kus) — co říká účetní evidence a podklady k zařazení |
-| **Po provedení** | aktivní drobný majetek v aplikaci, jak bude vypadat po provedení **všech** řádků Provede se (v náhledu simulace, po provedení skutečný stav) |
-| **Rozdíl z inventury** | opravy kusů × cena za kus — přebytky a manka z inventury |
+| **Po provedení** | aktivní drobný majetek v aplikaci — v náhledu jak bude vypadat po provedení **všech** řádků Provede se (simulace), po provedení skutečný stav v aplikaci (nevybrané a nezapsané řádky se nepočítají) |
+| **Rozdíl z inventury** | (nové − původní ks) × cena za kus položky — přebytky a manka z inventury; počítají se opravy kusů, které už v aplikaci jsou (Beze změny), a v náhledu i ty, které se provedou (Provede se) |
 | **Nové bez ceny** | počet zakládaných položek bez ceny (nálezy čekající na účtárnu) |
 | **Mimo balíček** | aktivní drobný majetek v aplikaci, o kterém balíček vůbec nemluví |
 
@@ -180,9 +187,11 @@ Postupujte vždy **lokálně → test → produkce** a na každém prostředí z
 
 1. **Lokálně na kopii databáze** (`appintegraf_test` v AMPPS): migrace `npm run db:equipment-migrate`, pak
    `npx prisma generate` a restart běžícího dev serveru; nastavit číselnou řadu; náhled, provedení, kontrolní součty.
-2. **Test server:** záloha databáze, nasazení, migrace, nastavení řady, import, kontrola.
-3. **Produkce:** domluvit se s **Michalem** (spravuje server a nasazení), **záloha `mysqldump`** před nasazením,
-   nasazení, migrace, nastavení řady, import, kontrolní součty a předání seznamu K rozhodnutí správci majetku.
+2. **Test server:** záloha databáze → (při prvním nasazení Majetku na server) ruční migrace **před** nasazením →
+   nasazení (další migrace spustí deploy skript sám) → ověření sloupců → nastavení řady → import → kontrola.
+3. **Produkce:** domluvit se s **Michalem** (spravuje server a nasazení) → **záloha `mysqldump`** → (při prvním
+   nasazení Majetku na server) ruční migrace **před** nasazením → nasazení → ověření sloupců → nastavení řady →
+   import → kontrolní součty → předání seznamu K rozhodnutí správci majetku.
 
 **Migrace:** sloupce pro datum zařazení, středisko, účet, doklad k vyřazení a původ záznamu přidává migrace
 `*_equipment_baseline_fields` (jen přidává, spustit opakovaně je bezpečné). Běžně ji spouští deploy skript sám.
