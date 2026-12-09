@@ -10,6 +10,7 @@ import {
 } from "@/lib/iml/order-pdf/registry";
 import {
   buildProductCodeIndexes,
+  enrichParsedItemFromProduct,
   matchProductByCodes,
   productLabel,
 } from "@/lib/iml/order-pdf/product-match";
@@ -97,28 +98,39 @@ async function handlePreview(req: NextRequest): Promise<NextResponse> {
       customer_id: true,
     },
   });
-  const indexes = buildProductCodeIndexes(products);
+  const indexes = buildProductCodeIndexes(
+    products,
+    suggestedCustomer?.id ?? null
+  );
+  const preferredIndexes = suggestedCustomer
+    ? buildProductCodeIndexes(
+        products.filter((p) => p.customer_id === suggestedCustomer.id)
+      )
+    : null;
 
   const items: PreviewItem[] = parsed.items.map((it) => {
-    const { product: matched, matchedBy } = matchProductByCodes(indexes, [
-      it.customerMaterialNo,
-      it.yourMaterialNo,
-    ]);
+    const { product: matched, matchedBy } = matchProductByCodes(
+      indexes,
+      [it.customerMaterialNo, it.yourMaterialNo],
+      preferredIndexes
+    );
+
+    const enriched = enrichParsedItemFromProduct(it, matched);
 
     if (!matched) {
       warnings.push(
-        `Položka ${it.itemNo} (${it.description}): produkt nenalezen podle kódu klienta` +
-          `${it.customerMaterialNo ? ` "${it.customerMaterialNo}"` : ""}` +
-          `${it.yourMaterialNo ? ` ani kódu IG "${it.yourMaterialNo}"` : ""}.`
+        `Položka ${enriched.itemNo} (${enriched.description}): produkt nenalezen podle kódu klienta` +
+          `${enriched.customerMaterialNo ? ` "${enriched.customerMaterialNo}"` : ""}` +
+          `${enriched.yourMaterialNo ? ` ani kódu IG "${enriched.yourMaterialNo}"` : ""}.`
       );
     }
-    if (it.quantity == null) {
+    if (enriched.quantity == null) {
       warnings.push(
-        `Položka ${it.itemNo}${it.description ? ` (${it.description})` : ""}: chybí množství — zkontrolujte PDF.`
+        `Položka ${enriched.itemNo}${enriched.description ? ` (${enriched.description})` : ""}: chybí množství — zkontrolujte PDF.`
       );
     }
     return {
-      ...it,
+      ...enriched,
       productId: matched?.id ?? null,
       productLabel: matched ? productLabel(matched) : null,
       matchedBy,

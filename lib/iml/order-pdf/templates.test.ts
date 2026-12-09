@@ -31,13 +31,79 @@ Cena IML, \tnákld \t1 130 000 ks - 0,44 \tkč \t/ set. IML etikety, \tprosím p
     expect(r.orderNumber).toBe("VO-2025-001969");
     expect(r.orderDate).toBe("2025-10-17");
     expect(r.items.length).toBeGreaterThanOrEqual(2);
-    expect(r.items[0].yourMaterialNo).toBe("18751");
+    expect(r.items[0].customerMaterialNo).toBe("18751");
+    expect(r.items[0].yourMaterialNo).toBeNull();
+    expect(r.items[0].itemNo).toBe("18751");
     expect(r.items[0].quantity).toBe(1000000);
     expect(r.items[0].price).toBe(0.33);
     expect(r.items[0].netAmount).toBe(330000);
-    expect(r.items[1].yourMaterialNo).toBe("17394");
+    expect(r.items[1].customerMaterialNo).toBe("17394");
+    expect(r.items[1].yourMaterialNo).toBeNull();
     expect(r.items[1].quantity).toBe(27000);
     expect(r.notes).toContain("PS Plasty");
+  });
+
+  it("VO Layout C: řádky bez IG v popisu páruje přes Číslo (kód klienta)", () => {
+    const text = `OBJEDNÁVKA \tVO-2026-002430
+Datum: \t08.12.2026
+PS PLASTY CZ s.r.o.
+Popis\tČíslo \tCena za jedn. \tCena celkem\tMnožství\tPožadované
+datum dodání
+18752 \tks\t275 000,00 \t0,2100 \t57 750,0000\t04.01.2027\tIML ZORBA, \tSmetanový jogurt bílý \t10%, \tMlékárna Stříbro
+na víčko \t2-stepé na kbelík kulatý \t1 080 ml, PP - \tbílé
+(08/25) AK1
+18743 \tks\t100 000,00 \t0,4190 \t41 900,0000\t04.01.2027\tIML Srdce Domova, \tSmetanový jogurt \t10%, \tMlékárna
+Stříbro na kbelík kulatý \t1 080 ml, PP, \ts ručkou \t, bez
+pojistky - \tbílý \t(09/25)
+18744 \tks\t100 000,00 \t0,2100 \t21 000,0000\t04.01.2027\tIML Srdce Domova, \tSmetanový jogurt \t10%, \tMlékárna
+Stříbro na víčko \t2-stepé na kbelík kulatý \t1 080 ml, PP -
+bílé \t(09/25)
+Cena celkem bez DPH
+121 050,00
+CZK
+Celkem s DPH`;
+
+    const r = parsePsPlastyOrderText(text);
+    expect(r.orderNumber).toBe("VO-2026-002430");
+    expect(r.items).toHaveLength(3);
+
+    expect(r.items[0].customerMaterialNo).toBe("18752");
+    expect(r.items[0].yourMaterialNo).toBeNull();
+    expect(r.items[0].itemNo).toBe("18752");
+    expect(r.items[0].quantity).toBe(275000);
+
+    expect(r.items[1].customerMaterialNo).toBe("18743");
+    expect(r.items[1].yourMaterialNo).toBeNull();
+    expect(r.items[1].itemNo).toBe("18743");
+    expect(r.items[1].quantity).toBe(100000);
+
+    expect(r.items[2].customerMaterialNo).toBe("18744");
+    expect(r.items[2].yourMaterialNo).toBeNull();
+    expect(r.items[2].itemNo).toBe("18744");
+    expect(r.items[2].quantity).toBe(100000);
+
+    expect(r.warnings.some((w) => /chybí Kód IG i kód klienta/i.test(w))).toBe(
+      false
+    );
+  });
+
+  it("Layout B bez IG v popisu stále vezme Číslo jako kód klienta", () => {
+    const text = `OBJEDNÁVKA VO-2026-002100
+Datum: 1.9.2026
+Popis Číslo Množství Cena za jedn. Cena bez DPH DPH Cena celkem:
+IML Srdce Domova, Smetanový jogurt 10%, Mlékárna Stříbro na víčko (09/25)
+18744
+100 000,00 ks
+0,21 21 000,00 21,00 0,00 21 000,00
+Cena celkem bez DPH
+21 000,00`;
+
+    const r = parsePsPlastyOrderText(text);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0].customerMaterialNo).toBe("18744");
+    expect(r.items[0].yourMaterialNo).toBeNull();
+    expect(r.items[0].itemNo).toBe("18744");
+    expect(r.items[0].quantity).toBe(100000);
   });
 
   it("parsuje layout B s Kódem IG v popisu a Číslem zákazníka", () => {
