@@ -517,7 +517,12 @@ export async function fieldManualFound(
   return ok({ line: toFieldLine(updated) });
 }
 
-/** Ověření řádků dokladem (inventura s `method "document"`): poznámka = doklad. */
+/**
+ * Ověření řádků dokladem (inventura s `method "document"`): poznámka = doklad. Ověřuje jen chybějící
+ * řádky; řádky už ověřené dokladem projdou beze změny (opakování po ztracené odpovědi nic nezdvojí),
+ * řádky zjištěné jinak (sken, ručně, navíc) se nepřepíší — vrátí se v `skippedLineIds`.
+ * Když z výběru nejde ověřit nic a nic není ověřené dokladem → 409.
+ */
 export async function fieldDocumentVerify(
   tx: Db,
   inv: FieldInventory,
@@ -536,48 +541,62 @@ export async function fieldDocumentVerify(
     return fail(400, "Některé vybrané řádky do této inventury nepatří.", "lineIds");
   }
 
-  const now = new Date();
-  await tx.equipment_inventory_lines.updateMany({
-    where: { id: { in: lineIds }, inventory_id: inv.id },
-    data: { line_status: "found", found_method: "document", notes: note, scanned_at: now, scanned_by: userId },
-  });
-  await logEquipmentAudit(
-    {
-      userId,
-      action: "inventory_document_verify",
-      tableName: "equipment_inventory_lines",
-      oldValues: {
-        lines: Object.fromEntries(
-          lines.map((l) => [
-            l.id,
-            {
-              line_status: l.line_status,
-              found_method: l.found_method,
-              notes: l.notes,
-              scanned_at: l.scanned_at,
-              scanned_by: l.scanned_by,
-            },
-          ])
-        ),
+  const toVerify = lines.filter((l) => l.line_status === "missing");
+  const alreadyVerified = lines.filter((l) => l.line_status === "found" && l.found_method === "document");
+  const skippedLineIds = lines
+    .filter((l) => !toVerify.includes(l) && !alreadyVerified.includes(l))
+    .map((l) => l.id)
+    .sort((a, b) => a - b);
+  if (toVerify.length === 0 && alreadyVerified.length === 0) {
+    return fail(409, "Vybrané položky už jsou zjištěné jinak — dokladem jde ověřit jen chybějící.");
+  }
+
+  const verifyIds = toVerify.map((l) => l.id).sort((a, b) => a - b);
+  if (verifyIds.length > 0) {
+    const now = new Date();
+    await tx.equipment_inventory_lines.updateMany({
+      where: { id: { in: verifyIds }, inventory_id: inv.id, line_status: "missing" },
+      data: { line_status: "found", found_method: "document", notes: note, scanned_at: now, scanned_by: userId },
+    });
+    await logEquipmentAudit(
+      {
+        userId,
+        action: "inventory_document_verify",
+        tableName: "equipment_inventory_lines",
+        oldValues: {
+          lines: Object.fromEntries(
+            toVerify.map((l) => [
+              l.id,
+              {
+                line_status: l.line_status,
+                found_method: l.found_method,
+                notes: l.notes,
+                scanned_at: l.scanned_at,
+                scanned_by: l.scanned_by,
+              },
+            ])
+          ),
+        },
+        detail: {
+          inventoryId: inv.id,
+          lineIds: verifyIds,
+          skippedLineIds,
+          line_status: "found",
+          found_method: "document",
+          notes: note,
+          scanned_at: now,
+          scanned_by: userId,
+        },
       },
-      detail: {
-        inventoryId: inv.id,
-        lineIds,
-        line_status: "found",
-        found_method: "document",
-        notes: note,
-        scanned_at: now,
-        scanned_by: userId,
-      },
-    },
-    tx
-  );
-  const updated = await tx.equipment_inventory_lines.findMany({
-    where: { id: { in: lineIds }, inventory_id: inv.id },
+      tx
+    );
+  }
+  const verified = await tx.equipment_inventory_lines.findMany({
+    where: { id: { in: [...verifyIds, ...alreadyVerified.map((l) => l.id)] }, inventory_id: inv.id },
     include: LINE_INCLUDE,
     orderBy: { id: "asc" },
   });
-  return ok({ lines: updated.map(toFieldLine) });
+  return ok({ lines: verified.map(toFieldLine), skippedLineIds });
 }
 
 /**

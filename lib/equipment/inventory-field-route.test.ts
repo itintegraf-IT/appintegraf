@@ -615,6 +615,49 @@ describe("document_verify", () => {
     });
   });
 
+  // R28: dokladem jen chybějící řádky; už ověřené dokladem projdou beze změny (opakování po ztracené odpovědi).
+  it("už zjištěný řádek (sken / navíc) se přeskočí a nahlásí, chybějící se ověří", async () => {
+    Object.assign(line(12), { line_status: "unexpected", found_room_id: ROOM_A, found_method: "scan", scanned_by: 1 });
+    tables.equipment_inventory_lines.push({
+      id: 13, inventory_id: 60, equipment_id: 105, expected_room_id: ROOM_B, expected_qty: 1, line_status: "extra",
+      found_room_id: ROOM_A, found_method: "scan", scanned_at: null, scanned_by: 1, counted_qty: null, notes: null,
+    });
+    const res = await call({ action: "document_verify", lineIds: [11, 12, 13], note: "Faktura 2026/15" }, 60);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.lines.map((l: { id: number }) => l.id)).toEqual([11]);
+    expect(body.skippedLineIds).toEqual([12, 13]);
+    expect(line(11)).toMatchObject({ line_status: "found", found_method: "document" });
+    expect(line(12)).toMatchObject({ line_status: "unexpected", found_method: "scan", found_room_id: ROOM_A, notes: null });
+    expect(line(13)).toMatchObject({ line_status: "extra", found_method: "scan", notes: null });
+    expect(audit.mock.calls[0][0].detail).toMatchObject({ lineIds: [11] });
+    expect(Object.keys(audit.mock.calls[0][0].oldValues.lines)).toEqual(["11"]);
+  });
+
+  it("všechny vybrané řádky už zjištěné jinak → 409 a nic se nezmění", async () => {
+    Object.assign(line(11), { line_status: "found", found_method: "manual", found_room_id: null });
+    const res = await call({ action: "document_verify", lineIds: [11], note: "Doklad" }, 60);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("Vybrané položky už jsou zjištěné jinak — dokladem jde ověřit jen chybějící.");
+    expect(line(11)).toMatchObject({ found_method: "manual", notes: null });
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("opakované ověření už ověřených dokladem → 200 bez nového zápisu a auditu", async () => {
+    await call({ action: "document_verify", lineIds: [11, 12], note: "Faktura 2026/15" }, 60);
+    const firstAt = line(11).scanned_at;
+    audit.mockClear();
+    tx.equipment_inventory_lines.updateMany.mockClear();
+    const res = await call({ action: "document_verify", lineIds: [11, 12], note: "Faktura 2026/15" }, 60);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.lines).toHaveLength(2);
+    expect(body.skippedLineIds).toEqual([]);
+    expect(line(11).scanned_at).toBe(firstAt);
+    expect(tx.equipment_inventory_lines.updateMany).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+  });
+
   it("řádek jiné inventury → 400 a nic se nezmění", async () => {
     const res = await call({ action: "document_verify", lineIds: [11, 1], note: "Doklad" }, 60);
     expect(res.status).toBe(400);

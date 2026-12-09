@@ -484,7 +484,7 @@ export function InventoryFieldClient({
   };
 
   const verifyDocuments = async (lineIds: number[], note: string) => {
-    const res = await postInventoryAction<{ lines: ApiLine[] }>(inventory.id, "field", {
+    const res = await postInventoryAction<{ lines: ApiLine[]; skippedLineIds?: number[] }>(inventory.id, "field", {
       action: "document_verify",
       lineIds,
       note,
@@ -500,7 +500,15 @@ export function InventoryFieldClient({
         return u ? { ...l, status: u.status, foundMethod: "document", note } : l;
       })
     );
-    show({ tone: "success", text: `Ověřeno dokladem: ${itemsCountLabel(res.data.lines.length)}.` });
+    const skipped = res.data.skippedLineIds?.length ?? 0;
+    show(
+      skipped > 0
+        ? {
+            tone: "warning",
+            text: `Ověřeno dokladem: ${itemsCountLabel(res.data.lines.length)}. Přeskočeno ${skipped} — už zjištěné jinak.`,
+          }
+        : { tone: "success", text: `Ověřeno dokladem: ${itemsCountLabel(res.data.lines.length)}.` }
+    );
     router.refresh();
     return null;
   };
