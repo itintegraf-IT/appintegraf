@@ -1,5 +1,5 @@
-import { prisma } from "@/lib/db";
-import { logEquipmentAuditSafe } from "@/lib/equipment/audit";
+import { prisma, type PrismaTransactionClient } from "@/lib/db";
+import { logEquipmentAudit } from "@/lib/equipment/audit";
 import { notifyEquipmentRoomTransfer, notifyEquipmentRoomTransferBulk } from "@/lib/equipment-movement-notify";
 
 export type TransferSource = "scan" | "manual" | "bulk";
@@ -11,9 +11,96 @@ export type TransferResult = {
   toRoomId: number;
 };
 
-function protocolNumberFor(id: number): string {
-  const year = new Date().getFullYear();
-  return `PM-${year}-${id}`;
+/** Číslo protokolu přesunu: rok podle data přesunu (výchozí dnes) + ID řádku historie. */
+function protocolNumberFor(id: number, at: Date = new Date()): string {
+  return `PM-${at.getFullYear()}-${id}`;
+}
+
+export type TransferInTxParams = {
+  equipmentId: number;
+  toRoomId: number;
+  userId: number;
+  source: TransferSource;
+  notes?: string | null;
+  /** Datum přesunu (např. převzetí stavu k 30. 9.); chybí = teď. Určuje i rok v čísle protokolu. */
+  transferredAt?: Date;
+};
+
+/**
+ * Přesun do místnosti uvnitř transakce volajícího: kontroly, update položky, historie s protokolem
+ * a audit v téže transakci (selhání auditu přesun vrátí). Notifikace neposílá — to je věc volajícího.
+ */
+export async function transferInTx(tx: PrismaTransactionClient, params: TransferInTxParams): Promise<TransferResult> {
+  const item = await tx.equipment_items.findUnique({
+    where: { id: params.equipmentId },
+    select: { id: true, room_id: true, status: true },
+  });
+  if (!item) throw new Error("Položka nenalezena");
+  if (item.status === "vyřazeno") throw new Error("Vyřazený majetek nelze přesouvat");
+
+  const room = await tx.equipment_rooms.findUnique({
+    where: { id: params.toRoomId },
+    select: { id: true, name: true, code: true, is_active: true },
+  });
+  if (!room || !room.is_active) throw new Error("Cílová místnost není aktivní");
+  if (item.room_id === params.toRoomId) {
+    throw new Error("Položka už je v této místnosti");
+  }
+
+  const fromRoomId = item.room_id;
+  const locationText = [room.code, room.name].filter(Boolean).join(" – ");
+  const transferredAt = params.transferredAt ?? new Date();
+
+  await tx.equipment_items.update({
+    where: { id: params.equipmentId },
+    data: {
+      room_id: params.toRoomId,
+      location: locationText,
+      updated_at: new Date(),
+    },
+  });
+
+  const row = await tx.equipment_location_history.create({
+    data: {
+      equipment_id: params.equipmentId,
+      from_room_id: fromRoomId,
+      to_room_id: params.toRoomId,
+      transferred_by: params.userId,
+      transferred_at: transferredAt,
+      source: params.source,
+      notes: params.notes?.trim() || null,
+    },
+  });
+
+  const history = await tx.equipment_location_history.update({
+    where: { id: row.id },
+    data: { protocol_number: protocolNumberFor(row.id, transferredAt) },
+  });
+
+  await logEquipmentAudit(
+    {
+      userId: params.userId,
+      action: "room_transfer",
+      tableName: "equipment_location_history",
+      recordId: history.id,
+      detail: {
+        historyId: history.id,
+        equipmentId: params.equipmentId,
+        fromRoomId,
+        toRoomId: params.toRoomId,
+        source: params.source,
+        protocolNumber: history.protocol_number,
+      },
+    },
+    tx
+  );
+
+  return {
+    historyId: history.id,
+    protocolNumber: history.protocol_number ?? protocolNumberFor(history.id, transferredAt),
+    fromRoomId,
+    toRoomId: params.toRoomId,
+  };
 }
 
 export async function transferEquipmentToRoom(params: {
@@ -25,74 +112,15 @@ export async function transferEquipmentToRoom(params: {
   /** Explicitní souhlas s odesláním notifikace; chybí/false = neposílat */
   notify?: boolean;
 }): Promise<TransferResult> {
-  const item = await prisma.equipment_items.findUnique({
-    where: { id: params.equipmentId },
-    select: { id: true, room_id: true, status: true },
-  });
-  if (!item) throw new Error("Položka nenalezena");
-  if (item.status === "vyřazeno") throw new Error("Vyřazený majetek nelze přesouvat");
-
-  const room = await prisma.equipment_rooms.findUnique({
-    where: { id: params.toRoomId },
-    select: { id: true, name: true, code: true, is_active: true },
-  });
-  if (!room || !room.is_active) throw new Error("Cílová místnost není aktivní");
-  if (item.room_id === params.toRoomId) {
-    throw new Error("Položka už je v této místnosti");
-  }
-
-  const fromRoomId = item.room_id;
-  const locationText = [room.code, room.name].filter(Boolean).join(" – ");
-
-  const history = await prisma.$transaction(async (tx) => {
-    await tx.equipment_items.update({
-      where: { id: params.equipmentId },
-      data: {
-        room_id: params.toRoomId,
-        location: locationText,
-        updated_at: new Date(),
-      },
-    });
-
-    const row = await tx.equipment_location_history.create({
-      data: {
-        equipment_id: params.equipmentId,
-        from_room_id: fromRoomId,
-        to_room_id: params.toRoomId,
-        transferred_by: params.userId,
-        source: params.source,
-        notes: params.notes?.trim() || null,
-      },
-    });
-
-    const protocol = protocolNumberFor(row.id);
-    return tx.equipment_location_history.update({
-      where: { id: row.id },
-      data: { protocol_number: protocol },
-    });
-  });
-
-  await logEquipmentAuditSafe({
-    userId: params.userId,
-    action: "room_transfer",
-    tableName: "equipment_location_history",
-    recordId: history.id,
-    detail: {
-      historyId: history.id,
+  const result = await prisma.$transaction((tx) =>
+    transferInTx(tx, {
       equipmentId: params.equipmentId,
-      fromRoomId,
       toRoomId: params.toRoomId,
+      userId: params.userId,
       source: params.source,
-      protocolNumber: history.protocol_number,
-    },
-  });
-
-  const result: TransferResult = {
-    historyId: history.id,
-    protocolNumber: history.protocol_number ?? protocolNumberFor(history.id),
-    fromRoomId,
-    toRoomId: params.toRoomId,
-  };
+      notes: params.notes,
+    })
+  );
 
   if (params.notify === true) {
     void notifyEquipmentRoomTransfer({

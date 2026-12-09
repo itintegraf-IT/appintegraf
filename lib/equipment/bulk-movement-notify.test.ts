@@ -7,7 +7,10 @@ vi.mock("@/lib/equipment-movement-notify", () => ({
   notifyEquipmentAssigned: vi.fn(async () => undefined),
   notifyEquipmentAssignedBulk: vi.fn(async () => undefined),
 }));
-vi.mock("@/lib/equipment/audit", () => ({ logEquipmentAuditSafe: vi.fn(async () => undefined) }));
+vi.mock("@/lib/equipment/audit", () => ({
+  logEquipmentAuditSafe: vi.fn(async () => undefined),
+  logEquipmentAudit: vi.fn(async () => undefined),
+}));
 vi.mock("@/lib/equipment/assign-to-user", () => ({
   assignEquipmentToUser: vi.fn(async (p: { equipmentId: number }) => ({ assignmentId: 500 + p.equipmentId })),
 }));
@@ -15,8 +18,12 @@ vi.mock("@/auth", () => ({ auth: vi.fn(async () => ({ user: { id: "1" } })) }));
 vi.mock("@/lib/auth-utils", () => ({ isAdmin: vi.fn(async () => true), hasModuleAccess: vi.fn(async () => true) }));
 vi.mock("@/lib/db", () => {
   let historyId = 0;
+  const itemFindUnique = vi.fn(async ({ where }: { where: { id: number } }) => ({ id: where.id, room_id: 5, status: "skladem" }));
+  const roomFindUnique = vi.fn(async () => ({ id: 80, name: "Kancelář", code: "1012", is_active: true }));
+  // Přesun čte položku i místnost uvnitř transakce (transferInTx).
   const tx = {
-    equipment_items: { update: vi.fn(async () => ({})) },
+    equipment_items: { findUnique: itemFindUnique, update: vi.fn(async () => ({})) },
+    equipment_rooms: { findUnique: roomFindUnique },
     equipment_location_history: {
       create: vi.fn(async () => ({ id: ++historyId })),
       update: vi.fn(async ({ where }: { where: { id: number } }) => ({ id: where.id, protocol_number: `PM-${where.id}` })),
@@ -24,8 +31,8 @@ vi.mock("@/lib/db", () => {
   };
   return {
     prisma: {
-      equipment_items: { findUnique: vi.fn(async ({ where }: { where: { id: number } }) => ({ id: where.id, room_id: 5, status: "skladem" })) },
-      equipment_rooms: { findUnique: vi.fn(async () => ({ id: 80, name: "Kancelář", code: "1012", is_active: true })) },
+      equipment_items: { findUnique: itemFindUnique },
+      equipment_rooms: { findUnique: roomFindUnique },
       users: { findFirst: vi.fn(async () => ({ id: 70 })) },
       $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
     },
