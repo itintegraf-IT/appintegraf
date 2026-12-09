@@ -12,13 +12,28 @@ import { EquipmentTransferModal } from "../_components/EquipmentTransferModal";
 import { EquipmentCodeBadge } from "../_components/EquipmentCodeBadge";
 import { EquipmentResponsibleEditor } from "../_components/EquipmentResponsibleEditor";
 import { formatEquipmentPrice } from "@/lib/equipment/format-price";
-import { canAdministerEquipment, canReadEquipment, canWriteEquipment } from "@/lib/equipment/access";
+import {
+  canAdministerEquipment,
+  canManageRegister,
+  canReadEquipment,
+  canWriteEquipment,
+} from "@/lib/equipment/access";
+import { costCenterName } from "@/lib/equipment/cost-centers";
 import { getItemHistoryCounts, itemDeleteBlockReason } from "@/lib/equipment/item-history";
 import { DeleteItemButton } from "./DeleteItemButton";
 import { LabelPrintButton } from "../_components/LabelPrintButton";
 import { transferHasProtocol, transferSourceLabel } from "@/lib/equipment/transfer-source";
 
 const historyDate = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Prague" });
+/** Sloupec DATE (UTC půlnoc) — formát v UTC, aby se den neposunul podle časové zóny serveru. */
+const dateOnly = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "UTC" });
+
+/** Středisko jako „1010 – Výroba“; kód mimo číselník jen kódem. */
+function fmtCostCenter(code: string | null): string {
+  if (!code) return "—";
+  const name = costCenterName(code);
+  return name ? `${code} – ${name}` : code;
+}
 
 function fmtPrice(p: unknown): string {
   return formatEquipmentPrice(p);
@@ -70,6 +85,7 @@ export default async function EquipmentViewPage({
 
   const canWrite = await canWriteEquipment(userId, item.category_id);
   const canAdmin = await canAdministerEquipment(userId);
+  const canManage = await canManageRegister(userId);
   const deleteBlockReason = canAdmin
     ? itemDeleteBlockReason(await getItemHistoryCounts(prisma, item.id))
     : null;
@@ -230,7 +246,31 @@ export default async function EquipmentViewPage({
                 <p className="text-sm text-gray-500">Stáří</p>
                 <p className="font-medium">{age.text}</p>
               </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Datum zařazení</p>
+                <p>{item.in_service_date ? dateOnly.format(item.in_service_date) : "—"}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Středisko</p>
+                <p>{fmtCostCenter(item.cost_center)}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Účet</p>
+                <p className="font-mono">{item.gl_account ?? "—"}</p>
+              </div>
+              {item.status === EQUIPMENT_ITEM_STATUS.VYRAZENO ? (
+                <div>
+                  <p className="text-sm text-muted-foreground">Doklad k vyřazení</p>
+                  <p>{item.disposal_document ?? "—"}</p>
+                </div>
+              ) : null}
             </div>
+            {canManage && item.origin_note ? (
+              <details className="mt-4 rounded-lg border border-border p-3 text-sm">
+                <summary className="cursor-pointer font-medium">Původ záznamu</summary>
+                <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{item.origin_note}</p>
+              </details>
+            ) : null}
           </div>
 
           {(item.description || item.notes || item.disposal_reason) && (

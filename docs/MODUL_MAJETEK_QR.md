@@ -231,7 +231,7 @@ Sdílená komponenta: `EquipmentItemForm`.
 **Zařazení nákupu** (`/equipment/add`, jen správa evidence; od 1. 10. 2026 je aplikace hlavní evidencí drobného majetku):
 
 - Povinné: doklad (číslo faktury), datum pořízení, pořizovací cena za kus **bez DPH** (při neuplatněném odpočtu s DPH), název, skupina. Validace `lib/equipment/new-item-validation.ts` je společná pro formulář i server.
-- Inventární číslo přidělí aplikace z **číselné řady drobného majetku 100xxx** (`lib/equipment/asset-number.ts`). Start řady nastaví správce v Nastavení → Inventární čísla zadáním posledního čísla z ABRA Gen; čísla se přidělují postupně pod zámkem a nikdy se nepoužijí znovu.
+- Inventární číslo přidělí aplikace z **číselné řady drobného majetku 100xxx** (`lib/equipment/asset-number.ts`). Start řady nastaví správce v Nastavení → Inventární čísla zadáním nejvyššího použitého inventárního čísla drobného majetku (i z dřívější evidence); čísla se přidělují postupně pod zámkem a nikdy se nepoužijí znovu.
 - Majetek s cenou **vyšší než 80 000 Kč** je odepisovaný a eviduje se v ABRA Gen → zadává se ručně jeho číslo z Gen, po jednom kuse. Číslo z řady jen s výslovným potvrzením, že jde o drobný majetek.
 - Ručně zadané číslo ve tvaru řady od startu výš aplikace odmítne (patří řadě).
 - Více kusů najednou: každý kus má vlastní číslo; po uložení souhrn přidělených čísel.

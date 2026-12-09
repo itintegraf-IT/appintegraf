@@ -19,7 +19,8 @@ const errorClass = "flex items-start gap-2 text-sm font-medium text-primary dark
 
 export function NumberingSettingsClient({ start, lastIssued, maxInDb, minAllowed, nextTag }: Props) {
   const router = useRouter();
-  // Ptáme se na poslední číslo v ABRA Gen — +1 dopočítá aplikace (žádné počítání z hlavy).
+  // Ptáme se na nejvyšší použité inventární číslo drobného majetku (i z dřívější evidence) — +1 dopočítá
+  // aplikace (žádné počítání z hlavy).
   const [lastGen, setLastGen] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -122,7 +123,7 @@ export function NumberingSettingsClient({ start, lastIssued, maxInDb, minAllowed
         >
           <label className="block text-sm">
             <span className="mb-1 block font-medium">
-              Poslední inventární číslo drobného majetku v ABRA Gen
+              Nejvyšší použité inventární číslo drobného majetku (i z dřívější evidence)
             </span>
             <input
               type="text"
@@ -139,7 +140,7 @@ export function NumberingSettingsClient({ start, lastIssued, maxInDb, minAllowed
             />
           </label>
           <p id="series-last-hint" className="text-sm text-muted-foreground">
-            Opište nejvyšší číslo řady 100xxx, které už v ABRA Gen existuje. Aplikace pak čísluje od dalšího čísla
+            Opište nejvyšší číslo řady 100xxx, které už bylo použité — i v dřívější účetní evidenci. Aplikace pak čísluje od dalšího čísla
             postupně a žádné číslo nepoužije dvakrát.
           </p>
           {inputError ? (
@@ -183,13 +184,13 @@ export function NumberingSettingsClient({ start, lastIssued, maxInDb, minAllowed
         onCancel={() => setConfirmOpen(false)}
       >
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Poslední číslo v ABRA Gen</dt>
+          <dt className="text-muted-foreground">Nejvyšší použité inventární číslo drobného majetku (i z dřívější evidence)</dt>
           <dd className="font-mono">{lastGenNumber}</dd>
           <dt className="text-muted-foreground">První číslo z aplikace</dt>
           <dd className="font-mono font-semibold">{newStart}</dd>
         </dl>
         <p className="mt-3 text-sm">
-          Čísla od {newStart} výš bude přidělovat jen aplikace — v ABRA Gen je pro drobný majetek už nepoužívejte.
+          Čísla od {newStart} výš bude přidělovat jen aplikace — jinde je pro drobný majetek už nepoužívejte.
           Jakmile aplikace číslo vydá, start už nejde snížit pod něj.
         </p>
       </EquipmentDialog>

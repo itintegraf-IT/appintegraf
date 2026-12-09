@@ -3,7 +3,8 @@ import type { PrismaTransactionClient } from "@/lib/db";
 /**
  * Číselná řada inventárních čísel drobného majetku (navazuje na řadu 100xxx
  * z účetnictví). Aplikace je od 1. 10. 2026 hlavní evidencí drobného majetku;
- * start řady nastaví správce jednou (poslední číslo z ABRA Gen + 1).
+ * start řady nastaví správce jednou (nejvyšší použité inventární číslo drobného
+ * majetku, i z dřívější evidence, + 1).
  */
 export const ASSET_TAG_SERIES = { min: 100000, max: 199999 } as const;
 export const ASSET_TAG_SERIES_SETTING_KEY = "equipment_asset_tag_series";
