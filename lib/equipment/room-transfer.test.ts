@@ -42,7 +42,15 @@ vi.mock("@/lib/equipment-movement-notify", () => ({
 }));
 
 import type { PrismaTransactionClient } from "@/lib/db";
-import { transferEquipmentToRoom, transferInTx } from "./room-transfer";
+import {
+  BULK_TRANSFER_FAILED_TEXT,
+  RoomTransferError,
+  roomTransferFailure,
+  TRANSFER_FAILED_TEXT,
+  transferEquipmentToRoom,
+  transferInTx,
+  transferManyEquipmentToRoom,
+} from "./room-transfer";
 
 const tx = h.tx as unknown as PrismaTransactionClient;
 
@@ -152,5 +160,41 @@ describe("transferEquipmentToRoom (stávající volající)", () => {
   it("bez souhlasu nenotifikuje", async () => {
     await transferEquipmentToRoom({ equipmentId: 11, toRoomId: 80, userId: 3, source: "manual" });
     expect(h.notify).not.toHaveBeenCalled();
+  });
+});
+
+describe("chyby přesunu (doménové vs. nečekané)", () => {
+  it("doménové chyby transferInTx jsou RoomTransferError s číslem položky", async () => {
+    h.state.item = { id: 11, room_id: 80, status: "skladem" };
+    const err = await transferInTx(tx, { equipmentId: 11, toRoomId: 80, userId: 3, source: "manual" }).catch((e) => e);
+    expect(err).toBeInstanceOf(RoomTransferError);
+    expect(err).toMatchObject({ message: "Položka už je v této místnosti", equipmentId: 11 });
+  });
+
+  it("hromadný přesun zastavený na doménové chybě nese počet už přesunutých položek", async () => {
+    h.tx.equipment_items.findUnique.mockResolvedValueOnce({ id: 11, room_id: 5, status: "skladem" }).mockResolvedValueOnce(null);
+    const err = await transferManyEquipmentToRoom({ equipmentIds: [11, 12, 13], toRoomId: 80, userId: 3 }).catch((e) => e);
+    expect(err).toBeInstanceOf(RoomTransferError);
+    expect(err).toMatchObject({ message: "Položka nenalezena", equipmentId: 12, transferredBefore: 1 });
+    expect(roomTransferFailure(err, true)).toEqual({
+      status: 400,
+      error: "Položka nenalezena (položka #12). Přesunuto před chybou: 1, další položky zůstaly na místě.",
+      log: false,
+    });
+  });
+
+  it("roomTransferFailure: doménová → 400 s hláškou, jiná → 500 s obecným textem bez textu výjimky", () => {
+    const domain = new RoomTransferError("Cílová místnost není aktivní", 11);
+    expect(roomTransferFailure(domain, false)).toEqual({ status: 400, error: "Cílová místnost není aktivní", log: false });
+    expect(roomTransferFailure(domain, true)).toEqual({
+      status: 400,
+      error: "Cílová místnost není aktivní (položka #11). Nic se nepřesunulo.",
+      log: false,
+    });
+    const other = new Error("SENTINEL interní detail");
+    expect(roomTransferFailure(other, false)).toEqual({ status: 500, error: TRANSFER_FAILED_TEXT, log: true });
+    expect(roomTransferFailure(other, true)).toEqual({ status: 500, error: BULK_TRANSFER_FAILED_TEXT, log: true });
+    // Obyčejná Error se stejným textem jako doménová není doménová (žádné porovnávání řetězců).
+    expect(roomTransferFailure(new Error("Položka nenalezena"), false).status).toBe(500);
   });
 });

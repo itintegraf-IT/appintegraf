@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { BASELINE_ACTIONS, type BaselineAction, type BaselinePlanRow, type BaselineRowState } from "./types";
 import {
+  appendPreviewFailure,
   BASELINE_ACTION_LABELS,
   BASELINE_STATE_LABELS,
   baselineRowReason,
+  partiallyApplicableRows,
   defaultSelectedActions,
   notAppliedFileName,
   notAppliedRows,
@@ -123,5 +125,43 @@ describe("neprovedené řádky ke stažení", () => {
   it("název souboru podle balíčku", () => {
     expect(notAppliedFileName("balicek.XLSX")).toBe("balicek-neprovedene.xlsx");
     expect(notAppliedFileName(".xlsx")).toBe("prevzeti-stavu-neprovedene.xlsx");
+  });
+});
+
+describe("náhled: řádky, které se provedou jen částečně", () => {
+  it("jen Provede se s rozporem; konflikty a čisté řádky ne", () => {
+    const rows = [
+      row(2, "doplnit", "apply"),
+      row(3, "doplnit", "apply", { conflicts: ["Pořizovací cena: v aplikaci 250,00 Kč, v balíčku 100,00 Kč"] }),
+      row(4, "doplnit", "conflict", { conflicts: ["Středisko: v aplikaci 1010, v balíčku 2020"] }),
+    ];
+    expect(partiallyApplicableRows(rows).map((r) => r.rowNumber)).toEqual([3]);
+    expect(baselineRowReason(partiallyApplicableRows(rows)[0])).toBe(
+      "Pořizovací cena: v aplikaci 250,00 Kč, v balíčku 100,00 Kč"
+    );
+  });
+});
+
+describe("hláška po provedení, když se nový náhled nenačte", () => {
+  it("ponechá výsledek provedení a chybu náhledu přidá jako druhý řádek", () => {
+    const out = appendPreviewFailure({ tone: "success", text: "Provedeno řádků: 3." }, "Soubor se nepodařilo zpracovat.");
+    expect(out).toEqual({
+      tone: "warning",
+      text: "Provedeno řádků: 3.",
+      detail: "Nový náhled se nepodařilo načíst: Soubor se nepodařilo zpracovat.",
+    });
+  });
+
+  it("chybová hláška provedení zůstane chybou", () => {
+    const out = appendPreviewFailure({ tone: "error", text: "Odpověď serveru nedorazila." }, "Spojení se serverem selhalo.");
+    expect(out).toMatchObject({ tone: "error", text: "Odpověď serveru nedorazila." });
+    expect(out.detail).toContain("Spojení se serverem selhalo.");
+  });
+
+  it("bez předchozí hlášky je to jen chyba náhledu", () => {
+    expect(appendPreviewFailure(null, "Náhled se nepodařilo načíst.")).toEqual({
+      tone: "error",
+      text: "Náhled se nepodařilo načíst.",
+    });
   });
 });

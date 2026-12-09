@@ -11,6 +11,46 @@ export type TransferResult = {
   toRoomId: number;
 };
 
+/**
+ * Očekávaná chyba přesunu (položka není, je vyřazená, místnost není aktivní, už tam je).
+ * Jen její česká hláška smí ke klientovi (400); jiné chyby routy logují a vrací obecný text.
+ */
+export class RoomTransferError extends Error {
+  /** Hromadný přesun: kolik položek se přesunulo před touto chybou (každá ve vlastní transakci). */
+  transferredBefore = 0;
+
+  constructor(
+    message: string,
+    readonly equipmentId: number
+  ) {
+    super(message);
+    this.name = "RoomTransferError";
+  }
+}
+
+/** Přesun jedné položky běží v jedné transakci — po chybě se nic nezměnilo. */
+export const TRANSFER_FAILED_TEXT = "Přesun se nepodařilo uložit. Nic se nezměnilo.";
+/** Hromadný přesun: každá položka ve vlastní transakci — položky před chybou už mohou být přesunuté. */
+export const BULK_TRANSFER_FAILED_TEXT =
+  "Přesun se nepodařilo dokončit. Položky před chybou se mohly přesunout — zkontrolujte jejich místnost.";
+
+/**
+ * Odpověď routy na chybu přesunu: `RoomTransferError` → 400 s její hláškou (u hromadného přesunu
+ * s číslem položky a tím, co se stihlo přesunout), cokoli jiného → 500 s obecným textem
+ * (`log: true` = volající chybu zaloguje; text výjimky klientovi nikdy nejde).
+ */
+export function roomTransferFailure(e: unknown, bulk: boolean): { status: 400 | 500; error: string; log: boolean } {
+  if (!(e instanceof RoomTransferError)) {
+    return { status: 500, error: bulk ? BULK_TRANSFER_FAILED_TEXT : TRANSFER_FAILED_TEXT, log: true };
+  }
+  if (!bulk) return { status: 400, error: e.message, log: false };
+  const done =
+    e.transferredBefore > 0
+      ? `Přesunuto před chybou: ${e.transferredBefore}, další položky zůstaly na místě.`
+      : "Nic se nepřesunulo.";
+  return { status: 400, error: `${e.message} (položka #${e.equipmentId}). ${done}`, log: false };
+}
+
 /** Číslo protokolu přesunu: rok podle data přesunu (výchozí dnes) + ID řádku historie. */
 function protocolNumberFor(id: number, at: Date = new Date()): string {
   return `PM-${at.getFullYear()}-${id}`;
@@ -35,16 +75,16 @@ export async function transferInTx(tx: PrismaTransactionClient, params: Transfer
     where: { id: params.equipmentId },
     select: { id: true, room_id: true, status: true },
   });
-  if (!item) throw new Error("Položka nenalezena");
-  if (item.status === "vyřazeno") throw new Error("Vyřazený majetek nelze přesouvat");
+  if (!item) throw new RoomTransferError("Položka nenalezena", params.equipmentId);
+  if (item.status === "vyřazeno") throw new RoomTransferError("Vyřazený majetek nelze přesouvat", params.equipmentId);
 
   const room = await tx.equipment_rooms.findUnique({
     where: { id: params.toRoomId },
     select: { id: true, name: true, code: true, is_active: true },
   });
-  if (!room || !room.is_active) throw new Error("Cílová místnost není aktivní");
+  if (!room || !room.is_active) throw new RoomTransferError("Cílová místnost není aktivní", params.equipmentId);
   if (item.room_id === params.toRoomId) {
-    throw new Error("Položka už je v této místnosti");
+    throw new RoomTransferError("Položka už je v této místnosti", params.equipmentId);
   }
 
   const fromRoomId = item.room_id;
@@ -155,6 +195,9 @@ export async function transferManyEquipmentToRoom(params: {
       });
       done.push({ equipmentId, result });
     }
+  } catch (e) {
+    if (e instanceof RoomTransferError) e.transferredBefore = done.length;
+    throw e;
   } finally {
     // Jedna souhrnná notifikace za dávku (i za přesunuté kusy, když se dávka zastavila na chybě).
     if (params.notify === true && done.length === 1) {

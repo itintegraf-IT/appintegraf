@@ -8,7 +8,7 @@ import { manualTagSeriesConflict } from "@/lib/equipment/asset-number";
 import { normalizeCategoryName } from "@/lib/equipment/excel-import";
 import { normalizeAssetTagKey } from "@/lib/equipment/price-import";
 import { EQUIPMENT_ITEM_STATUS, isEquipmentAssignedStatus } from "@/lib/equipment-status";
-import { computeBaselineTotals, formatCents, priceCents } from "./totals";
+import { computeBaselineTotals, formatCents, priceCents, type BaselineTotalsOptions } from "./totals";
 import {
   BASELINE_ACTIONS,
   type BaselineAction,
@@ -143,7 +143,8 @@ function planFill(row: BaselineRow, item: BaselineDbItem): Outcome {
   const conflicts: string[] = [];
   for (const [field, label, pkg, db, kind] of fields) {
     if (isEmpty(pkg)) continue;
-    if (isEmpty(db)) changes[field] = { from: null, to: pkg };
+    // `from` = přesná hodnota v DB (i "" nebo jen mezery) — zápis je na ni podmíněný.
+    if (isEmpty(db)) changes[field] = { from: db ?? null, to: pkg };
     else if (!sameValue(kind, db!, pkg!)) conflicts.push(`${label}: v aplikaci ${display(kind, db!)}, v balíčku ${display(kind, pkg!)}`);
   }
   const hasChanges = Object.keys(changes).length > 0;
@@ -287,8 +288,9 @@ function emptyCounts(): BaselinePlan["counts"] {
  * `conflict` / `decide`. Neprázdná hodnota v aplikaci se nikdy nepřepíše (rozpor = konflikt).
  * Řádky se plánují nezávisle na sobě proti stavu DB (pořadí v balíčku nehraje roli),
  * jen stejné inventární číslo u dvou `zalozit` je konflikt druhého řádku.
+ * `options.simulate: false` = kontrolní součty nad skutečným stavem DB (po provedení).
  */
-export function planBaselineImport(rows: BaselineRow[], ctx: BaselineDbContext): BaselinePlan {
+export function planBaselineImport(rows: BaselineRow[], ctx: BaselineDbContext, options?: BaselineTotalsOptions): BaselinePlan {
   const idx = new PlanIndex(ctx);
   const claimedTags = new Set<string>();
   const counts = emptyCounts();
@@ -306,5 +308,5 @@ export function planBaselineImport(rows: BaselineRow[], ctx: BaselineDbContext):
       categoryId: o.categoryId ?? null,
     };
   });
-  return { rows: planRows, counts, totals: computeBaselineTotals(rows, planRows, ctx) };
+  return { rows: planRows, counts, totals: computeBaselineTotals(rows, planRows, ctx, options) };
 }

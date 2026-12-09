@@ -36,10 +36,13 @@ function parseRowSelection(raw: FormDataEntryValue | null): Set<number> | null {
   return out;
 }
 
-/** Kontrolní součty nad stavem DB po zápisu. Zápis už proběhl — chyba tady ho nesmí zamlčet. */
+/**
+ * Kontrolní součty nad skutečným stavem DB po zápisu — bez simulace, takže nevybrané řádky
+ * a řádky z nezapsaných dávek se nepočítají. Zápis už proběhl — chyba tady ho nesmí zamlčet.
+ */
 async function totalsAfterApply(rows: BaselineRow[]): Promise<BaselineTotals | null> {
   try {
-    return planBaselineImport(rows, await loadBaselineContext(prisma)).totals;
+    return planBaselineImport(rows, await loadBaselineContext(prisma), { simulate: false }).totals;
   } catch (e) {
     console.error("[equipment/baseline-import/apply] přepočet součtů po zápisu", e);
     return null;

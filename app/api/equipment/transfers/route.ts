@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canWriteEquipment } from "@/lib/equipment/access";
 import {
+  roomTransferFailure,
   transferEquipmentToRoom,
   transferManyEquipmentToRoom,
 } from "@/lib/equipment/room-transfer";
@@ -71,9 +72,8 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, results });
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Chyba přesunu" },
-      { status: 400 }
-    );
+    const failure = roomTransferFailure(e, ids.length > 1);
+    if (failure.log) console.error("[equipment/transfers]", e);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
   }
 }

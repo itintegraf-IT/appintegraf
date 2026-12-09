@@ -69,7 +69,11 @@ export async function GET(
     return NextResponse.json({ error: "Nemáte oprávnění" }, { status: 403 });
   }
 
-  return NextResponse.json(item);
+  // Původ záznamu (značka importu a text z účetní evidence) vidí jen správa evidence — jako v detailu.
+  if (await canManageRegister(userId)) return NextResponse.json(item);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { origin_note, ...visible } = item;
+  return NextResponse.json(visible);
 }
 
 export async function PUT(

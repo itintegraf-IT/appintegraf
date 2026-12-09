@@ -11,7 +11,7 @@ import {
 } from "@/lib/equipment/baseline-import/ui";
 import { formatPrice } from "../ceny/PriceImportPreview";
 
-/** Víc řádků se v tabulce Konflikty / K rozhodnutí nevykreslí — stránka musí zůstat svižná. */
+/** Víc řádků se v tabulce Konflikty / Provede se částečně / K rozhodnutí nevykreslí — stránka musí zůstat svižná. */
 export const ROWS_TABLE_LIMIT = 1000;
 
 const num = "whitespace-nowrap px-3 py-1.5 text-right tabular-nums";
@@ -98,8 +98,19 @@ export function ActionSummaryTable({
   );
 }
 
-/** Kontrolní součty (drobný majetek, účet 501700) — počty a hodnoty v Kč. */
-export function TotalsTable({ totals, caption = "Kontrolní součty" }: { totals: BaselineTotals; caption?: string }) {
+/**
+ * Kontrolní součty (drobný majetek, účet 501700) — počty a hodnoty v Kč. `afterApply` = součty
+ * po provedení nad skutečným stavem aplikace (bez simulace), jinak náhled.
+ */
+export function TotalsTable({
+  totals,
+  caption = "Kontrolní součty",
+  afterApply = false,
+}: {
+  totals: BaselineTotals;
+  caption?: string;
+  afterApply?: boolean;
+}) {
   const lines: { label: string; note: string; count: number | null; value: string | null }[] = [
     {
       label: "Referenční stav",
@@ -109,11 +120,18 @@ export function TotalsTable({ totals, caption = "Kontrolní součty" }: { totals
     },
     {
       label: "Po provedení",
-      note: "aktivní drobný majetek v aplikaci po provedení řádků Provede se",
+      note: afterApply
+        ? "aktivní drobný majetek v aplikaci teď — skutečný stav po zápisu"
+        : "aktivní drobný majetek v aplikaci po provedení všech řádků Provede se",
       count: totals.afterCount,
       value: totals.afterValue,
     },
-    { label: "Rozdíl z inventury", note: "oprava kusů × cena za kus", count: null, value: totals.inventoryDifference },
+    {
+      label: "Rozdíl z inventury",
+      note: afterApply ? "zapsané opravy kusů × cena za kus" : "opravy kusů (k provedení i už provedené) × cena za kus",
+      count: null,
+      value: totals.inventoryDifference,
+    },
     { label: "Nové bez ceny", note: "zakládané položky bez ceny", count: totals.unpricedNew, value: null },
     {
       label: "Mimo balíček",
@@ -150,7 +168,7 @@ export function TotalsTable({ totals, caption = "Kontrolní součty" }: { totals
   );
 }
 
-/** Tabulka řádků bez výběru (Konflikty, K rozhodnutí): řádek, inv. číslo, název, akce, důvod. */
+/** Tabulka řádků bez výběru (Konflikty, Provede se částečně, K rozhodnutí): řádek, inv. číslo, název, akce, důvod. */
 export function PlanRowsTable({ rows, caption }: { rows: BaselinePlanRow[]; caption: string }) {
   const shown = rows.length > ROWS_TABLE_LIMIT ? rows.slice(0, ROWS_TABLE_LIMIT) : rows;
   return (

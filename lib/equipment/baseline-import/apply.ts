@@ -24,6 +24,8 @@ export const BASELINE_BATCH_SIZE = 200;
 export const BASELINE_DEFAULT_TRANSFER_NOTE = "Inventura k 30. 9. 2026";
 const CREATE_TRANSFER_NOTE = "Založeno převzetím stavu";
 const CHANGED = "Položka se mezitím změnila";
+/** Podmíněný zápis neprošel, protože položku v téže dávce už změnil dřívější řádek balíčku. */
+const changedByRow = (rowNumber: number) => `Položku už změnil jiný řádek balíčku (řádek ${rowNumber})`;
 const PARTIAL_PREFIX = "Částečně provedeno — ";
 const TX_OPTIONS = { maxWait: 10000, timeout: 60000 };
 const MAX_ATTEMPTS = 3;
@@ -66,7 +68,10 @@ const NOT_DISPOSED: Prisma.equipment_itemsWhereInput = {
   OR: [{ status: null }, { status: { not: EQUIPMENT_ITEM_STATUS.VYRAZENO } }],
 };
 
-/** Pole, která `doplnit` smí vyplnit; text se bere za prázdný i jako "". */
+/**
+ * Pole, která `doplnit` smí vyplnit. Text plán bere za prázdný i jako "" nebo jen mezery —
+ * zápis je proto podmíněný na přesnou hodnotu, kterou plán v transakci viděl (`changes.*.from`).
+ */
 const FILL_FIELDS: Record<string, "price" | "date" | "text"> = {
   purchase_price: "price",
   purchase_date: "date",
@@ -84,7 +89,7 @@ async function applyFill({ tx }: Ctx, row: BaselinePlanRow, itemId: number): Pro
   for (const [field, change] of Object.entries(row.changes)) {
     const kind = FILL_FIELDS[field];
     if (!kind) throw new Error(`Převzetí stavu: nečekané pole ${field}`);
-    conditions.push(kind === "text" ? { OR: [{ [field]: null }, { [field]: "" }] } : { [field]: null });
+    conditions.push({ [field]: kind === "text" ? (change.from ?? null) : null });
     data[field] = kind === "date" ? toDate(String(change.to)) : change.to;
   }
   const res = await tx.equipment_items.updateMany({
@@ -280,6 +285,8 @@ export async function applyBaselineBatch(
   const tagFor = new Map(untagged.map((r, i) => [r.rowNumber, newTags[i]]));
 
   const c: Ctx = { tx, userId };
+  /** Položka → první řádek dávky, který ji změnil (pro srozumitelný důvod přeskočení). */
+  const changedBy = new Map<number, number>();
   for (const row of todo) {
     let ok: boolean;
     if (row.action === "zalozit") {
@@ -300,8 +307,14 @@ export async function applyBaselineBatch(
       else if (row.roomId != null && row.moveKind === "move") ok = await applyMove(c, row, itemId, row.roomId);
       else ok = false;
     }
-    if (ok) applied.push(row);
-    else skipped.push({ rowNumber: row.rowNumber, reason: CHANGED });
+    const touched = row.itemId;
+    if (ok) {
+      applied.push(row);
+      if (touched != null && !changedBy.has(touched)) changedBy.set(touched, row.rowNumber);
+    } else {
+      const by = touched != null ? changedBy.get(touched) : undefined;
+      skipped.push({ rowNumber: row.rowNumber, reason: by != null ? changedByRow(by) : CHANGED });
+    }
   }
 
   if (applied.length > 0) {

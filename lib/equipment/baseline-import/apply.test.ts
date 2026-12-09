@@ -409,6 +409,63 @@ describe("applyBaselineBatch — položka změněná mezi náhledem a provedení
   });
 });
 
+describe("applyBaselineBatch — text jen z mezer a dva řádky téže položky", () => {
+  it("středisko jen z mezer se bere jako prázdné i při zápisu → doplní se, audit nese skutečnou starou hodnotu", async () => {
+    h.db.items.push(item({ id: 1, asset_tag: "900001", cost_center: "   ", origin_note: " " }));
+    const rows = [row({ rowNumber: 2, action: "doplnit", assetTag: "900001", costCenter: "1010", note: "Z evidence" })];
+
+    const res = await applyBaselineBatch(TX, rows, USER, FILE);
+
+    expect(res.skipped).toEqual([]);
+    expect(res.applied.map((r) => r.rowNumber)).toEqual([2]);
+    expect(find(1)).toMatchObject({ cost_center: "1010", origin_note: "Z evidence" });
+    const auditRow = (h.db.audit[0].params.detail as { rows: { changes: Record<string, unknown> }[] }).rows[0];
+    expect(auditRow.changes).toEqual({
+      cost_center: { from: "   ", to: "1010" },
+      origin_note: { from: " ", to: "Z evidence" },
+    });
+  });
+
+  it("text jen z mezer, který se těsně před zápisem změnil → „Položka se mezitím změnila“, nepřepíše se", async () => {
+    h.db.items.push(item({ id: 1, asset_tag: "900001", cost_center: "  " }));
+    h.hooks.beforeUpdateMany = () => {
+      find(1).cost_center = "2020";
+    };
+    const rows = [row({ rowNumber: 2, action: "doplnit", assetTag: "900001", costCenter: "1010" })];
+    const res = await applyBaselineBatch(TX, rows, USER, FILE);
+    expect(res.skipped).toEqual([{ rowNumber: 2, reason: "Položka se mezitím změnila" }]);
+    expect(find(1).cost_center).toBe("2020");
+  });
+
+  it("dvě opravy kusů téže položky v jedné dávce → druhá přeskočena s odkazem na první řádek", async () => {
+    h.db.items.push(item({ id: 1, asset_tag: "900001", quantity: 4 }));
+    const rows = [
+      row({ rowNumber: 2, action: "kusy", assetTag: "900001", quantity: 6, oldQuantity: 4 }),
+      row({ rowNumber: 3, action: "kusy", assetTag: "900001", quantity: 8, oldQuantity: 4 }),
+    ];
+
+    const res = await applyBaselineBatch(TX, rows, USER, FILE);
+
+    expect(res.applied.map((r) => r.rowNumber)).toEqual([2]);
+    expect(res.skipped).toEqual([{ rowNumber: 3, reason: "Položku už změnil jiný řádek balíčku (řádek 2)" }]);
+    expect(find(1).quantity).toBe(6);
+  });
+
+  it("oprava kusů a vyřazení téže položky v jedné dávce → vyřazení přeskočeno s odkazem na opravu kusů", async () => {
+    h.db.items.push(item({ id: 1, asset_tag: "900001", quantity: 4 }));
+    const rows = [
+      row({ rowNumber: 5, action: "vyradit", assetTag: "900001", quantity: 4, date: "2026-09-30" }),
+      row({ rowNumber: 7, action: "kusy", assetTag: "900001", quantity: 3, oldQuantity: 4 }),
+    ];
+
+    const res = await applyBaselineImport(rows, all(rows), USER, FILE);
+
+    expect(res.applied).toBe(1);
+    expect(res.skipped).toEqual([{ rowNumber: 5, reason: "Položku už změnil jiný řádek balíčku (řádek 7)" }]);
+    expect(find(1)).toMatchObject({ quantity: 3, status: "skladem" });
+  });
+});
+
 describe("applyBaselineBatch — založení a číselná řada", () => {
   it("bez čísla: zámek řady jako první příkaz, jedno přidělení pro všechny řádky bez čísla", async () => {
     const rows = [

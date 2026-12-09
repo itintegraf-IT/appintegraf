@@ -112,4 +112,49 @@ describe("computeBaselineTotals", () => {
     expect(t.inventoryDifference).toBe("0.00");
     expect(t.afterValue).toBe("500.00");
   });
+
+  it("po provedení opravy kusů (řádek je teď Beze změny) součty dál sedí: po = reference + rozdíl + mimo balíček", () => {
+    // Stav DB po zápisu: cena i účet doplněné, kusy už opravené 4 → 6.
+    const c = ctx([item({ id: 2, asset_tag: "900002", quantity: 6, purchase_price: "50.00", gl_account: "501700" })]);
+    const rows = [
+      row({ action: "doplnit", source: "d:2", assetTag: "900002", unitPrice: "50.00", quantity: 4, glAccount: "501700" }),
+      row({ action: "kusy", source: "k:2", assetTag: "900002", quantity: 6, oldQuantity: 4 }),
+    ];
+    const plan = planBaselineImport(rows, c);
+    expect(plan.rows.map((r) => r.state)).toEqual(["unchanged", "unchanged"]);
+    for (const t of [plan.totals, computeBaselineTotals(rows, plan.rows, c, { simulate: false })]) {
+      expect(t.referenceValue).toBe("200.00");
+      expect(t.inventoryDifference).toBe("100.00");
+      expect(t.afterValue).toBe("300.00");
+      expect(t.outsidePackageValue).toBe("0.00");
+    }
+  });
+
+  it("součty po provedení bez simulace: nevybrané řádky Provede se se nezapočítají", () => {
+    const c = ctx([
+      item({ id: 1, asset_tag: "900001", quantity: 4, purchase_price: "100.00", gl_account: "501700" }),
+      item({ id: 2, asset_tag: "900002" }),
+    ]);
+    const rows = [
+      row({ action: "kusy", source: "k:1", assetTag: "900001", quantity: 6, oldQuantity: 4 }),
+      row({ action: "doplnit", source: "d:2", assetTag: "900002", unitPrice: "30.00", glAccount: "501700" }),
+      row({ action: "zalozit", source: "z:1", name: "Nová", category: "Nábytek", unitPrice: "10.00", glAccount: "501700" }),
+    ];
+    const plan = planBaselineImport(rows, c);
+    expect(plan.rows.map((r) => r.state)).toEqual(["apply", "apply", "apply"]);
+    // Náhled simuluje všechny řádky Provede se.
+    expect(plan.totals).toMatchObject({ afterCount: 3, afterValue: "640.00", inventoryDifference: "200.00" });
+
+    // Po provedení se nic z toho nezapsalo (nevybráno / chyba dávky) → skutečný stav DB.
+    const after = computeBaselineTotals(rows, plan.rows, c, { simulate: false });
+    expect(after).toMatchObject({
+      referenceCount: 2,
+      referenceValue: "40.00",
+      afterCount: 1,
+      afterValue: "400.00",
+      inventoryDifference: "0.00",
+      outsidePackageCount: 0,
+    });
+    expect(planBaselineImport(rows, c, { simulate: false }).totals).toEqual(after);
+  });
 });

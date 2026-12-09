@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canWriteEquipment } from "@/lib/equipment/access";
-import { transferEquipmentToRoom } from "@/lib/equipment/room-transfer";
+import { roomTransferFailure, transferEquipmentToRoom } from "@/lib/equipment/room-transfer";
 import { parseNotifyFlag } from "@/lib/equipment/parse-notify-flag";
 
 export async function POST(req: NextRequest) {
@@ -47,9 +47,8 @@ export async function POST(req: NextRequest) {
       protocolUrl: `/equipment/protokol/presun-mistnosti?historyId=${result.historyId}`,
     });
   } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Chyba přesunu" },
-      { status: 400 }
-    );
+    const failure = roomTransferFailure(e, false);
+    if (failure.log) console.error("[equipment/placement]", e);
+    return NextResponse.json({ error: failure.error }, { status: failure.status });
   }
 }

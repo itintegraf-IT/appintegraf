@@ -67,7 +67,31 @@ export function selectedRowNumbers(rows: BaselinePlanRow[], actions: ReadonlySet
     .sort((a, b) => a - b);
 }
 
-/** Důvod u řádku Konflikt / K rozhodnutí: konflikty z plánu, jinak důvod či poznámka z balíčku. */
+/**
+ * Řádky Provede se, které se provedou jen částečně: doplní prázdná pole, ale jiné pole má
+ * v aplikaci jinou hodnotu, která zůstane. Náhled je musí ukázat ještě před zápisem.
+ */
+export function partiallyApplicableRows(rows: BaselinePlanRow[]): BaselinePlanRow[] {
+  return rows.filter((r) => r.state === "apply" && r.conflicts.length > 0);
+}
+
+/** Hláška stránky: hlavní text a volitelný druhý řádek. */
+export type BaselineNotice = { tone: "success" | "warning" | "info" | "error"; text: string; detail?: string };
+
+/**
+ * Nový náhled po provedení se nenačetl: hláška o výsledku provedení zůstane (je pravdivá
+ * a uživatel ji potřebuje) a chyba náhledu se přidá jako druhý řádek; úspěch se tím mění na varování.
+ */
+export function appendPreviewFailure(message: BaselineNotice | null, previewError: string): BaselineNotice {
+  if (!message) return { tone: "error", text: previewError };
+  return {
+    tone: message.tone === "error" ? "error" : "warning",
+    text: message.text,
+    detail: `Nový náhled se nepodařilo načíst: ${previewError}`,
+  };
+}
+
+/** Důvod u řádku Konflikt / K rozhodnutí / Provede se částečně: konflikty z plánu, jinak důvod či poznámka z balíčku. */
 export function baselineRowReason(row: Pick<BaselinePlanRow, "conflicts" | "reason" | "note">): string {
   if (row.conflicts.length) return row.conflicts.join("; ");
   return row.reason?.trim() || row.note?.trim() || "";

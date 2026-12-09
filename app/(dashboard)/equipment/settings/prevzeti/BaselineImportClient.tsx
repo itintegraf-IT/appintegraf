@@ -9,13 +9,16 @@ import { InfoGroup } from "../ceny/PriceImportPreview";
 import { readApiResponse } from "@/lib/equipment/api-response";
 import { BASELINE_ACTIONS, type BaselineAction, type BaselinePlanRow } from "@/lib/equipment/baseline-import/types";
 import {
+  appendPreviewFailure,
   BASELINE_ACTION_LABELS,
   defaultSelectedActions,
   notAppliedFileName,
   notAppliedRows,
   notAppliedSheetData,
+  partiallyApplicableRows,
   selectedRowNumbers,
   type BaselineApplyResponse,
+  type BaselineNotice,
   type BaselinePreviewResponse,
 } from "@/lib/equipment/baseline-import/ui";
 import { ActionSummaryTable, PlanRowsTable, TotalsTable } from "./BaselineImportPreview";
@@ -51,13 +54,14 @@ export default function BaselineImportClient() {
   const [preview, setPreview] = useState<BaselinePreviewResponse | null>(null);
   const [selectedActions, setSelectedActions] = useState<Set<BaselineAction>>(new Set());
   const [loading, setLoading] = useState<"preview" | "apply" | null>(null);
-  const [message, setMessage] = useState<FieldMessage | null>(null);
+  const [message, setMessage] = useState<BaselineNotice | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [outcome, setOutcome] = useState<ApplyOutcome | null>(null);
   const [downloading, setDownloading] = useState(false);
 
   const rows = preview?.rows ?? [];
   const conflicts = rows.filter((r) => r.state === "conflict");
+  const partial = partiallyApplicableRows(rows);
   const decide = rows.filter((r) => r.state === "decide");
   const rowErrors = (preview?.errors ?? []).filter((e) => e.rowNumber > 0);
   const blocked = preview?.inventoryInProgress === true;
@@ -79,13 +83,18 @@ export default function BaselineImportClient() {
     setMessage(null);
   };
 
-  /** `afterApply`: náhled po provedení — ponechá hlášku i výsledek provedení. */
+  /**
+   * `afterApply`: náhled po provedení — ponechá hlášku i výsledek provedení; když se náhled
+   * nenačte, jeho chyba se k hlášce o provedení jen přidá (nepřepíše ji).
+   */
   const loadPreview = (f: File, afterApply = false) => {
     setLoading("preview");
     if (!afterApply) {
       setMessage(null);
       setOutcome(null);
     }
+    const previewFailed = (text: string) =>
+      setMessage((prev) => (afterApply ? appendPreviewFailure(prev, text) : { tone: "error", text }));
     const body = new FormData();
     body.append("mode", "preview");
     body.append("file", f);
@@ -94,13 +103,17 @@ export default function BaselineImportClient() {
       .then((r) => {
         if (!r.ok) {
           setPreview(null);
-          setMessage({ tone: "error", text: r.error });
+          previewFailed(r.error);
           return;
         }
         setPreview(r.data);
         setSelectedActions(defaultSelectedActions(r.data.counts));
       })
-      .catch(() => setMessage({ tone: "error", text: "Spojení se serverem selhalo. Zkuste to znovu." }))
+      .catch(() => {
+        // Starý náhled po provedení už neplatí — nenechat ho nabízet k dalšímu provedení.
+        if (afterApply) setPreview(null);
+        previewFailed("Spojení se serverem selhalo. Zkuste to znovu.");
+      })
       .finally(() => setLoading(null));
   };
 
@@ -207,7 +220,9 @@ export default function BaselineImportClient() {
             {loading === "preview" ? "Načítám náhled…" : preview ? "Načíst náhled znovu" : "Náhled"}
           </button>
         </div>
-        {message ? <StatusMessage message={message} /> : null}
+        {message ? (
+          <StatusMessage message={message}>{message.detail ? <p>{message.detail}</p> : null}</StatusMessage>
+        ) : null}
       </section>
 
       {outcome ? (
@@ -250,7 +265,7 @@ export default function BaselineImportClient() {
             </button>
           </div>
           {outcome.data.totals ? (
-            <TotalsTable totals={outcome.data.totals} caption="Kontrolní součty po provedení" />
+            <TotalsTable totals={outcome.data.totals} caption="Kontrolní součty po provedení" afterApply />
           ) : (
             <p className="text-sm text-muted-foreground">
               Kontrolní součty se po zápisu nepodařilo přepočítat. Aktuální stav ukáže nový náhled.
@@ -266,8 +281,8 @@ export default function BaselineImportClient() {
 
           <h2 className="text-lg font-semibold">Souhrn po akcích</h2>
           <p className="text-sm text-muted-foreground">
-            Zaškrtnuté akce se provedou — jen jejich řádky ve stavu Provede se. Konflikty a řádky k rozhodnutí se
-            neprovádějí nikdy.
+            Zaškrtnuté akce se provedou — jen jejich řádky ve stavu Provede se (řádky v tabulce Provede se částečně
+            jen v rozsahu prázdných polí). Konflikty a řádky k rozhodnutí se neprovádějí nikdy.
           </p>
           <ActionSummaryTable
             counts={preview.counts}
@@ -287,6 +302,17 @@ export default function BaselineImportClient() {
                 nahrajte balíček znovu.
               </p>
               <PlanRowsTable rows={conflicts} caption="Konflikty" />
+            </>
+          ) : null}
+
+          {partial.length ? (
+            <>
+              <h2 className="text-lg font-semibold">Provede se částečně ({partial.length})</h2>
+              <p className="text-sm text-muted-foreground">
+                Doplní se jen prázdná pole. Údaje, které jsou v aplikaci jinak, zůstanou beze změny — po provedení je
+                najdete mezi Částečně provedenými a vyřešte je jako konflikt.
+              </p>
+              <PlanRowsTable rows={partial} caption="Provede se částečně" />
             </>
           ) : null}
 

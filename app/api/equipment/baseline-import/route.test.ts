@@ -220,6 +220,18 @@ describe("POST /api/equipment/baseline-import", () => {
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "item_baseline_import" }), h.tx);
   });
 
+  it("součty po provedení = skutečný stav: nevybraný řádek Provede se se do nich nepočítá", async () => {
+    // Náhled simuluje řádek 5 (doplní účet 501700 → položka 14 je drobný majetek za 500 Kč).
+    const preview = await (await call({ mode: "preview" })).json();
+    expect(preview.totals).toMatchObject({ afterCount: 1, afterValue: "500.00" });
+
+    const res = await call({ mode: "apply", rows: "[2]" });
+    const data = await res.json();
+    expect(data.applied).toBe(1);
+    expect(state.items.find((i) => i.id === 14)?.gl_account).toBeNull();
+    expect(data.totals).toMatchObject({ afterCount: 0, afterValue: "0.00" });
+  });
+
   it("řádek, který v souboru není ve stavu provede se, se neprovede ani když je jediný ve výběru", async () => {
     const res = await call({ mode: "apply", rows: "[3]" });
     expect(res.status).toBe(200);

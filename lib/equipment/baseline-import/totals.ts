@@ -32,15 +32,27 @@ const isSmallAsset = (glAccount: string | null | undefined) => (glAccount ?? "")
 
 type SimItem = { status: string | null; glAccount: string | null; price: string | null; quantity: number; mentioned: boolean };
 
+/** `simulate: false` = součty nad skutečným stavem DB (po provedení), bez simulace řádků `apply`. */
+export type BaselineTotalsOptions = { simulate?: boolean };
+
 /**
- * Kontrolní součty náhledu:
+ * Kontrolní součty:
  * - reference = řádky `doplnit`/`zalozit` s účtem 501700 a cenou (cena × `Ks`, bez `Ks` 1 kus);
- * - po provedení = aktivní položky s účtem 501700 po simulaci řádků ve stavu `apply`;
- * - rozdíl z inventury = Σ (nové − původní ks) × cena za kus u `kusy` ve stavu `apply` (jen drobný majetek);
+ * - po provedení = aktivní položky s účtem 501700; v náhledu po simulaci řádků ve stavu `apply`,
+ *   po provedení (`simulate: false`) skutečný stav DB — nevybrané a nezapsané řádky se nepočítají;
+ * - rozdíl z inventury = Σ (nové − původní ks) × cena za kus položky u `kusy` ve stavu `unchanged`
+ *   (položka už má nový počet — oprava je zapsaná) a v náhledu i `apply` (jen drobný majetek);
+ *   tak součty sedí i po provedení a při opakovaném nahrání;
  * - nové bez ceny = počet řádků `zalozit` bez ceny;
  * - mimo balíček = aktivní drobný majetek po provedení, o kterém balíček nemluví.
  */
-export function computeBaselineTotals(rows: BaselineRow[], plan: BaselinePlanRow[], ctx: BaselineDbContext): BaselineTotals {
+export function computeBaselineTotals(
+  rows: BaselineRow[],
+  plan: BaselinePlanRow[],
+  ctx: BaselineDbContext,
+  options: BaselineTotalsOptions = {}
+): BaselineTotals {
+  const simulate = options.simulate !== false;
   let referenceCount = 0;
   let referenceValue = BigInt(0);
   let unpricedNew = 0;
@@ -70,7 +82,7 @@ export function computeBaselineTotals(rows: BaselineRow[], plan: BaselinePlanRow
   const created: SimItem[] = [];
 
   for (const p of plan) {
-    if (p.state !== "apply") continue;
+    if (!simulate || p.state !== "apply") continue;
     const target = p.itemId != null ? sim.get(p.itemId) : undefined;
     if (p.action === "zalozit") {
       created.push({
@@ -95,7 +107,9 @@ export function computeBaselineTotals(rows: BaselineRow[], plan: BaselinePlanRow
 
   let inventoryDifference = BigInt(0);
   for (const p of plan) {
-    if (p.state !== "apply" || p.action !== "kusy" || p.itemId == null) continue;
+    if (p.action !== "kusy" || p.itemId == null) continue;
+    // `unchanged` u `kusy` = položka už má nový počet (oprava zapsaná); `apply` jen v simulaci.
+    if (!(p.state === "unchanged" || (simulate && p.state === "apply"))) continue;
     const target = sim.get(p.itemId);
     if (!target || !isSmallAsset(target.glAccount) || p.quantity == null || p.oldQuantity == null) continue;
     const price = priceCents(target.price) ?? priceCents(p.unitPrice) ?? BigInt(0);
