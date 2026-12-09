@@ -24,10 +24,25 @@ export const BY_GROUPS = "podle skupin";
 const methodLabel = (method: string) => INVENTORY_METHOD_REPORT_LABELS[method] ?? INVENTORY_METHOD_REPORT_LABELS.scan;
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Řádek soupisu: u schválené inventury uložený snímek, jinak snímek z aktuálních dat. */
-function lineSnapshot(line: SnapshotSourceLine, approved: boolean, categoryName: string): InventoryLineSnapshot {
-  const stored = approved ? parseStoredSnapshot(line.snapshot) : null;
-  return stored ?? snapshotFromLine(line, categoryName);
+/**
+ * Řádek soupisu: u schválené inventury uložený snímek, jinak snímek z aktuálních dat.
+ * Schválený řádek bez platného snímku (nemá nastat) se spočítá z aktuálních dat, ale `fallback`
+ * soupis srazí na náhled — finální soupis smí vzniknout jen ze snímků. Do logu jen ID.
+ */
+function lineSnapshot(
+  line: SnapshotSourceLine,
+  approved: boolean,
+  categoryName: string,
+  inventoryId: number
+): { snapshot: InventoryLineSnapshot; fallback: boolean } {
+  if (!approved) return { snapshot: snapshotFromLine(line, categoryName), fallback: false };
+  const stored = parseStoredSnapshot(line.snapshot);
+  if (stored) return { snapshot: stored, fallback: false };
+  console.error("[inventory-report] schválený řádek bez platného snímku — soupis jen jako náhled", {
+    inventoryId,
+    lineId: line.id,
+  });
+  return { snapshot: snapshotFromLine(line, categoryName), fallback: true };
 }
 
 async function userNames(ids: (number | null)[]): Promise<Map<number, string | null>> {
@@ -104,11 +119,12 @@ export async function loadGroupReport(
       : null,
   };
 
+  const built = lines.map((line) => lineSnapshot(line, approved, categoryName, inventoryId));
   const model = buildInventoryReport({
     kind,
-    preview: !approved,
+    preview: !approved || built.some((b) => b.fallback),
     header,
-    rows: lines.map((line) => lineSnapshot(line, approved, categoryName)),
+    rows: built.map((b) => b.snapshot),
   });
   return { model, campaignName: inv.campaign.name, categoryName };
 }
@@ -168,10 +184,13 @@ export async function loadCampaignReport(
   );
 
   const rows: InventoryReportRowInput[] = [];
+  let fallback = false;
   for (const line of lines) {
     const inv = byInventory.get(line.inventory_id);
     if (!inv) continue;
-    rows.push({ ...lineSnapshot(line, inv.approved, inv.categoryName), responsibleName: inv.responsibleName });
+    const built = lineSnapshot(line, inv.approved, inv.categoryName, line.inventory_id);
+    fallback ||= built.fallback;
+    rows.push({ ...built.snapshot, responsibleName: inv.responsibleName });
   }
 
   const methods = new Set(inventories.map((i) => i.method));
@@ -192,7 +211,7 @@ export async function loadCampaignReport(
 
   const model = buildInventoryReport({
     kind,
-    preview: !(campaign.status === "closed" && allApproved),
+    preview: !(campaign.status === "closed" && allApproved) || fallback,
     summary: true,
     header,
     rows,

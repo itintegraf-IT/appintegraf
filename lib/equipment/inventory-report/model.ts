@@ -9,7 +9,12 @@
  */
 
 import { fieldLineLabel, PROPOSED_ACTION_LABELS } from "@/lib/equipment/inventory-field-view";
-import type { InventoryLineSnapshot } from "@/lib/equipment/inventory-snapshot";
+import {
+  SNAPSHOT_FOUND_METHODS,
+  SNAPSHOT_LINE_STATUSES,
+  SNAPSHOT_PROPOSED_ACTIONS,
+  type InventoryLineSnapshot,
+} from "@/lib/equipment/inventory-snapshot";
 
 export type InventoryReportKind = "soupis" | "rozdily";
 
@@ -196,14 +201,49 @@ export function buildInventoryReport(input: {
 
 // ── Uložený snímek ──────────────────────────────────────────────────
 
+type SnapshotFieldCheck = (v: unknown) => boolean;
+
+const isString: SnapshotFieldCheck = (v) => typeof v === "string";
+const isStringOrNull: SnapshotFieldCheck = (v) => v === null || typeof v === "string";
+const isNumber: SnapshotFieldCheck = (v) => typeof v === "number" && Number.isFinite(v);
+const isNumberOrNull: SnapshotFieldCheck = (v) => v === null || isNumber(v);
+const isOneOf =
+  (allowed: readonly string[], nullable: boolean): SnapshotFieldCheck =>
+  (v) =>
+    (nullable && v === null) || (typeof v === "string" && allowed.includes(v));
+
+/** Povinná pole snímku (všechna kromě `note`) a jejich typ podle `InventoryLineSnapshot`. */
+const SNAPSHOT_FIELDS: Record<Exclude<keyof InventoryLineSnapshot, "note">, SnapshotFieldCheck> = {
+  assetTag: isStringOrNull,
+  name: isString,
+  serialNumber: isStringOrNull,
+  categoryName: isString,
+  expectedRoom: isStringOrNull,
+  foundRoom: isStringOrNull,
+  expectedQty: isNumber,
+  countedQty: isNumberOrNull,
+  unitPrice: isStringOrNull,
+  status: isOneOf(SNAPSHOT_LINE_STATUSES, false),
+  foundMethod: isOneOf(SNAPSHOT_FOUND_METHODS, true),
+  foundBy: isStringOrNull,
+  foundAt: isStringOrNull,
+  explanation: isStringOrNull,
+  proposedAction: isOneOf(SNAPSHOT_PROPOSED_ACTIONS, true),
+};
+
 /**
- * Snímek z JSON sloupce `snapshot`. Pole přidaná později (`note`) u starších snímků chybí → null.
- * Hodnota, která není objekt, → null (volající pak snímek spočítá z aktuálních dat).
+ * Snímek z JSON sloupce `snapshot`, ověřený pole po poli. Pole přidaná později (`note`) u starších
+ * snímků chybí → null. Hodnota, která není objekt, nebo snímek s chybějícím či neplatným povinným
+ * polem → null (volající pak soupis vydá jen jako náhled, ne jako finální).
  */
 export function parseStoredSnapshot(json: unknown): InventoryLineSnapshot | null {
   if (json == null || typeof json !== "object" || Array.isArray(json)) return null;
-  const s = json as Partial<InventoryLineSnapshot>;
-  return { ...(s as InventoryLineSnapshot), note: s.note ?? null };
+  const s = json as Record<string, unknown>;
+  for (const [key, check] of Object.entries(SNAPSHOT_FIELDS)) {
+    if (!check(s[key])) return null;
+  }
+  if (s.note !== undefined && !isStringOrNull(s.note)) return null;
+  return { ...(s as InventoryLineSnapshot), note: (s.note as string | null | undefined) ?? null };
 }
 
 // ── Název souboru ───────────────────────────────────────────────────

@@ -231,6 +231,44 @@ describe("GET /api/equipment/inventories/[id]/report — dokument", () => {
     expect(rows.some((r) => String(r[0]).startsWith("Schválil: Eva Správcová 7. 12. 2026 12:15"))).toBe(true);
   });
 
+  it("schválená inventura s řádkem bez platného snímku → náhled s vodoznakem a console.error jen s ID", async () => {
+    h.state.user = 9;
+    h.t.lines.push({
+      id: 4, inventory_id: 51, equipment_id: 102, expected_room_id: 7, expected_qty: 1, line_status: "found",
+      found_method: "scan", scanned_at: null, scanned_by: null, counted_qty: null, explanation: null, proposed_action: null,
+      notes: null, found_room_id: 7, snapshot: { name: "Židle" },
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const res = await groupCall(51, "kind=soupis&format=xlsx");
+      expect(res.headers.get("X-Report-Preview")).toBe("1");
+      const { rows } = await sheetRows(res);
+      expect(String(rows[0][0])).toContain("NÁHLED — neschváleno");
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      const logged = JSON.stringify(errorSpy.mock.calls[0]);
+      expect(logged).toContain("51");
+      expect(logged).toContain("4");
+      expect(logged).not.toContain("Židle");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("souhrn uzavřené inventarizace s chybějícím snímkem → náhled", async () => {
+    h.state.user = 9;
+    h.t.campaigns[0].status = "closed";
+    h.t.inventories = h.t.inventories.filter((i) => i.id !== 50);
+    h.t.lines.find((l) => l.id === 3)!.snapshot = null;
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const res = await campaignCall(5, "kind=soupis&format=xlsx");
+      expect(res.headers.get("X-Report-Preview")).toBe("1");
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it("protokol rozdílů obsahuje jen rozdíly a sloupec Vysvětlení", async () => {
     const res = await groupCall(50, "kind=rozdily&format=xlsx");
     expect(res.headers.get("Content-Disposition")).toContain("Protokol-rozdilu-");

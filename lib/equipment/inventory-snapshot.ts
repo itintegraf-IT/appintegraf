@@ -28,9 +28,12 @@ export type InventoryLineSnapshot = {
   note: string | null;
 };
 
-const LINE_STATUSES = ["found", "unexpected", "extra", "missing"] as const;
-const FOUND_METHODS = ["scan", "manual", "document"] as const;
-const PROPOSED_ACTIONS = ["dispose", "move"] as const;
+export const SNAPSHOT_LINE_STATUSES = ["found", "unexpected", "extra", "missing"] as const;
+export const SNAPSHOT_FOUND_METHODS = ["scan", "manual", "document"] as const;
+export const SNAPSHOT_PROPOSED_ACTIONS = ["dispose", "move"] as const;
+const LINE_STATUSES = SNAPSHOT_LINE_STATUSES;
+const FOUND_METHODS = SNAPSHOT_FOUND_METHODS;
+const PROPOSED_ACTIONS = SNAPSHOT_PROPOSED_ACTIONS;
 
 function oneOf<T extends string>(allowed: readonly T[], value: string | null): T | null {
   return value != null && (allowed as readonly string[]).includes(value) ? (value as T) : null;

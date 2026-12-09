@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { InventoryLineSnapshot } from "@/lib/equipment/inventory-snapshot";
+import { buildLineSnapshot, type InventoryLineSnapshot } from "@/lib/equipment/inventory-snapshot";
 import {
   buildInventoryReport,
   inventoryReportFileName,
@@ -174,6 +174,52 @@ describe("parseStoredSnapshot", () => {
     expect(parseStoredSnapshot(null)).toBeNull();
     expect(parseStoredSnapshot("x")).toBeNull();
     expect(parseStoredSnapshot([1])).toBeNull();
+  });
+
+  it("snímek ze schválení (buildLineSnapshot) po uložení do JSON projde ověřením", () => {
+    const built = buildLineSnapshot({
+      line: {
+        line_status: "missing",
+        expected_qty: null,
+        counted_qty: null,
+        found_method: null,
+        scanned_at: null,
+        explanation: "Rozbitá",
+        proposed_action: null,
+        notes: null,
+      },
+      item: { name: "Židle", asset_tag: null, serial_number: null, purchase_price: null, quantity: 1 },
+      expectedRoomName: null,
+      foundRoomName: null,
+      foundByName: null,
+      categoryName: "Kancelářská technika",
+    });
+    expect(parseStoredSnapshot(JSON.parse(JSON.stringify(built)))).toEqual(built);
+  });
+
+  it("platný snímek se vrátí beze změny", () => {
+    const full = row({ note: "Faktura 2026/15", countedQty: 3, expectedQty: 5, status: "unexpected", proposedAction: "move" });
+    expect(parseStoredSnapshot(full)).toEqual(full);
+  });
+
+  it("chybějící nebo neplatná povinná pole → null (soupis nesmí tiskout nesmysl)", () => {
+    const broken: unknown[] = [
+      {},
+      { ...row(), name: undefined },
+      { ...row(), name: 5 },
+      { ...row(), status: "lost" },
+      { ...row(), status: undefined },
+      { ...row(), expectedQty: "1" },
+      { ...row(), expectedQty: Number.NaN },
+      { ...row(), countedQty: "3" },
+      { ...row(), foundMethod: "radar" },
+      { ...row(), proposedAction: "sell" },
+      { ...row(), unitPrice: 1000 },
+      { ...row(), categoryName: null },
+      { ...row(), assetTag: undefined },
+      { ...row(), note: 42 },
+    ];
+    for (const value of broken) expect(parseStoredSnapshot(value)).toBeNull();
   });
 });
 
