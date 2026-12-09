@@ -161,6 +161,15 @@ Produkce musí pravidelně volat cron endpointy s `CRON_SECRET` (hlavička `Auth
 
 Viz [`ecosystem.config.js`](ecosystem.config.js) — upravte `cwd`, proměnné prostředí a port podle serveru. Citlivé údaje držte v **`.env`** na serveru, ne v repozitáři.
 
+## Složky výměny dat (Admin → Nastavení)
+
+Node na **Linuxu neumí UNC** (`\\server\share\…`). Na produkci/testu:
+
+1. Namountujte Windows share přes CIFS, např. `//192.168.40.247/NewIgis` → `/mnt/newigis` (+ záznam ve `fstab`).
+2. V adminu nastavte POSIX cesty: `/mnt/newigis/IN`, `/mnt/newigis/out`.
+
+UNC cesty fungují jen při lokálním běhu na Windows (`npm run dev`).
+
 ## Související soubory
 
 - [`scripts/deploy-server.sh`](scripts/deploy-server.sh) — nasazovací skript  

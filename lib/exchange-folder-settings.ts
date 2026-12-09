@@ -22,27 +22,51 @@ export type ExchangeFolderSettings = {
   outputDir: string;
 };
 
+/** UNC / Windows share tvar: `\\server\…` nebo `//server/…`. */
+export function looksLikeUncPath(path: string): boolean {
+  return /^(\\\\|\/\/)[^\\/]+/.test(path.trim());
+}
+
 /**
- * Sjednotí lomítka a UNC tvar.
- * Zachová `\\server\share\…` (nesmí spadnout na jeden `\`).
+ * Sjednotí lomítka podle platformy.
+ * Windows: UNC `\\server\share\…` (nesmí spadnout na jeden `\`).
+ * Linux/POSIX: ponechá `/mnt/…` (nesmí převést `/` → `\`).
  */
-export function normalizeExchangePath(raw: unknown): string {
+export function normalizeExchangePath(
+  raw: unknown,
+  platform: NodeJS.Platform = process.platform
+): string {
   if (raw == null) return "";
   let s = String(raw).trim();
   if (!s) return "";
 
-  // sjednotit forward → backslash
-  s = s.replace(/\//g, "\\");
+  if (platform === "win32") {
+    s = s.replace(/\//g, "\\");
 
-  // UNC: přesně dvě úvodní zpětná lomítka, bez trailing \
-  if (/^\\{2,}/.test(s)) {
-    s = "\\\\" + s.replace(/^\\+/, "");
+    // UNC: přesně dvě úvodní zpětná lomítka, bez trailing \
+    if (/^\\{2,}/.test(s)) {
+      s = "\\\\" + s.replace(/^\\+/, "");
+      return s.replace(/\\+$/, "");
+    }
+
+    // lokální: trailing \ pryč (ponechat kořen disku C:\)
+    if (/^[A-Za-z]:\\$/.test(s)) return s;
     return s.replace(/\\+$/, "");
   }
 
-  // lokální: trailing \ pryč (ponechat kořen disku C:\)
-  if (/^[A-Za-z]:\\$/.test(s)) return s;
-  return s.replace(/\\+$/, "");
+  // POSIX: sjednotit `\` → `/`, UNC-like `\\server\share` → nechat jako text
+  // (testAccess to stejně odmítne), ale mount cesty `/mnt/…` zachovat.
+  s = s.replace(/\\/g, "/");
+  // zhustit vícenásobná lomítka kromě úmyslného síťového //server (které
+  // stejně na Linuxu nefunguje přes fs — detekuje looksLikeUncPath)
+  if (s.startsWith("//")) {
+    // síťový zápis — jen ořez trailing
+    return s.replace(/\/+$/, "") || "/";
+  }
+  // běžná absolutní / relativní cesta
+  s = s.replace(/\/{2,}/g, "/");
+  if (s === "/") return s;
+  return s.replace(/\/+$/, "");
 }
 
 async function getSetting(key: string): Promise<string> {
@@ -112,22 +136,34 @@ export type ExchangeFolderTestResult = {
   hint?: string;
 };
 
+const UNC_ON_LINUX_HINT =
+  "UNC cesty fungují jen na Windows. Na Linux serveru namountujte share (CIFS), např. //192.168.x.x/NewIgis → /mnt/newigis, a do nastavení zadejte POSIX cestu (/mnt/newigis/IN).";
+
 function hintForError(code: string | undefined, path: string): string {
-  const isUnc = path.startsWith("\\\\");
+  if (code === "UNC_ON_LINUX") {
+    return UNC_ON_LINUX_HINT;
+  }
+  const isUnc = looksLikeUncPath(path);
   if (code === "ENOENT") {
+    if (process.platform !== "win32" && isUnc) {
+      return UNC_ON_LINUX_HINT;
+    }
     return [
       "ENOENT u UNC často neznamená chybějící práva (Everyone).",
       "Zkontrolujte: přesný hostname serveru, že podsložka opravdu existuje,",
       "a že Test-Path ze stejného PC jako npm run dev vrací True.",
       isUnc ? `Příklad: Test-Path '${path.replace(/'/g, "''")}'` : "",
+      process.platform !== "win32"
+        ? "Na Linuxu použijte cestu k CIFS mountu (např. /mnt/newigis/IN)."
+        : "",
     ]
       .filter(Boolean)
       .join(" ");
   }
   if (code === "EACCES" || code === "EPERM") {
-    return "Oprávnění procesu (účet Node/IIS) k share/NTFS nestačí — Everyone na share nestačí, pokud NTFS/ACL blokuje účet procesu.";
+    return "Oprávnění procesu (účet Node/PM2) k složce nestačí — zkontrolujte mount options a ACL.";
   }
-  return "Ověřte dostupnost share ze stejného PC a pod stejným uživatelem, pod kterým běží aplikace.";
+  return "Ověřte dostupnost cesty pod stejným uživatelem, pod kterým běží aplikace.";
 }
 
 /** Ověří read přístup (stat + readdir) a vypíše až 20 položek. */
@@ -148,6 +184,19 @@ export async function testExchangeFolderAccess(
   }
 
   const pathJson = JSON.stringify(path);
+
+  if (process.platform !== "win32" && looksLikeUncPath(path)) {
+    return {
+      ok: false,
+      which,
+      path,
+      entries: [],
+      error: "UNC cesta na Linuxu není podporována (Node fs UNC neumí).",
+      code: "UNC_ON_LINUX",
+      pathJson,
+      hint: hintForError("UNC_ON_LINUX", path),
+    };
+  }
 
   try {
     const st = await fs.stat(path);

@@ -110,9 +110,10 @@ export function ExchangeFoldersForm() {
   return (
     <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
       <p className="text-sm text-gray-600">
-        UNC cesty na Windows share pro výměnu dat mezi aplikací a okolními
-        systémy (vstup / výstup). Mohou je využívat více modulů. Sdílení musí
-        být dostupné pod účtem procesu Node/IIS. Před testem cesty uložte.
+        Globální vstup / výstup pro výměnu dat mezi aplikací a okolními systémy.
+        Na Windows zadejte UNC (`\\server\share\…`), na Linux serveru cestu k
+        CIFS mountu (např. `/mnt/newigis/IN`). Složka musí být dostupná pod
+        účtem procesu Node/PM2. Před testem cesty uložte.
       </p>
 
       <div>
@@ -125,7 +126,7 @@ export function ExchangeFoldersForm() {
             type="text"
             value={form.inputDir}
             onChange={(e) => setForm((f) => ({ ...f, inputDir: e.target.value }))}
-            placeholder="\\SRV-IGFile\AppExchange\in"
+            placeholder="\\SRV\share\IN nebo /mnt/newigis/IN"
             className="min-w-[280px] flex-1 rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm"
           />
           <button
@@ -154,7 +155,7 @@ export function ExchangeFoldersForm() {
             type="text"
             value={form.outputDir}
             onChange={(e) => setForm((f) => ({ ...f, outputDir: e.target.value }))}
-            placeholder="\\SRV-IGFile\AppExchange\out"
+            placeholder="\\SRV\share\out nebo /mnt/newigis/out"
             className="min-w-[280px] flex-1 rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm"
           />
           <button
