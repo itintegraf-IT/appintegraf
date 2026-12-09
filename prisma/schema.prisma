@@ -678,9 +678,15 @@ model equipment_items {
   description           String?                     @db.Text
   category_id           Int
   purchase_date         DateTime?                   @db.Date
+  /// Datum zařazení do evidence (účetní); NULL = čeká na zařazení účtárnou
+  in_service_date       DateTime?                   @db.Date
   purchase_price        Decimal?                    @db.Decimal(10, 2)
   supplier              String?                     @db.VarChar(200)
   invoice_number        String?                     @db.VarChar(100)
+  /// Středisko — kód z číselníku ABRA Gen (lib/equipment/cost-centers.ts)
+  cost_center           String?                     @db.VarChar(10)
+  /// Účet (drobný majetek 501700); odepisovaný majetek bez účtu
+  gl_account            String?                     @db.VarChar(10)
   status                String?                     @default("skladem")
   quantity              Int                         @default(1)
   location              String?                     @db.VarChar(200)
@@ -689,8 +695,12 @@ model equipment_items {
   warranty_until        DateTime?                   @db.Date
   last_service_at       DateTime?                   @db.Date
   notes                 String?                     @db.Text
+  /// Původ záznamu (hodnoty z účetního systému, které aplikace nepřebírá); jen ke čtení
+  origin_note           String?                     @db.Text
   disposed_at           DateTime?                   @db.DateTime(0)
   disposal_reason       String?                     @db.Text
+  /// Doklad k vyřazení (např. název protokolu)
+  disposal_document     String?                     @db.VarChar(255)
   created_at            DateTime                    @default(now()) @db.Timestamp(0)
   updated_at            DateTime                    @default(now()) @db.Timestamp(0)
   equipment_assignments equipment_assignments[]
