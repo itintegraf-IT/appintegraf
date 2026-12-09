@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatDateTimeCz } from "@/lib/datetime-cz";
 import { maketyFileKindLabel } from "@/lib/makety-file-kind";
 
@@ -13,6 +13,8 @@ type EventRow = {
   created_at: string;
   user: string | null;
 };
+
+const SHOW_INTERNAL_DOWNLOADS_KEY = "makety-file-events-show-internal-downloads";
 
 function metaSummary(meta: Record<string, unknown> | null): string | null {
   if (!meta) return null;
@@ -41,10 +43,24 @@ function metaSummary(meta: Record<string, unknown> | null): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+function readShowInternalDownloads(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SHOW_INTERNAL_DOWNLOADS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function MaketyFileEventsPanel({ maketaId }: { maketaId: number }) {
   const [events, setEvents] = useState<EventRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showInternalDownloads, setShowInternalDownloads] = useState(false);
+
+  useEffect(() => {
+    setShowInternalDownloads(readShowInternalDownloads());
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,10 +86,36 @@ export function MaketyFileEventsPanel({ maketaId }: { maketaId: number }) {
     void load();
   }, [load]);
 
+  const onToggleInternalDownloads = (checked: boolean) => {
+    setShowInternalDownloads(checked);
+    try {
+      window.localStorage.setItem(SHOW_INTERNAL_DOWNLOADS_KEY, checked ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const visibleEvents = useMemo(() => {
+    if (showInternalDownloads) return events;
+    // Skrýt jen naše stažení; stažení klientem (softproof_downloaded) zůstává.
+    return events.filter((ev) => ev.event_type !== "downloaded");
+  }, [events, showInternalDownloads]);
+
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-gray-800">Historie souborů a workflow</h3>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <h3 className="text-sm font-semibold text-gray-800">Historie souborů a workflow</h3>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-600">
+            <input
+              type="checkbox"
+              className="rounded border-gray-300 text-violet-600 focus:ring-violet-500"
+              checked={showInternalDownloads}
+              onChange={(e) => onToggleInternalDownloads(e.target.checked)}
+            />
+            Zobrazit i stažení souboru
+          </label>
+        </div>
         <button
           type="button"
           onClick={() => void load()}
@@ -86,11 +128,15 @@ export function MaketyFileEventsPanel({ maketaId }: { maketaId: number }) {
         <p className="text-sm text-gray-500">Načítám…</p>
       ) : error ? (
         <p className="text-sm text-red-600">{error}</p>
-      ) : events.length === 0 ? (
-        <p className="text-sm text-gray-500">Zatím žádné záznamy.</p>
+      ) : visibleEvents.length === 0 ? (
+        <p className="text-sm text-gray-500">
+          {events.length > 0 && !showInternalDownloads
+            ? "Žádné záznamy (interní stažení jsou skrytá)."
+            : "Zatím žádné záznamy."}
+        </p>
       ) : (
         <ul className="max-h-96 space-y-3 overflow-y-auto pr-1">
-          {events.map((ev) => {
+          {visibleEvents.map((ev) => {
             const detail = metaSummary(ev.meta);
             return (
               <li key={ev.id} className="border-b border-gray-100 pb-2 last:border-0">

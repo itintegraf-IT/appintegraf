@@ -6,11 +6,14 @@ import { Download, GripVertical, Upload } from "lucide-react";
 import {
   MAKETY_UPLOADABLE_FILE_KINDS,
   isClientRejectNotesDocumentType,
+  isClientSourceDocumentType,
   isSoftproofDocumentType,
   maketyFileKindBadgeClass,
   maketyFileKindLabel,
+  maketyFileKindRowClass,
   type MaketyFileKind,
 } from "@/lib/makety-file-kind";
+import { formatDateTimeCz } from "@/lib/datetime-cz";
 import { MAKETY_MAX_MB } from "@/lib/makety-files";
 import {
   downloadBlobAsFile,
@@ -99,7 +102,9 @@ export function MaketaFilesPanel({
     if (!selected.length) return;
 
     if (!documentType) {
-      setError("Nejdřív vyberte typ souboru (softproof / tisková data / jiné)");
+      setError(
+        "Nejdřív vyberte typ souboru (softproof / tisková data / podklad od klienta / jiné)"
+      );
       return;
     }
 
@@ -361,10 +366,24 @@ export function MaketaFilesPanel({
             const openable = canOpenFile(fileAccess, f.document_type);
             const ready = openable && dragReadyIds.has(f.id);
             const waiting = openable && prefetchingIds.has(f.id);
+            const uploaderName = f.users
+              ? [f.users.first_name, f.users.last_name].filter(Boolean).join(" ").trim()
+              : "";
+            const uploadedStamp = [
+              uploaderName || null,
+              f.created_at ? formatDateTimeCz(new Date(f.created_at)) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
             return (
             <li
               key={f.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-2 py-2 text-sm"
+              className={`flex flex-wrap items-center justify-between gap-2 ${maketyFileKindRowClass(f.document_type)}`}
+              title={
+                isClientSourceDocumentType(f.document_type)
+                  ? "Podklad od klienta — zdroj pro úpravu grafiky"
+                  : undefined
+              }
               onMouseEnter={() => {
                 if (openable) prefetchForDrag(f);
               }}
@@ -409,6 +428,11 @@ export function MaketaFilesPanel({
                   ) : (
                     <span className="break-all font-medium text-gray-800">{f.original_filename}</span>
                   )}
+                  {uploadedStamp ? (
+                    <p className="text-xs text-gray-500">
+                      Vložil(a): {uploadedStamp}
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap items-center gap-2">
                     {canChangeType && !isClientRejectNotesDocumentType(f.document_type) ? (
                       <select
@@ -440,7 +464,9 @@ export function MaketaFilesPanel({
                         title={
                           isClientRejectNotesDocumentType(f.document_type)
                             ? "PDF od klienta při zamítnutí softproofu — není tisková data"
-                            : undefined
+                            : isClientSourceDocumentType(f.document_type)
+                              ? "Podklad od klienta — zdroj pro úpravu grafiky"
+                              : undefined
                         }
                       >
                         {maketyFileKindLabel(f.document_type)}
