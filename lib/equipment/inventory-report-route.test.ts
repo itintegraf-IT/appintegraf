@@ -269,6 +269,24 @@ describe("GET /api/equipment/inventories/[id]/report — dokument", () => {
     }
   });
 
+  // R28: odpovědná osoba = kdo inventuru odevzdal (převzal ji po změně zodpovědného), jinak přidělený při spuštění.
+  it("odpovědná osoba v hlavičce = kdo odevzdal; bez odevzdání přidělený zodpovědný", async () => {
+    const responsibleRow = (rows: unknown[][]) =>
+      rows.find((r) => String(r[0]).startsWith("Osoba odpovědná za zjištění skutečného stavu:"))?.[0];
+
+    const before = await sheetRows(await groupCall(50, "kind=soupis&format=xlsx"));
+    expect(responsibleRow(before.rows)).toBe("Osoba odpovědná za zjištění skutečného stavu: Jan Zodpovědný");
+
+    Object.assign(h.t.inventories.find((i) => i.id === 50)!, {
+      status: "submitted",
+      submitted_at: new Date("2026-12-06T10:00:00.000Z"),
+      submitted_by: 9,
+    });
+    const after = await sheetRows(await groupCall(50, "kind=soupis&format=xlsx"));
+    expect(responsibleRow(after.rows)).toBe("Osoba odpovědná za zjištění skutečného stavu: Eva Správcová");
+    expect(after.rows.some((r) => String(r[0]).startsWith("Odevzdal: Eva Správcová"))).toBe(true);
+  });
+
   it("protokol rozdílů obsahuje jen rozdíly a sloupec Vysvětlení", async () => {
     const res = await groupCall(50, "kind=rozdily&format=xlsx");
     expect(res.headers.get("Content-Disposition")).toContain("Protokol-rozdilu-");

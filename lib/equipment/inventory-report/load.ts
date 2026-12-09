@@ -109,7 +109,9 @@ export async function loadGroupReport(
     startedAt: inv.created_at.toISOString(),
     endedAt: inv.submitted_at?.toISOString() ?? null,
     method: methodLabel(inv.method),
-    responsibleName: personName(inv.assigned_user) ?? NO_NAME,
+    // Kdo inventuru odevzdal (po změně zodpovědného ji převzal nový), jinak přidělený při spuštění.
+    responsibleName:
+      (inv.submitted_by != null ? names.get(inv.submitted_by) : null) ?? personName(inv.assigned_user) ?? NO_NAME,
     managerName: personName(inv.campaign.manager) ?? NO_NAME,
     submitted: inv.submitted_at
       ? { name: inv.submitted_by != null ? (names.get(inv.submitted_by) ?? null) : null, at: inv.submitted_at.toISOString() }
