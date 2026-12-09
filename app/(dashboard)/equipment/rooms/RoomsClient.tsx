@@ -152,7 +152,7 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
       setError(data.error ?? "Chyba mazání");
       return;
     }
-    setOkMsg(data.deactivated ? "Místnost deaktivována (historie přesunů)." : "Místnost smazána.");
+    setOkMsg(data.deactivated ? "Místnost deaktivována (má historii přesunů nebo inventury)." : "Místnost smazána.");
     if (editing?.id === r.id) resetForm();
     await load();
   };

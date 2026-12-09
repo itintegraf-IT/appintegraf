@@ -203,7 +203,11 @@ export async function DELETE(
   }
 
   const histTo = await prisma.equipment_location_history.count({ where: { to_room_id: id } });
-  if (histTo > 0) {
+  // Relace inventury (místnost otevřená při inventuře) je záznam inventury jako historie přesunů —
+  // smazání by narazilo na cizí klíč (RESTRICT, neošetřená 500). Místnost se jen deaktivuje.
+  const inventorySessions =
+    histTo > 0 ? 0 : await prisma.equipment_inventory_room_sessions.count({ where: { room_id: id } });
+  if (histTo > 0 || inventorySessions > 0) {
     await prisma.equipment_rooms.update({
       where: { id },
       data: { is_active: false, updated_at: new Date() },
@@ -213,7 +217,8 @@ export async function DELETE(
       action: "room_deactivate",
       tableName: "equipment_rooms",
       recordId: id,
-      detail: { reason: "history_references" },
+      oldValues: { is_active: existing.is_active },
+      detail: { is_active: false, reason: histTo > 0 ? "history_references" : "inventory_sessions" },
     });
     return NextResponse.json({ ok: true, deactivated: true });
   }
