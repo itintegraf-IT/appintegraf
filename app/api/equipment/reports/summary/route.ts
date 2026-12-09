@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { canReadEquipment, getAccessibleCategoryIds } from "@/lib/equipment/access";
+import { canManageRegister, canReadEquipment, getAccessibleCategoryIds } from "@/lib/equipment/access";
+import { redactItemsForReader } from "@/lib/equipment/item-redaction";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -112,6 +113,7 @@ export async function GET(req: NextRequest) {
     byRoom: Object.fromEntries(byRoom),
     warrantySoon,
     withoutRoom,
-    items: format === "full" ? items : undefined,
+    // Původ záznamu (origin_note) vidí jen správa evidence — jako v detailu položky.
+    items: format === "full" ? redactItemsForReader(items, await canManageRegister(userId)) : undefined,
   });
 }

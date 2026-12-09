@@ -10,6 +10,7 @@ import {
 } from "@/lib/equipment/access";
 import { logEquipmentAudit, logEquipmentAuditSafe } from "@/lib/equipment/audit";
 import { getItemHistoryCounts, itemDeleteBlockReason } from "@/lib/equipment/item-history";
+import { withoutOriginNote } from "@/lib/equipment/item-redaction";
 import {
   validateItemAccounting,
   type ItemAccountingField,
@@ -70,10 +71,7 @@ export async function GET(
   }
 
   // Původ záznamu (značka importu a text z účetní evidence) vidí jen správa evidence — jako v detailu.
-  if (await canManageRegister(userId)) return NextResponse.json(item);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { origin_note, ...visible } = item;
-  return NextResponse.json(visible);
+  return NextResponse.json((await canManageRegister(userId)) ? item : withoutOriginNote(item));
 }
 
 export async function PUT(

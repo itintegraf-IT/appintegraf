@@ -10,6 +10,7 @@ import {
   roomLocationFromPlan,
   serializeRoomPolygon,
 } from "@/lib/equipment/floor-plan";
+import { redactItemsForReader } from "@/lib/equipment/item-redaction";
 
 export async function GET(
   _req: NextRequest,
@@ -45,12 +46,14 @@ export async function GET(
     },
   });
 
+  const manageRegister = await canManageRegister(userId);
   return NextResponse.json({
     ...room,
     polygon: parseRoomPolygon(room.polygon_json),
-    items,
+    // Původ záznamu (origin_note) vidí jen správa evidence — jako v detailu položky.
+    items: redactItemsForReader(items, manageRegister),
     /** Smí potvrzovat tisk štítku místnosti (správa evidence). */
-    can_manage_register: await canManageRegister(userId),
+    can_manage_register: manageRegister,
   });
 }
 

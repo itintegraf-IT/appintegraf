@@ -19,6 +19,7 @@ import {
 } from "@/lib/equipment/asset-number";
 import { logEquipmentAuditSafe } from "@/lib/equipment/audit";
 import { validateNewItemInput } from "@/lib/equipment/new-item-validation";
+import { redactItemsForReader } from "@/lib/equipment/item-redaction";
 import { generateUniqueEqQrCode } from "@/lib/equipment/qr";
 import { claimPoolCodeForNewItem, PoolCodeError } from "@/lib/equipment/qr-pool";
 
@@ -64,7 +65,8 @@ export async function GET(req: NextRequest) {
       ...a.equipment_items,
       assignment_id: a.id,
     }));
-    return NextResponse.json({ equipment });
+    // Původ záznamu (origin_note) vidí jen správa evidence — jako v detailu položky.
+    return NextResponse.json({ equipment: redactItemsForReader(equipment, await canManageRegister(userId)) });
   }
 
   const where: Record<string, unknown> = {};
@@ -103,7 +105,8 @@ export async function GET(req: NextRequest) {
       equipment_rooms: { select: { id: true, name: true, code: true } },
     },
   });
-  return NextResponse.json({ equipment: items });
+  // Původ záznamu (origin_note) vidí jen správa evidence — jako v detailu položky.
+  return NextResponse.json({ equipment: redactItemsForReader(items, await canManageRegister(userId)) });
 }
 
 /** Ručně zadané inventární číslo nejde použít (už existuje, nebo patří číselné řadě). */
