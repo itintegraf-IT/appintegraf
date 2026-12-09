@@ -69,6 +69,11 @@ export type BaselineDbContext = {
   rooms: { id: number; code: string; name: string; is_active: boolean }[];
   categories: { id: number; name: string }[];
   series: AssetTagSeries | null;
+  /**
+   * Nejvyšší číslo řady v DB včetně fondu QR (`maxSeriesTagInDb`), jak ho posuzuje i
+   * `POST /api/equipment`. Chybí = jen z `items`; plán vezme vyšší z obou.
+   */
+  maxSeriesTagInDb?: number | null;
 };
 
 export type BaselineTotals = {

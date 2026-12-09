@@ -87,7 +87,8 @@ class PlanIndex {
       const marker = firstLine.match(/^\[import:(.+)\]$/);
       if (marker && !this.byMarker.has(marker[1])) this.byMarker.set(marker[1], it);
     }
-    this.maxSeriesTagInDb = max;
+    const fromDb = ctx.maxSeriesTagInDb ?? null;
+    this.maxSeriesTagInDb = fromDb == null ? max : Math.max(max ?? 0, fromDb);
     for (const r of ctx.rooms) {
       this.roomsById.set(r.id, r);
       if (r.is_active) this.activeRooms.set(roomKey(r.code), r);

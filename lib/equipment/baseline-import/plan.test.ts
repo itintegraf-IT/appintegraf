@@ -306,6 +306,15 @@ describe("planBaselineImport — zalozit (Review Focus 1, 5)", () => {
     expect(plan1(row({ ...base, assetTag: "130001" }), noSeries).state).toBe("conflict");
   });
 
+  it("bez řady počítá nejvyšší číslo i z kontextu (fond QR, jako POST /api/equipment)", () => {
+    const withPool = ctx([item({ id: 1, asset_tag: "130000" })], { series: null, maxSeriesTagInDb: 135000 });
+    expect(plan1(row({ ...base, assetTag: "132000" }), withPool).state).toBe("apply");
+    expect(plan1(row({ ...base, assetTag: "135001" }), withPool).state).toBe("conflict");
+    // Nižší hodnota z kontextu nesníží maximum z položek.
+    const lower = ctx([item({ id: 1, asset_tag: "130000" })], { series: null, maxSeriesTagInDb: 110000 });
+    expect(plan1(row({ ...base, assetTag: "130001" }), lower).state).toBe("conflict");
+  });
+
   it("neexistující skupina → conflict", () => {
     const r = plan1(row({ ...base, category: "Letadla" }), ctx([]));
     expect(r.state).toBe("conflict");
