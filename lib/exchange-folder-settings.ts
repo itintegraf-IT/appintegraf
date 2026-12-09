@@ -22,9 +22,27 @@ export type ExchangeFolderSettings = {
   outputDir: string;
 };
 
-function normalizePath(raw: unknown): string {
+/**
+ * Sjednotí lomítka a UNC tvar.
+ * Zachová `\\server\share\…` (nesmí spadnout na jeden `\`).
+ */
+export function normalizeExchangePath(raw: unknown): string {
   if (raw == null) return "";
-  return String(raw).trim();
+  let s = String(raw).trim();
+  if (!s) return "";
+
+  // sjednotit forward → backslash
+  s = s.replace(/\//g, "\\");
+
+  // UNC: přesně dvě úvodní zpětná lomítka, bez trailing \
+  if (/^\\{2,}/.test(s)) {
+    s = "\\\\" + s.replace(/^\\+/, "");
+    return s.replace(/\\+$/, "");
+  }
+
+  // lokální: trailing \ pryč (ponechat kořen disku C:\)
+  if (/^[A-Za-z]:\\$/.test(s)) return s;
+  return s.replace(/\\+$/, "");
 }
 
 async function getSetting(key: string): Promise<string> {
@@ -32,7 +50,7 @@ async function getSetting(key: string): Promise<string> {
     where: { setting_key: key },
     select: { setting_value: true },
   });
-  return normalizePath(row?.setting_value);
+  return normalizeExchangePath(row?.setting_value);
 }
 
 export async function getExchangeFolderSettings(): Promise<ExchangeFolderSettings> {
@@ -68,10 +86,10 @@ export async function saveExchangeFolderSettings(
   };
 
   if (data.inputDir !== undefined) {
-    await upsert(EXCHANGE_FOLDER_KEYS.input, normalizePath(data.inputDir));
+    await upsert(EXCHANGE_FOLDER_KEYS.input, normalizeExchangePath(data.inputDir));
   }
   if (data.outputDir !== undefined) {
-    await upsert(EXCHANGE_FOLDER_KEYS.output, normalizePath(data.outputDir));
+    await upsert(EXCHANGE_FOLDER_KEYS.output, normalizeExchangePath(data.outputDir));
   }
   return getExchangeFolderSettings();
 }
@@ -89,14 +107,35 @@ export type ExchangeFolderTestResult = {
   path: string;
   entries: string[];
   error?: string;
+  code?: string;
+  pathJson?: string;
+  hint?: string;
 };
 
-/** Ověří read přístup a vypíše až 20 položek ze složky. */
+function hintForError(code: string | undefined, path: string): string {
+  const isUnc = path.startsWith("\\\\");
+  if (code === "ENOENT") {
+    return [
+      "ENOENT u UNC často neznamená chybějící práva (Everyone).",
+      "Zkontrolujte: přesný hostname serveru, že podsložka opravdu existuje,",
+      "a že Test-Path ze stejného PC jako npm run dev vrací True.",
+      isUnc ? `Příklad: Test-Path '${path.replace(/'/g, "''")}'` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  if (code === "EACCES" || code === "EPERM") {
+    return "Oprávnění procesu (účet Node/IIS) k share/NTFS nestačí — Everyone na share nestačí, pokud NTFS/ACL blokuje účet procesu.";
+  }
+  return "Ověřte dostupnost share ze stejného PC a pod stejným uživatelem, pod kterým běží aplikace.";
+}
+
+/** Ověří read přístup (stat + readdir) a vypíše až 20 položek. */
 export async function testExchangeFolderAccess(
   which: ExchangeFolderWhich
 ): Promise<ExchangeFolderTestResult> {
   const settings = await getExchangeFolderSettings();
-  const path = pathForWhich(settings, which);
+  const path = normalizeExchangePath(pathForWhich(settings, which));
   if (!path) {
     return {
       ok: false,
@@ -104,15 +143,31 @@ export async function testExchangeFolderAccess(
       path: "",
       entries: [],
       error: "Cesta není nastavená. Nejdřív ji uložte.",
+      hint: "Uložte cestu a teprve potom spusťte test.",
     };
   }
 
+  const pathJson = JSON.stringify(path);
+
   try {
-    await fs.access(path);
+    const st = await fs.stat(path);
+    if (!st.isDirectory()) {
+      return {
+        ok: false,
+        which,
+        path,
+        entries: [],
+        error: "Cesta existuje, ale není to složka.",
+        pathJson,
+        hint: "Zadejte cestu ke složce, ne k souboru.",
+      };
+    }
     const all = await fs.readdir(path);
     const entries = all.slice(0, 20);
-    return { ok: true, which, path, entries };
+    return { ok: true, which, path, entries, pathJson };
   } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    const code = err?.code;
     const msg = e instanceof Error ? e.message : String(e);
     return {
       ok: false,
@@ -120,6 +175,9 @@ export async function testExchangeFolderAccess(
       path,
       entries: [],
       error: msg,
+      code,
+      pathJson,
+      hint: hintForError(code, path),
     };
   }
 }

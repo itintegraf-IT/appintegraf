@@ -14,6 +14,9 @@ type TestResult = {
   path: string;
   entries: string[];
   error?: string;
+  code?: string;
+  pathJson?: string;
+  hint?: string;
 };
 
 export function ExchangeFoldersForm() {
@@ -214,11 +217,22 @@ function TestResultBlock({ result }: { result: TestResult }) {
   }
   return (
     <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-      <p className="font-medium">Přístup selhal</p>
+      <p className="font-medium">
+        Přístup selhal
+        {result.code ? (
+          <span className="ml-2 font-mono text-xs font-normal">({result.code})</span>
+        ) : null}
+      </p>
       {result.path && (
         <p className="mt-0.5 break-all font-mono text-xs">{result.path}</p>
       )}
+      {result.pathJson && (
+        <p className="mt-0.5 break-all font-mono text-[11px] text-red-700">
+          pathJson: {result.pathJson}
+        </p>
+      )}
       <p className="mt-1">{result.error ?? "Neznámá chyba"}</p>
+      {result.hint && <p className="mt-2 text-xs text-red-700">{result.hint}</p>}
     </div>
   );
 }
