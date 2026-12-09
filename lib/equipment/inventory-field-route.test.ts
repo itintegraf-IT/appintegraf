@@ -584,6 +584,27 @@ describe("count / manual_found", () => {
     expect(line(4)).toMatchObject({ line_status: "unexpected", counted_qty: 2, found_method: "manual", found_room_id: ROOM_B });
   });
 
+  // R28: opakování po ztracené odpovědi — stav už je cílový → úspěch bez druhého zápisu a auditu.
+  it("manual_found podruhé ve stejné místnosti → 200 se stejným řádkem, jediný zápis a audit", async () => {
+    openSession(ROOM_A);
+    expect((await call({ action: "manual_found", lineId: 2, roomId: ROOM_A })).status).toBe(200);
+    const first = { ...line(2) };
+    const res = await call({ action: "manual_found", lineId: 2, roomId: ROOM_A });
+    expect(res.status).toBe(200);
+    expect((await res.json()).line).toMatchObject({ id: 2, status: "unexpected" });
+    expect(line(2)).toEqual(first);
+    expect(auditActions()).toEqual(["inventory_manual_found"]);
+  });
+
+  it("manual_found u řádku nalezeného ručně v jiné místnosti nebo skenem → 409", async () => {
+    Object.assign(line(2), { line_status: "found", found_method: "manual", found_room_id: ROOM_B });
+    openSession(ROOM_A);
+    expect((await call({ action: "manual_found", lineId: 2 })).status).toBe(409);
+    Object.assign(line(2), { found_method: "scan", found_room_id: ROOM_A });
+    expect((await call({ action: "manual_found", lineId: 2 })).status).toBe(409);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
   it("count > 0 u chybějícího řádku bez otevřené místnosti → found, found_room_id null", async () => {
     await call({ action: "count", lineId: 4, countedQty: 2 });
     expect(line(4)).toMatchObject({ line_status: "found", counted_qty: 2, found_method: "manual", found_room_id: null });
@@ -683,6 +704,24 @@ describe("assign_room", () => {
   });
 
   it("řádek bez zjištěné místnosti → 409", async () => {
+    const res = await call({ action: "assign_room", lineId: 3 });
+    expect(res.status).toBe(409);
+  });
+
+  it("opakované assign_room po úspěchu → 200 bez druhé historie a auditu", async () => {
+    Object.assign(line(3), { line_status: "found", found_room_id: ROOM_A, found_method: "scan" });
+    expect((await call({ action: "assign_room", lineId: 3 })).status).toBe(200);
+    const res = await call({ action: "assign_room", lineId: 3 });
+    expect(res.status).toBe(200);
+    expect((await res.json()).line).toMatchObject({ id: 3 });
+    expect(tables.equipment_location_history).toHaveLength(1);
+    expect(auditActions()).toEqual(["inventory_assign_room"]);
+  });
+
+  it("položka už má zjištěnou místnost, ale ne z inventury (přesun) → 409", async () => {
+    Object.assign(line(3), { line_status: "found", found_room_id: ROOM_A, found_method: "scan" });
+    tables.equipment_items.find((i) => i.id === 103)!.room_id = ROOM_A;
+    tables.equipment_location_history.push({ id: 1, equipment_id: 103, from_room_id: null, to_room_id: ROOM_A, source: "transfer" });
     const res = await call({ action: "assign_room", lineId: 3 });
     expect(res.status).toBe(409);
   });

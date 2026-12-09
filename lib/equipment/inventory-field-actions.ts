@@ -489,9 +489,13 @@ export async function fieldManualFound(
   if (changed) return changed;
   const line = await lineInInventory(tx, inv.id, lineId);
   if (!line) return LINE_NOT_FOUND();
-  if (line.line_status !== "missing") return fail(409, "Položka už je zjištěná.");
-
   const roomId = await openRoomId(tx, inv.id);
+  if (line.line_status !== "missing") {
+    // Opakování po ztracené odpovědi: řádek už je nalezený ručně v téže místnosti → úspěch bez zápisu.
+    if (line.found_method === "manual" && line.found_room_id === roomId) return ok({ line: toFieldLine(line) });
+    return fail(409, "Položka už je zjištěná.");
+  }
+
   const updated = await tx.equipment_inventory_lines.update({
     where: { id: line.id },
     data: {
@@ -613,6 +617,14 @@ export async function fieldAssignRoom(
   const line = await lineInInventory(tx, inv.id, lineId);
   if (!line) return LINE_NOT_FOUND();
   if (line.equipment_items.room_id != null) {
+    // Opakování po ztracené odpovědi: položka už má právě zjištěnou místnost zapsanou inventurou → úspěch.
+    if (line.found_room_id != null && line.equipment_items.room_id === line.found_room_id) {
+      const assigned = await tx.equipment_location_history.findFirst({
+        where: { equipment_id: line.equipment_id, to_room_id: line.found_room_id, source: TRANSFER_SOURCE_INVENTORY },
+        select: { id: true },
+      });
+      if (assigned) return ok({ line: toFieldLine(line) });
+    }
     return fail(409, "Položka už místnost má — změnit ji lze jen přesunem.");
   }
   const roomId = line.found_room_id;
