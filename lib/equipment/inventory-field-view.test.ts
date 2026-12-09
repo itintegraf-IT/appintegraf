@@ -7,6 +7,7 @@ import {
   fieldLineLabel,
   groupLinesByRoom,
   isDifference,
+  needsCount,
   needsExplanation,
   scanFeedback,
   searchMissingLines,
@@ -150,5 +151,25 @@ describe("hlášky skenu", () => {
       "Položka patří do skupiny Auta (zodpovědný Jan Novák). Nic se nezapsalo."
     );
     expect(scanFeedback({ decision: "found_no_room", line: l }).text).toContain("nemá místnost");
+  });
+});
+
+describe("needsCount (Zbývá spočítat)", () => {
+  it("počítaná položka nalezená skenem / ručně bez počtu → zbývá spočítat, je mezi rozdíly", () => {
+    for (const [status, foundMethod] of [["found", "scan"], ["unexpected", "manual"], ["extra", "scan"]] as const) {
+      const l = line({ status, foundMethod, isCounted: true, expectedQty: 50, countedQty: null });
+      expect(needsCount(l)).toBe(true);
+      expect(isDifference(l)).toBe(true);
+    }
+    expect(differenceLabel(line({ status: "found", foundMethod: "scan", isCounted: true, expectedQty: 50 }))).toBe(
+      "Zbývá spočítat"
+    );
+  });
+
+  it("se zadaným počtem, kusová, chybějící nebo ověřená dokladem → ne", () => {
+    expect(needsCount(line({ status: "found", foundMethod: "scan", isCounted: true, expectedQty: 5, countedQty: 5 }))).toBe(false);
+    expect(needsCount(line({ status: "found", foundMethod: "scan", isCounted: false }))).toBe(false);
+    expect(needsCount(line({ status: "missing", isCounted: true, expectedQty: 5 }))).toBe(false);
+    expect(needsCount(line({ status: "found", foundMethod: "document", isCounted: true, expectedQty: 5 }))).toBe(false);
   });
 });

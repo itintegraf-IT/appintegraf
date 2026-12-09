@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, MapPin } from "lucide-react";
+import { AlertCircle, CheckCircle2, Hash, MapPin } from "lucide-react";
 import { EquipmentTransferModal } from "../../_components/EquipmentTransferModal";
 import {
   PROPOSED_ACTION_LABELS,
@@ -8,6 +8,7 @@ import {
   canMoveToFoundRoom,
   differenceLabel,
   isDifference,
+  needsCount,
   needsExplanation,
   type FieldViewLine,
 } from "@/lib/equipment/inventory-field-view";
@@ -22,14 +23,14 @@ function sortDifferences(lines: FieldViewLine[]): FieldViewLine[] {
     .filter(isDifference)
     .sort(
       (a, b) =>
-        Number(needsExplanation(b)) - Number(needsExplanation(a)) ||
+        Number(needsExplanation(b) || needsCount(b)) - Number(needsExplanation(a) || needsCount(a)) ||
         (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) ||
         a.name.localeCompare(b.name, "cs")
     );
 }
 
 /**
- * Rozdíly (chybí, nalezeno jinde, navíc, jiný počet) s vysvětlením a návrhem řešení; u „nalezeno jinde“
+ * Rozdíly (chybí, nalezeno jinde, navíc, jiný počet, zbývá spočítat) s vysvětlením a návrhem řešení; u „nalezeno jinde“
  * přesun stávajícím přesunem s protokolem (řádek inventury se tím nemění). Dále položky,
  * kterým jde zapsat místnost zjištěnou inventurou.
  */
@@ -40,6 +41,7 @@ export function DifferencesPanel({
   busyLineId,
   onExplain,
   onAssignRoom,
+  onCount,
 }: {
   lines: FieldViewLine[];
   rooms: Room[];
@@ -47,6 +49,8 @@ export function DifferencesPanel({
   busyLineId: number | null;
   onExplain: (line: FieldViewLine) => void;
   onAssignRoom: (line: FieldViewLine) => void;
+  /** Počítaná položka nalezená bez počtu — otevře dialog zjištěného počtu. */
+  onCount: (line: FieldViewLine) => void;
 }) {
   const differences = sortDifferences(lines);
   const assignable = readOnly ? [] : lines.filter(canAssignRoom);
@@ -66,14 +70,23 @@ export function DifferencesPanel({
           <ul className="divide-y divide-border rounded-xl border border-border bg-card px-3">
             {differences.map((line) => {
               const missingExplanation = needsExplanation(line);
+              const missingCount = needsCount(line);
               return (
                 <FieldLineRow
                   key={line.id}
                   line={line}
                   detail={
                     <div className="space-y-1 text-sm">
-                      {/* Nalezený řádek je mezi rozdíly jen kvůli jinému počtu — řekne to popisek. */}
-                      {line.status === "found" ? <p className="font-medium">{differenceLabel(line)}</p> : null}
+                      {/* Nalezený řádek je mezi rozdíly jen kvůli počtu — řekne to popisek (jiný počet / zbývá spočítat). */}
+                      {line.status === "found" && !missingCount ? (
+                        <p className="font-medium">{differenceLabel(line)}</p>
+                      ) : null}
+                      {missingCount ? (
+                        <p className="flex items-center gap-1.5 font-medium text-primary dark:text-destructive">
+                          <Hash className="h-4 w-4 shrink-0" aria-hidden />
+                          Zbývá spočítat — zadejte zjištěný počet
+                        </p>
+                      ) : null}
                       <LineRooms line={line} />
                       {line.status === "missing" && line.expectedRoomName ? (
                         <p className="text-xs text-muted-foreground">Evidováno: {line.expectedRoomName}</p>
@@ -99,6 +112,11 @@ export function DifferencesPanel({
                   actions={
                     readOnly ? null : (
                       <>
+                        {missingCount ? (
+                          <button type="button" className={secondaryButton} onClick={() => onCount(line)}>
+                            Zadat počet
+                          </button>
+                        ) : null}
                         <button type="button" className={secondaryButton} onClick={() => onExplain(line)}>
                           {line.explanation ? "Upravit vysvětlení" : "Vysvětlit"}
                         </button>

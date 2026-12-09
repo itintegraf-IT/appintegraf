@@ -102,6 +102,12 @@ describe("groupLineCounters", () => {
     ]);
     expect(c.differences).toBe(4);
   });
+
+  it("počítaná položka nalezená bez počtu je rozdíl (Zbývá spočítat), stejně jako na záložce Rozdíly", () => {
+    const uncounted = { line_status: "found", expected_qty: 50, counted_qty: null, found_method: "scan", item_quantity: 50 };
+    expect(groupLineCounters([uncounted]).differences).toBe(1);
+    expect(groupLineCounters([{ ...uncounted, counted_qty: 50 }]).differences).toBe(0);
+  });
 });
 
 describe("reportLinks", () => {

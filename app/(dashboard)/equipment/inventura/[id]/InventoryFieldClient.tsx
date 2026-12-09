@@ -10,6 +10,7 @@ import {
   fieldCounters,
   groupLinesByRoom,
   isDifference,
+  needsCount,
   needsExplanation,
   scanFeedback,
   type FieldViewLine,
@@ -178,6 +179,7 @@ export function InventoryFieldClient({
   const groups = groupLinesByRoom(lines);
   const differences = lines.filter(isDifference).length;
   const unexplained = lines.filter(needsExplanation).length;
+  const uncounted = lines.filter(needsCount).length;
   const roomLines = openRoom ? lines.filter((l) => l.expectedRoomId === openRoom.id && l.status !== "extra") : [];
   const roomRemaining = roomLines.filter((l) => l.status === "missing").length;
   const foundHereFromElsewhere = openRoom
@@ -572,8 +574,11 @@ export function InventoryFieldClient({
             className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3 font-medium aria-selected:border-primary aria-selected:bg-secondary aria-selected:text-secondary-foreground"
           >
             {label}
-            {key === "differences" && unexplained > 0 && !readOnly ? (
-              <AlertCircle className="h-4 w-4 text-primary dark:text-destructive" aria-label="chybí vysvětlení" />
+            {key === "differences" && unexplained + uncounted > 0 && !readOnly ? (
+              <AlertCircle
+                className="h-4 w-4 text-primary dark:text-destructive"
+                aria-label={uncounted > 0 ? "chybí vysvětlení nebo počet" : "chybí vysvětlení"}
+              />
             ) : null}
           </button>
         ))}
@@ -733,6 +738,7 @@ export function InventoryFieldClient({
             setExplainLine(line);
           }}
           onAssignRoom={(line) => void assignRoom(line.id)}
+          onCount={openCount}
         />
       )}
 

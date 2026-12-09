@@ -60,7 +60,14 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     prisma.users.findMany({ where: { id: { in: actorIds } }, select: { id: true, first_name: true, last_name: true } }),
     prisma.equipment_inventory_lines.findMany({
       where: { inventory: { campaign_id: id } },
-      select: { inventory_id: true, line_status: true, expected_qty: true, counted_qty: true },
+      select: {
+        inventory_id: true,
+        line_status: true,
+        expected_qty: true,
+        counted_qty: true,
+        found_method: true,
+        equipment_items: { select: { quantity: true } },
+      },
     }),
     // Připravenou nejde spustit, dokud probíhá jiná — upozornit dopředu, ne až chybou.
     campaign.status === "draft"
@@ -74,7 +81,8 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   const actorName = new Map(actors.map((u) => [u.id, personName(u)]));
   const linesByInventory = new Map<number, CampaignLineCount[]>();
-  for (const l of lines) {
+  for (const { equipment_items, ...rest } of lines) {
+    const l: CampaignLineCount & { inventory_id: number } = { ...rest, item_quantity: equipment_items.quantity };
     const list = linesByInventory.get(l.inventory_id);
     if (list) list.push(l);
     else linesByInventory.set(l.inventory_id, [l]);

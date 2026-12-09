@@ -1,5 +1,7 @@
 /** Stavy inventury skupiny (odevzdání, vrácení, schválení) — čisté funkce bez DB. */
 
+import { isCountedLine } from "@/lib/equipment/inventory-field";
+
 export type InventoryAction = "submit" | "return" | "approve";
 
 type InventoryStatus = "in_progress" | "submitted" | "approved";
@@ -48,19 +50,51 @@ function missingItemsPhrase(n: number): string {
   return n === 1 ? "1 chybějící položky" : `${n} chybějících položek`;
 }
 
+/** „U 1 počítané položky“ / „U 2 počítaných položek“. */
+function countedItemsPhrase(n: number): string {
+  return n === 1 ? "1 počítané položky" : `${n} počítaných položek`;
+}
+
+/** Řádek pro kontrolu odevzdání. `item_quantity` = současné množství položky (pravidlo `isCountedLine`). */
+export type SubmitBlockerLine = {
+  line_status: string;
+  explanation: string | null;
+  found_method: string | null;
+  expected_qty: number | null;
+  counted_qty: number | null;
+  item_quantity: number;
+};
+
+/**
+ * Počítaná položka nalezená skenem nebo ručně, ale bez zjištěného počtu — soupis by jinak tvrdil
+ * „zjištěno = evidováno“. Neplatí pro chybějící řádek ani ověření dokladem.
+ */
+export function needsCountedQty(line: SubmitBlockerLine): boolean {
+  return (
+    line.line_status !== "missing" &&
+    (line.found_method === "scan" || line.found_method === "manual") &&
+    line.counted_qty == null &&
+    isCountedLine({ expectedQty: line.expected_qty, itemQuantity: line.item_quantity })
+  );
+}
+
 /**
  * Co brání odevzdání inventury skupiny. Chybějící řádek musí mít vysvětlení.
  * U inventury dokladem je chybějící řádek bez vysvětlení „neověřený“ — ověří se dokladem,
  * nebo se vysvětlí (např. prodané auto); hlásí se jednou hláškou o ověření.
+ * Počítaná položka nalezená skenem / ručně musí mít zjištěný počet.
  */
-export function submitBlockers(
-  lines: { line_status: string; explanation: string | null; found_method: string | null }[],
-  method: "scan" | "document"
-): string[] {
+export function submitBlockers(lines: SubmitBlockerLine[], method: "scan" | "document"): string[] {
+  const blockers: string[] = [];
   const unexplained = lines.filter((l) => l.line_status === "missing" && !l.explanation?.trim()).length;
-  if (unexplained === 0) return [];
-  if (method === "document") {
-    return [`Neověřeno dokladem: ${unexplained} — ověřte dokladem, nebo doplňte vysvětlení.`];
+  if (unexplained > 0) {
+    blockers.push(
+      method === "document"
+        ? `Neověřeno dokladem: ${unexplained} — ověřte dokladem, nebo doplňte vysvětlení.`
+        : `U ${missingItemsPhrase(unexplained)} chybí vysvětlení`
+    );
   }
-  return [`U ${missingItemsPhrase(unexplained)} chybí vysvětlení`];
+  const uncounted = lines.filter(needsCountedQty).length;
+  if (uncounted > 0) blockers.push(`U ${countedItemsPhrase(uncounted)} chybí zjištěný počet`);
+  return blockers;
 }

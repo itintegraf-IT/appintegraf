@@ -277,6 +277,18 @@ describe("submit", () => {
     expect(tables.notifications).toHaveLength(0);
   });
 
+  it("počítaná položka nalezená bez počtu → 400 a stav se nemění", async () => {
+    line(4).counted_qty = null;
+    await call({ action: "explain", lineId: 2, explanation: "Rozbitá, vyhozena" });
+    const res = await call({ action: "submit" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "Inventuru nelze odevzdat.",
+      blockers: ["U 1 počítané položky chybí zjištěný počet"],
+    });
+    expect(inv()).toMatchObject({ status: "in_progress", submitted_at: null });
+  });
+
   it("odevzdá, zavře otevřenou místnost a upozorní vedoucího inventarizace", async () => {
     await explainAndSubmit();
     expect(inv()).toMatchObject({ status: "submitted", submitted_by: RESPONSIBLE });

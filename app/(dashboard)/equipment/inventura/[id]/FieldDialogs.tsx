@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertCircle, Search } from "lucide-react";
 import { EquipmentDialog } from "../../_components/EquipmentDialog";
 import {
+  needsCount,
   needsExplanation,
   searchMissingLines,
   type FieldCounters,
@@ -309,6 +310,7 @@ export function SubmitDialog({
   onCancel: () => void;
 }) {
   const unexplained = lines.filter(needsExplanation).length;
+  const uncounted = lines.filter(needsCount).length;
   const unexpected = lines.filter((l) => l.status === "unexpected").length;
   return (
     <EquipmentDialog
@@ -328,6 +330,11 @@ export function SubmitDialog({
             Chybí: <strong>{counters.remaining}</strong>
             {unexplained > 0 ? ` (bez vysvětlení ${unexplained})` : ""}
           </li>
+          {uncounted > 0 ? (
+            <li>
+              Zbývá spočítat: <strong>{uncounted}</strong>
+            </li>
+          ) : null}
           {unexpected > 0 ? (
             <li>
               Nalezeno jinde: <strong>{unexpected}</strong>

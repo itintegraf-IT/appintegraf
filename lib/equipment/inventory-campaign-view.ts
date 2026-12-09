@@ -4,6 +4,7 @@
  */
 
 import { campaignCloseBlocker } from "@/lib/equipment/inventory-campaign";
+import { isCountedLine } from "@/lib/equipment/inventory-field";
 import { isDifference } from "@/lib/equipment/inventory-field-view";
 import type { StatusTone } from "@/lib/equipment/inventory-status";
 
@@ -75,6 +76,9 @@ export type CampaignLineCount = {
   line_status: string;
   expected_qty: number | null;
   counted_qty: number | null;
+  /** Pro „Zbývá spočítat“ (počítaná položka nalezená bez počtu); bez nich se nepočítá. */
+  found_method?: string | null;
+  item_quantity?: number;
 };
 
 /** Počitadla inventury skupiny: nalezeno z očekávaných a počet rozdílů (stejná pravidla jako záložka Rozdíly). */
@@ -85,7 +89,14 @@ export function groupLineCounters(lines: CampaignLineCount[]): { found: number; 
   for (const l of lines) {
     if (l.line_status !== "extra") expected++;
     if (l.line_status === "found" || l.line_status === "unexpected") found++;
-    if (isDifference({ status: l.line_status, expectedQty: l.expected_qty, countedQty: l.counted_qty })) differences++;
+    const view = {
+      status: l.line_status,
+      expectedQty: l.expected_qty,
+      countedQty: l.counted_qty,
+      foundMethod: l.found_method ?? null,
+      isCounted: isCountedLine({ expectedQty: l.expected_qty, itemQuantity: l.item_quantity ?? 1 }),
+    };
+    if (isDifference(view)) differences++;
   }
   return { found, expected, differences };
 }

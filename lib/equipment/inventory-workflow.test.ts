@@ -69,11 +69,27 @@ describe("inventoryTransition", () => {
   });
 });
 
-type Line = { line_status: string; explanation: string | null; found_method: string | null };
-const line = (line_status: string, explanation: string | null = null, found_method: string | null = null): Line => ({
+type Line = {
+  line_status: string;
+  explanation: string | null;
+  found_method: string | null;
+  expected_qty: number | null;
+  counted_qty: number | null;
+  item_quantity: number;
+};
+const line = (
+  line_status: string,
+  explanation: string | null = null,
+  found_method: string | null = null,
+  qty: Partial<Pick<Line, "expected_qty" | "counted_qty" | "item_quantity">> = {}
+): Line => ({
   line_status,
   explanation,
   found_method,
+  expected_qty: 1,
+  counted_qty: null,
+  item_quantity: 1,
+  ...qty,
 });
 
 describe("submitBlockers", () => {
@@ -110,5 +126,39 @@ describe("submitBlockers", () => {
 
   it("dokladem: neověřený řádek s vysvětlením (např. prodané auto) odevzdání neblokuje", () => {
     expect(submitBlockers([line("missing", "Prodáno 11/2026"), line("found", null, "document")], "document")).toEqual([]);
+  });
+
+  it("počítaná položka nalezená skenem / ručně bez počtu → hláška „chybí zjištěný počet“", () => {
+    const counted = { expected_qty: 50, item_quantity: 50 };
+    expect(submitBlockers([line("found", null, "scan", counted)], "scan")).toEqual([
+      "U 1 počítané položky chybí zjištěný počet",
+    ]);
+    expect(
+      submitBlockers(
+        [line("unexpected", null, "manual", counted), line("extra", null, "scan", counted), line("found", null, "scan", counted)],
+        "scan"
+      )
+    ).toEqual(["U 3 počítaných položek chybí zjištěný počet"]);
+  });
+
+  it("chybí vysvětlení i počet → obě hlášky", () => {
+    expect(submitBlockers([line("missing"), line("found", null, "scan", { expected_qty: 5, item_quantity: 5 })], "scan")).toEqual([
+      "U 1 chybějící položky chybí vysvětlení",
+      "U 1 počítané položky chybí zjištěný počet",
+    ]);
+  });
+
+  it("počet zadaný, kusová položka, chybějící řádek a ověření dokladem počet nevyžadují", () => {
+    expect(
+      submitBlockers(
+        [
+          line("found", null, "scan", { expected_qty: 5, item_quantity: 5, counted_qty: 5 }),
+          line("found", null, "scan"),
+          line("missing", "Nenalezeno", null, { expected_qty: 5, item_quantity: 5 }),
+          line("found", null, "document", { expected_qty: 5, item_quantity: 5 }),
+        ],
+        "document"
+      )
+    ).toEqual([]);
   });
 });

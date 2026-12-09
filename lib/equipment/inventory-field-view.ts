@@ -130,13 +130,37 @@ export function hasCountDifference(line: Pick<FieldViewLine, "countedQty" | "exp
   return line.countedQty != null && line.expectedQty != null && line.countedQty !== line.expectedQty;
 }
 
-/** Rozdíly = chybí, nalezeno jinde, navíc, jiný počet. */
-export function isDifference(line: Pick<FieldViewLine, "status" | "countedQty" | "expectedQty">): boolean {
-  return line.status === "missing" || line.status === "unexpected" || line.status === "extra" || hasCountDifference(line);
+/**
+ * „Zbývá spočítat“: počítaná položka nalezená skenem nebo ručně bez zjištěného počtu — brání odevzdání
+ * (stejně jako `needsCountedQty` v `submitBlockers`; `isCounted` počítá server přes `isCountedLine`).
+ */
+export function needsCount(
+  line: Pick<FieldViewLine, "status" | "foundMethod" | "countedQty" | "isCounted">
+): boolean {
+  return (
+    line.isCounted &&
+    line.status !== "missing" &&
+    (line.foundMethod === "scan" || line.foundMethod === "manual") &&
+    line.countedQty == null
+  );
 }
 
-/** Druh rozdílu pro popisek karty (stav řádku, u nalezených jiný počet). */
+/** Rozdíly = chybí, nalezeno jinde, navíc, jiný počet, zbývá spočítat. */
+export function isDifference(
+  line: Pick<FieldViewLine, "status" | "countedQty" | "expectedQty" | "foundMethod" | "isCounted">
+): boolean {
+  return (
+    line.status === "missing" ||
+    line.status === "unexpected" ||
+    line.status === "extra" ||
+    hasCountDifference(line) ||
+    needsCount(line)
+  );
+}
+
+/** Druh rozdílu pro popisek karty (stav řádku, u nalezených jiný počet / zbývá spočítat). */
 export function differenceLabel(line: FieldViewLine): string {
+  if (line.status === "found" && needsCount(line)) return "Zbývá spočítat";
   if (line.status === "found" && hasCountDifference(line)) return "Jiný počet";
   return fieldLineLabel(line).label;
 }

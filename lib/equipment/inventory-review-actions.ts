@@ -128,9 +128,26 @@ export async function reviewSubmit(tx: Db, inv: ReviewInventory, actor: ReviewAc
 
   const lines = await tx.equipment_inventory_lines.findMany({
     where: { inventory_id: inv.id },
-    select: { line_status: true, explanation: true, found_method: true },
+    select: {
+      line_status: true,
+      explanation: true,
+      found_method: true,
+      expected_qty: true,
+      counted_qty: true,
+      equipment_items: { select: { quantity: true } },
+    },
   });
-  const blockers = submitBlockers(lines, inv.method === "document" ? "document" : "scan");
+  const blockers = submitBlockers(
+    lines.map((l) => ({
+      line_status: l.line_status,
+      explanation: l.explanation,
+      found_method: l.found_method,
+      expected_qty: l.expected_qty ?? null,
+      counted_qty: l.counted_qty ?? null,
+      item_quantity: l.equipment_items.quantity,
+    })),
+    inv.method === "document" ? "document" : "scan"
+  );
   if (blockers.length > 0) {
     return { status: 400, body: { error: "Inventuru nelze odevzdat.", blockers } };
   }
