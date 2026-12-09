@@ -163,7 +163,7 @@ function findHeader(text: unknown[][]): SheetColumns | null {
  * (A1:H1048576 kvůli formátování) — bez ořezu by se prázdné řádky převáděly milionkrát.
  * Začátek zůstává A1, aby čísla řádků odpovídala Excelu.
  */
-function usedRange(ws: XLSX.WorkSheet): string | null {
+export function usedRange(ws: XLSX.WorkSheet): string | null {
   let maxR = -1;
   let maxC = -1;
   for (const key of Object.keys(ws)) {
