@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canAdministerEquipment } from "@/lib/equipment/access";
 import { applyHolderPairs, applyRoomPairs, loadHolderPlan, loadRoomPlan } from "@/lib/equipment/data-prep/apply";
+import { inventoryInProgress } from "@/lib/equipment/inventory-guard";
 
 type Step = "rooms" | "holders";
 const MAX_PAIRS = 2000;
@@ -24,18 +25,6 @@ async function guard(): Promise<{ userId: number } | NextResponse> {
     return NextResponse.json({ error: "Nemáte oprávnění" }, { status: 403 });
   }
   return { userId };
-}
-
-/**
- * Probíhající inventura nebo inventarizace ve stavu `active` (blokuje po celou dobu, i když jsou
- * inventury skupin už odevzdané — změna místností by rozhodila soupis).
- */
-async function inventoryInProgress(): Promise<boolean> {
-  const [inventories, campaigns] = await Promise.all([
-    prisma.equipment_inventories.count({ where: { status: "in_progress" } }),
-    prisma.equipment_inventory_campaigns.count({ where: { status: "active" } }),
-  ]);
-  return inventories > 0 || campaigns > 0;
 }
 
 /** Páry z požadavku: celá kladná čísla, každá položka nejvýš jednou. */
