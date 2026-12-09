@@ -77,7 +77,7 @@ Nové sloupce `equipment_items` (idempotentní migrace podle vzoru `*_equipment_
 
 ### 2. Balíček „Převzetí stavu“ (sešit, jeden list `Převzetí`)
 
-Jeden řádek = jedna akce nad jednou položkou. Sloupce: `Akce`, `Inv. číslo`, `Název`, `Skupina`, `Ks`, `Pořizovací cena (Kč/ks bez DPH)`, `Datum pořízení`, `Datum zařazení`, `Středisko`, `Účet`, `Kód místnosti` (kód aplikace), `Doklad`, `Důvod`, `Datum`, `Zdroj`, `Poznámka`.
+Jeden řádek = jedna akce nad jednou položkou. Sloupce: `Akce`, `Zdroj`, `Inv. číslo`, `Název`, `Skupina`, `Ks`, `Původní ks` (u opravy kusů), `Pořizovací cena (Kč/ks bez DPH)`, `Datum pořízení`, `Datum zařazení`, `Středisko`, `Účet`, `Kód místnosti` (kód aplikace), `Doklad`, `Dodavatel`, `Důvod`, `Datum`, `Poznámka`.
 
 Akce:
 
