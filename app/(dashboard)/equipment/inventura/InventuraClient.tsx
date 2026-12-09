@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Circle, Info, XCircle } from "lucide-react";
 import {
   EQUIPMENT_MANUAL_CODE_HINT,
@@ -63,6 +64,8 @@ type Props = {
   canAdminister: boolean;
   /** Inventury skupin z inventarizace, do kterých smí uživatel zapisovat. */
   campaignInventories: CampaignInventoryItem[];
+  /** Název probíhající inventarizace — během ní nejde založit starší inventuru skupiny ani celé firmy. */
+  activeCampaignName: string | null;
 };
 
 function campaignStatusTone(status: string): StatusTone {
@@ -71,7 +74,11 @@ function campaignStatusTone(status: string): StatusTone {
   return "neutral";
 }
 
-export function InventuraClient({ canManageRegister, canAdminister, campaignInventories }: Props) {
+export function InventuraClient({ canManageRegister, canAdminister, campaignInventories, activeCampaignName }: Props) {
+  const router = useRouter();
+  /** Během inventarizace jde ve starém formuláři založit jen inventuru místnosti (správa evidence). */
+  const campaignActive = activeCampaignName != null;
+  const showCreateForm = !campaignActive || canManageRegister;
   const [list, setList] = useState<Inv[]>([]);
   const [name, setName] = useState("");
   const [scope, setScope] = useState<"room" | "category" | "all">(canManageRegister ? "room" : "category");
@@ -161,6 +168,11 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
         body: JSON.stringify({ name: name || undefined, scope_type: scope, scope_id: scopeId || null }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.existingId && data.campaignInventory) {
+        // Inventura skupiny z inventarizace má vlastní terénní obrazovku — starý sken by vracel 409.
+        router.push(`/equipment/inventura/${data.existingId}`);
+        return;
+      }
       if (res.status === 409 && data.existingId) {
         await selectInventory(data.existingId, {
           tone: "info",
@@ -301,79 +313,92 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
         </section>
       ) : null}
 
-      <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-        <label htmlFor="inv-name" className="block text-sm font-medium">
-          Název inventury
-        </label>
-        <input
-          id="inv-name"
-          className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
-          placeholder="např. Kancelář DTP – říjen"
-          maxLength={200}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <label htmlFor="inv-scope" className="block text-sm font-medium">
-          Rozsah
-        </label>
-        <select
-          id="inv-scope"
-          className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
-          value={scope}
-          onChange={(e) => {
-            setScope(e.target.value as typeof scope);
-            setScopeId("");
-          }}
-        >
-          {canManageRegister ? <option value="room">Místnost</option> : null}
-          <option value="category">Skupina</option>
-          {canAdminister ? <option value="all">Celá firma</option> : null}
-        </select>
-        {scope === "category" ? (
-          <select
-            aria-label="Skupina"
+      {campaignActive ? (
+        <p className="flex items-start gap-2 rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            Probíhá inventarizace „{activeCampaignName}“ — inventury skupin se dělají v ní
+            {campaignInventories.length > 0 ? " (Moje inventury výše)" : ""}. Inventuru skupiny ani celé firmy teď
+            založit nejde{canManageRegister ? ", inventuru místnosti ano" : ""}.
+          </span>
+        </p>
+      ) : null}
+
+      {showCreateForm ? (
+        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <label htmlFor="inv-name" className="block text-sm font-medium">
+            Název inventury
+          </label>
+          <input
+            id="inv-name"
             className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
-            value={scopeId}
-            onChange={(e) => setScopeId(e.target.value)}
-          >
-            <option value="">— Vyberte skupinu —</option>
-            {cats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
-        {scope === "room" ? (
+            placeholder="např. Kancelář DTP – říjen"
+            maxLength={200}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <label htmlFor="inv-scope" className="block text-sm font-medium">
+            Rozsah
+          </label>
           <select
-            aria-label="Místnost"
+            id="inv-scope"
             className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
-            value={scopeId}
-            onChange={(e) => setScopeId(e.target.value)}
+            value={scope}
+            onChange={(e) => {
+              setScope(e.target.value as typeof scope);
+              setScopeId("");
+            }}
           >
-            <option value="">— Vyberte místnost —</option>
-            {rooms.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.code} – {r.name}
-              </option>
-            ))}
+            {canManageRegister ? <option value="room">Místnost</option> : null}
+            {!campaignActive ? <option value="category">Skupina</option> : null}
+            {canAdminister && !campaignActive ? <option value="all">Celá firma</option> : null}
           </select>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => void create()}
-          disabled={!canCreate || creating}
-          className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-        >
-          {creating ? "Zakládám…" : "Spustit inventuru"}
-        </button>
-        {createError ? (
-          <p role="alert" className={errorTextClass}>
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            {createError}
-          </p>
-        ) : null}
-      </div>
+          {scope === "category" ? (
+            <select
+              aria-label="Skupina"
+              className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
+              value={scopeId}
+              onChange={(e) => setScopeId(e.target.value)}
+            >
+              <option value="">— Vyberte skupinu —</option>
+              {cats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {scope === "room" ? (
+            <select
+              aria-label="Místnost"
+              className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
+              value={scopeId}
+              onChange={(e) => setScopeId(e.target.value)}
+            >
+              <option value="">— Vyberte místnost —</option>
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.code} – {r.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void create()}
+            disabled={!canCreate || creating}
+            className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+          >
+            {creating ? "Zakládám…" : "Spustit inventuru"}
+          </button>
+          {createError ? (
+            <p role="alert" className={errorTextClass}>
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              {createError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <ul className="space-y-1 text-sm">
         {list.map((inv) => (

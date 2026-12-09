@@ -64,12 +64,17 @@ export default async function InventuraPage() {
   const session = await auth();
   const userId = session?.user?.id ? parseInt(session.user.id, 10) : 0;
   if (!(await canReadEquipment(userId))) redirect("/equipment");
+  const activeCampaign = await prisma.equipment_inventory_campaigns.findFirst({
+    where: { status: "active" },
+    select: { name: true },
+  });
 
   return (
     <InventuraClient
       canManageRegister={await canManageRegister(userId)}
       canAdminister={await canAdministerEquipment(userId)}
       campaignInventories={await loadCampaignInventories(userId)}
+      activeCampaignName={activeCampaign?.name ?? null}
     />
   );
 }

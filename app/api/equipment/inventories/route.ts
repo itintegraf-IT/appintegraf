@@ -89,11 +89,37 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        // Během inventarizace se skupiny inventují jen v ní: starší inventura skupiny nebo celé firmy
+        // by vedle ní vedla druhý seznam a po uzavření blokovala Přípravu dat. Spuštění inventarizace
+        // zamyká řádky skupin, takže se se zámkem skupiny výše seřadí.
+        if (scopeType === "category" || scopeType === "all") {
+          const campaign = await tx.equipment_inventory_campaigns.findFirst({
+            where: { status: "active" },
+            select: { id: true, name: true },
+          });
+          if (campaign) {
+            const groupInventory =
+              scopeType === "category"
+                ? await tx.equipment_inventories.findFirst({
+                    where: { campaign_id: campaign.id, scope_type: "category", scope_id: scopeId },
+                    select: { id: true },
+                  })
+                : null;
+            return {
+              status: "campaign_active" as const,
+              campaignName: campaign.name,
+              campaignInventoryId: groupInventory?.id ?? null,
+            };
+          }
+        }
+
         const existing = await tx.equipment_inventories.findFirst({
           where: { status: "in_progress", scope_type: scopeType, scope_id: scopeId },
-          select: { id: true },
+          select: { id: true, campaign_id: true },
         });
-        if (existing) return { status: "exists" as const, existingId: existing.id };
+        if (existing) {
+          return { status: "exists" as const, existingId: existing.id, fromCampaign: existing.campaign_id != null };
+        }
 
         const where: Prisma.equipment_itemsWhereInput = { status: { not: "vyřazeno" } };
         if (scopeType === "category") where.category_id = scopeId ?? undefined;
@@ -125,9 +151,28 @@ export async function POST(req: NextRequest) {
         { status: 404 }
       );
     }
+    if (result.status === "campaign_active") {
+      // `campaignInventory`: klient otevře terénní obrazovku inventury skupiny, ne starý sken.
+      return NextResponse.json(
+        result.campaignInventoryId != null
+          ? {
+              error: `Probíhá inventarizace „${result.campaignName}“ — inventura této skupiny se dělá v ní.`,
+              existingId: result.campaignInventoryId,
+              campaignInventory: true,
+            }
+          : {
+              error: `Probíhá inventarizace „${result.campaignName}“ — během ní nelze zakládat inventury skupin ani celé firmy.`,
+            },
+        { status: 409 }
+      );
+    }
     if (result.status === "exists") {
       return NextResponse.json(
-        { error: "Pro tento rozsah už probíhá inventura.", existingId: result.existingId },
+        {
+          error: "Pro tento rozsah už probíhá inventura.",
+          existingId: result.existingId,
+          ...(result.fromCampaign ? { campaignInventory: true } : {}),
+        },
         { status: 409 }
       );
     }
