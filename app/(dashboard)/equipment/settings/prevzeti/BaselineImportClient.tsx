@@ -1,0 +1,371 @@
+"use client";
+
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { Download, FileSpreadsheet } from "lucide-react";
+import { EquipmentDialog } from "../../_components/EquipmentDialog";
+import { StatusMessage, primaryButton, secondaryButton, type FieldMessage } from "../../inventura/[id]/FieldUi";
+import { InfoGroup } from "../ceny/PriceImportPreview";
+import { readApiResponse } from "@/lib/equipment/api-response";
+import { BASELINE_ACTIONS, type BaselineAction, type BaselinePlanRow } from "@/lib/equipment/baseline-import/types";
+import {
+  BASELINE_ACTION_LABELS,
+  defaultSelectedActions,
+  notAppliedFileName,
+  notAppliedRows,
+  notAppliedSheetData,
+  selectedRowNumbers,
+  type BaselineApplyResponse,
+  type BaselinePreviewResponse,
+} from "@/lib/equipment/baseline-import/ui";
+import { ActionSummaryTable, PlanRowsTable, TotalsTable } from "./BaselineImportPreview";
+
+const API = "/api/equipment/baseline-import";
+
+/** Odpověď nedorazila celá — dávky se mohly zapsat, nový náhled to ukáže. */
+const UNKNOWN_OUTCOME =
+  "Odpověď serveru nedorazila — nevíme, které řádky se provedly. Náhled se načítá znovu: provedené řádky v něm uvidíte jako Beze změny.";
+
+const INVENTORY_NOTICE =
+  "Probíhá inventura nebo inventarizace — převzetí stavu půjde provést až po jejím dokončení. Náhled slouží jen ke kontrole.";
+
+/** Výsledek provedení spolu s řádky náhledu, ze kterého se provádělo (pro stažení neprovedených). */
+type ApplyOutcome = { data: BaselineApplyResponse; rows: BaselinePlanRow[]; fileName: string };
+
+function applyMessage(r: BaselineApplyResponse): FieldMessage {
+  const parts = [`Provedeno řádků: ${r.applied}.`];
+  if (r.skipped.length) parts.push(`Přeskočeno: ${r.skipped.length}.`);
+  if (r.partial.length) parts.push(`Částečně provedeno: ${r.partial.length}.`);
+  if (r.failedBatch != null) {
+    parts.push(
+      `Zápis se zastavil na chybě v dávce ${r.failedBatch} — řádky od ní dál se neprovedly, předchozí dávky zůstaly zapsané. Po kontrole můžete výběr provést znovu, hotové řádky se nezdvojí.`
+    );
+    return { tone: "error", text: parts.join(" ") };
+  }
+  return { tone: r.skipped.length || r.partial.length ? "warning" : "success", text: parts.join(" ") };
+}
+
+export default function BaselineImportClient() {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<BaselinePreviewResponse | null>(null);
+  const [selectedActions, setSelectedActions] = useState<Set<BaselineAction>>(new Set());
+  const [loading, setLoading] = useState<"preview" | "apply" | null>(null);
+  const [message, setMessage] = useState<FieldMessage | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [outcome, setOutcome] = useState<ApplyOutcome | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  const rows = preview?.rows ?? [];
+  const conflicts = rows.filter((r) => r.state === "conflict");
+  const decide = rows.filter((r) => r.state === "decide");
+  const rowErrors = (preview?.errors ?? []).filter((e) => e.rowNumber > 0);
+  const blocked = preview?.inventoryInProgress === true;
+  const toApply = preview ? selectedRowNumbers(rows, selectedActions) : [];
+  const chosenActions = preview
+    ? BASELINE_ACTIONS.filter((a) => selectedActions.has(a) && (preview.counts[a]?.apply ?? 0) > 0)
+    : [];
+  const busy = loading != null;
+
+  const onFile = (f: File | undefined) => {
+    if (!f) return;
+    if (!f.name.toLowerCase().endsWith(".xlsx")) {
+      setMessage({ tone: "error", text: "Povolený formát: .xlsx" });
+      return;
+    }
+    setFile(f);
+    setPreview(null);
+    setOutcome(null);
+    setMessage(null);
+  };
+
+  /** `afterApply`: náhled po provedení — ponechá hlášku i výsledek provedení. */
+  const loadPreview = (f: File, afterApply = false) => {
+    setLoading("preview");
+    if (!afterApply) {
+      setMessage(null);
+      setOutcome(null);
+    }
+    const body = new FormData();
+    body.append("mode", "preview");
+    body.append("file", f);
+    fetch(API, { method: "POST", body })
+      .then((res) => readApiResponse<BaselinePreviewResponse>(res, "Náhled se nepodařilo načíst."))
+      .then((r) => {
+        if (!r.ok) {
+          setPreview(null);
+          setMessage({ tone: "error", text: r.error });
+          return;
+        }
+        setPreview(r.data);
+        setSelectedActions(defaultSelectedActions(r.data.counts));
+      })
+      .catch(() => setMessage({ tone: "error", text: "Spojení se serverem selhalo. Zkuste to znovu." }))
+      .finally(() => setLoading(null));
+  };
+
+  const apply = () => {
+    if (!file || !preview || !toApply.length) return;
+    const fromRows = preview.rows;
+    const fromFileName = preview.fileName;
+    setLoading("apply");
+    setMessage(null);
+    setOutcome(null);
+    const body = new FormData();
+    body.append("mode", "apply");
+    body.append("file", file);
+    // Server plán přepočítá ze souboru — výběr je jen seznam čísel řádků.
+    body.append("rows", JSON.stringify(toApply));
+    fetch(API, { method: "POST", body })
+      .then((res) => readApiResponse<BaselineApplyResponse>(res, UNKNOWN_OUTCOME))
+      .then((r) => {
+        setConfirmOpen(false);
+        setLoading(null);
+        if (!r.ok) {
+          setMessage({ tone: "error", text: r.error });
+          if (!r.sessionExpired) loadPreview(file, true);
+          return;
+        }
+        setOutcome({ data: r.data, rows: fromRows, fileName: fromFileName });
+        setMessage(applyMessage(r.data));
+        loadPreview(file, true);
+      })
+      .catch(() => {
+        setConfirmOpen(false);
+        setLoading(null);
+        setMessage({ tone: "error", text: UNKNOWN_OUTCOME });
+        loadPreview(file, true);
+      });
+  };
+
+  const toggleAction = (a: BaselineAction) =>
+    setSelectedActions((prev) => {
+      const next = new Set(prev);
+      if (next.has(a)) next.delete(a);
+      else next.add(a);
+      return next;
+    });
+
+  const downloadNotApplied = async () => {
+    if (!outcome) return;
+    setDownloading(true);
+    try {
+      const XLSX = await import("xlsx");
+      const ws = XLSX.utils.aoa_to_sheet(notAppliedSheetData(notAppliedRows(outcome.data, outcome.rows)));
+      ws["!cols"] = [{ wch: 8 }, { wch: 16 }, { wch: 14 }, { wch: 40 }, { wch: 80 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Neprovedené");
+      XLSX.writeFile(wb, notAppliedFileName(outcome.fileName));
+    } catch {
+      setMessage({ tone: "error", text: "Soubor s neprovedenými řádky se nepodařilo vytvořit." });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const notAppliedCount = outcome ? outcome.data.skipped.length + outcome.data.partial.length : 0;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Převzetí stavu</h1>
+          <p className="mt-1 max-w-prose text-muted-foreground">
+            Nahrajte balíček převzetí stavu majetku z účetní evidence a inventury (Excel, list Převzetí). Náhled ukáže, co
+            se u každé akce provede, co je beze změny, co je v konfliktu a co čeká na rozhodnutí. Existující údaje v
+            aplikaci se nepřepisují — doplňuje se jen prázdné. Provedou se jen akce, které zaškrtnete. Opakované nahrání
+            téhož balíčku nic nezdvojí.
+          </p>
+        </div>
+        <Link href="/equipment/settings" className={secondaryButton}>
+          Zpět
+        </Link>
+      </div>
+
+      <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-label="Soubor">
+        <div className="flex flex-wrap items-center gap-3">
+          <FileSpreadsheet className="h-8 w-8 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{file ? file.name : "Soubor není vybraný"}</p>
+            <p className="text-sm text-muted-foreground">Excel .xlsx, nejvýš 10 MB</p>
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx"
+            className="hidden"
+            data-testid="baseline-import-file"
+            onChange={(e) => {
+              onFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <button type="button" className={secondaryButton} disabled={busy} onClick={() => fileInputRef.current?.click()}>
+            Vybrat soubor
+          </button>
+          <button type="button" className={primaryButton} disabled={!file || busy} onClick={() => file && loadPreview(file)}>
+            {loading === "preview" ? "Načítám náhled…" : preview ? "Načíst náhled znovu" : "Náhled"}
+          </button>
+        </div>
+        {message ? <StatusMessage message={message} /> : null}
+      </section>
+
+      {outcome ? (
+        <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-label="Výsledek">
+          <h2 className="text-lg font-semibold">Výsledek provedení</h2>
+          <p className="text-sm">
+            Provedeno <strong className="tabular-nums">{outcome.data.applied}</strong> · přeskočeno{" "}
+            <strong className="tabular-nums">{outcome.data.skipped.length}</strong> · částečně provedeno{" "}
+            <strong className="tabular-nums">{outcome.data.partial.length}</strong>
+          </p>
+          {outcome.data.failedBatch != null ? (
+            <StatusMessage
+              message={{
+                tone: "error",
+                text: `Zápis se zastavil na chybě v dávce ${outcome.data.failedBatch}. Řádky od této dávky dál jsou mezi přeskočenými.`,
+              }}
+            />
+          ) : null}
+          <div className="flex flex-col gap-2">
+            <InfoGroup title="Přeskočeno" count={outcome.data.skipped.length} note="řádek se neprovedl">
+              <NoteList notes={outcome.data.skipped} rows={outcome.rows} />
+            </InfoGroup>
+            <InfoGroup
+              title="Částečně provedeno"
+              count={outcome.data.partial.length}
+              note="provedlo se jen to, co nebylo v rozporu"
+            >
+              <NoteList notes={outcome.data.partial} rows={outcome.rows} />
+            </InfoGroup>
+          </div>
+          <div>
+            <button
+              type="button"
+              className={secondaryButton}
+              disabled={notAppliedCount === 0 || downloading}
+              onClick={() => void downloadNotApplied()}
+            >
+              <Download className="h-4 w-4" aria-hidden />
+              Stáhnout neprovedené řádky (Excel)
+            </button>
+          </div>
+          {outcome.data.totals ? (
+            <TotalsTable totals={outcome.data.totals} caption="Kontrolní součty po provedení" />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Kontrolní součty se po zápisu nepodařilo přepočítat. Aktuální stav ukáže nový náhled.
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      {preview ? (
+        <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-label="Náhled">
+          <p className="text-sm text-muted-foreground">Soubor: {preview.fileName}</p>
+          {blocked ? <StatusMessage message={{ tone: "warning", text: INVENTORY_NOTICE }} /> : null}
+
+          <h2 className="text-lg font-semibold">Souhrn po akcích</h2>
+          <p className="text-sm text-muted-foreground">
+            Zaškrtnuté akce se provedou — jen jejich řádky ve stavu Provede se. Konflikty a řádky k rozhodnutí se
+            neprovádějí nikdy.
+          </p>
+          <ActionSummaryTable
+            counts={preview.counts}
+            selected={selectedActions}
+            disabled={busy || blocked}
+            onToggle={toggleAction}
+          />
+
+          <h2 className="text-lg font-semibold">Kontrolní součty</h2>
+          <TotalsTable totals={preview.totals} />
+
+          {conflicts.length ? (
+            <>
+              <h2 className="text-lg font-semibold">Konflikty ({conflicts.length})</h2>
+              <p className="text-sm text-muted-foreground">
+                Údaj v aplikaci se liší od balíčku nebo řádek nejde provést. Nic se u nich nezmění — vyřešte je ručně a
+                nahrajte balíček znovu.
+              </p>
+              <PlanRowsTable rows={conflicts} caption="Konflikty" />
+            </>
+          ) : null}
+
+          {decide.length ? (
+            <>
+              <h2 className="text-lg font-semibold">K rozhodnutí ({decide.length})</h2>
+              <p className="text-sm text-muted-foreground">Tyto řádky čekají na rozhodnutí správce a neprovedou se.</p>
+              <PlanRowsTable rows={decide} caption="K rozhodnutí" />
+            </>
+          ) : null}
+
+          <InfoGroup title="Chyby řádků" count={rowErrors.length} note="řádek se neprovede">
+            <ul className="flex flex-col gap-1">
+              {rowErrors.map((e) => (
+                <li key={`${e.rowNumber}-${e.error}`}>
+                  Řádek {e.rowNumber}: {e.error}
+                </li>
+              ))}
+            </ul>
+          </InfoGroup>
+
+          <div>
+            <button
+              type="button"
+              className={primaryButton}
+              disabled={toApply.length === 0 || busy || blocked}
+              onClick={() => setConfirmOpen(true)}
+            >
+              Provést vybrané ({toApply.length})
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      <EquipmentDialog
+        open={confirmOpen}
+        title={`Provést vybrané řádky převzetí stavu (${toApply.length})?`}
+        confirmLabel={loading === "apply" ? "Provádím…" : "Provést"}
+        destructive
+        busy={loading === "apply"}
+        onConfirm={apply}
+        onCancel={() => setConfirmOpen(false)}
+      >
+        <p>Provedou se řádky ve stavu Provede se u těchto akcí:</p>
+        <ul className="mt-2 flex flex-col gap-1">
+          {chosenActions.map((a) => (
+            <li key={a} className="flex justify-between gap-4">
+              <span>{BASELINE_ACTION_LABELS[a]}</span>
+              <span className="tabular-nums">{preview?.counts[a]?.apply ?? 0}</span>
+            </li>
+          ))}
+        </ul>
+        {chosenActions.includes("vyradit") ? (
+          <p className="mt-2 font-medium">Vyřazení nelze vrátit.</p>
+        ) : null}
+        <p className="mt-2">
+          Zápis probíhá po dávkách podle souboru {preview?.fileName}; u velkého balíčku může trvat i minuty. Položka, která
+          se od náhledu změnila, se přeskočí. Když některá dávka selže, předchozí zůstanou zapsané — opakované provedení
+          nic nezdvojí.
+        </p>
+      </EquipmentDialog>
+    </div>
+  );
+}
+
+function NoteList({ notes, rows }: { notes: { rowNumber: number; reason: string }[]; rows: BaselinePlanRow[] }) {
+  const byRow = new Map(rows.map((r) => [r.rowNumber, r]));
+  return (
+    <ul className="flex flex-col gap-1">
+      {notes.map((n) => {
+        const row = byRow.get(n.rowNumber);
+        return (
+          <li key={n.rowNumber}>
+            Řádek {n.rowNumber}
+            {row ? ` · ${BASELINE_ACTION_LABELS[row.action]}` : ""}
+            {row?.assetTag ? <span className="font-mono"> ({row.assetTag})</span> : null}: {n.reason}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -2,9 +2,15 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { canAdministerEquipment } from "@/lib/equipment/access";
-import { FolderTree, Shield, Upload, Bell, LayoutGrid, Hash, ListChecks, Banknote } from "lucide-react";
+import { FolderTree, Shield, Upload, Bell, LayoutGrid, Hash, ListChecks, Banknote, ClipboardCheck } from "lucide-react";
 
 const cards = [
+  {
+    href: "/equipment/settings/prevzeti",
+    icon: ClipboardCheck,
+    title: "Převzetí stavu",
+    hint: "Převzetí stavu majetku z účetní evidence a inventury (náhled → provedení)",
+  },
   {
     href: "/equipment/settings/data-prep",
     icon: ListChecks,
@@ -64,7 +70,7 @@ export default async function EquipmentSettingsHubPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Nastavení majetku</h1>
-        <p className="mt-1 text-gray-600">Import, ceny, skupiny, přístupy, inventární čísla, štítky, příprava dat a notifikace</p>
+        <p className="mt-1 text-gray-600">Převzetí stavu, import, ceny, skupiny, přístupy, inventární čísla, štítky, příprava dat a notifikace</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
