@@ -22,7 +22,8 @@ Vše z tohoto seznamu udělejte **před spuštěním** — během inventarizace 
    Bez něj inventarizaci nejde spustit (aplikace vypíše, kterým skupinám chybí).
 2. **Přístup do modulu:** zodpovědným dejte v uživatelích oprávnění **Majetek: Čtení**. Modul pak uvidí v menu
    a zapisovat mohou jen do svých skupin.
-3. **Místnosti:** Nastavení → Příprava dat — zařadit položky do místností podle původní evidence.
+3. **Místnosti a držitelé:** Nastavení → Příprava dat — zařadit položky do místností a přiřadit držitele
+   podle původní evidence.
 4. **Štítky:** vytisknout a nalepit QR štítky na položky i na místnosti (u každých dveří).
 5. **Ceny:** Nastavení → Ceny z ABRA Gen — nahrát export evidence drobného majetku, zkontrolovat náhled
    (spárováno / nespárováno / konflikt) a zapsat vybrané. Jde to i během inventarizace; položky bez ceny
@@ -43,8 +44,8 @@ Vše z tohoto seznamu udělejte **před spuštěním** — během inventarizace 
 5. **Uzavřít:** jde až po schválení všech skupin.
 6. **Vytisknout a podepsat:** inventurní soupis a protokol rozdílů (PDF, pro další práci XLSX) za každou skupinu
    i souhrnný za inventarizaci. Dokud skupina není schválená (souhrn: dokud není inventarizace uzavřená), je PDF jen
-   **náhled** s vodoznakem „NÁHLED — neschváleno“. Podepisuje zodpovědný a osoba odpovědná za provedení
-   inventarizace, datum se doplní rukou.
+   **náhled** s vodoznakem „NÁHLED — neschváleno“. Podepisuje zodpovědný, který inventuru odevzdal, a osoba
+   odpovědná za provedení inventarizace, datum se doplní rukou.
 
 ## Zodpovědný: inventura skupiny skenem
 
@@ -62,8 +63,10 @@ Vše z tohoto seznamu udělejte **před spuštěním** — během inventarizace 
 7. **Hotovo v místnosti** (nebo znovu sken QR místnosti): souhrn nalezených a chybějících s fotkami.
    Místnost jde znovu otevřít, dokud inventuru neodevzdáte.
 8. **Rozdíly:** u každé chybějící položky napište **vysvětlení** (povinné), případně navrhněte vyřazení.
-   U položky nalezené jinde lze rovnou udělat **Přesun** do zjištěné místnosti (s protokolem).
-9. **Odevzdat:** zobrazí souhrn; bez vysvětlení u chybějících odevzdat nejde. Osoba odpovědná za provedení
+   U položky nalezené jinde lze rovnou tlačítkem **Přesunout** přesunout položku do zjištěné místnosti
+   (s protokolem). Počítaná položka nalezená bez zadaného počtu je tu jako **Zbývá spočítat** — tlačítkem
+   **Zadat počet** ho doplníte.
+9. **Odevzdat:** zobrazí souhrn; bez vysvětlení u chybějících a bez počtu u počítaných položek odevzdat nejde. Osoba odpovědná za provedení
    inventarizace dostane upozornění. Po odevzdání už skenovat nejde — pokud správce inventuru vrátí, dostanete
    upozornění, v inventuře uvidíte jeho poznámku a můžete pokračovat.
 
@@ -82,3 +85,5 @@ Pak **Odevzdat** stejně jako u skenu.
 - Změna položky po schválení (přesun, nová cena, přejmenování) soupis už nezmění.
 - Inventuru skupiny může dělat vždy **současný** zodpovědný za skupinu (a správa evidence). Když se zodpovědný
   během inventarizace změní, práce přejde na nového.
+- Během inventarizace se starší inventura skupiny ani celé firmy nezakládá — inventury skupin jsou v ní
+  (Majetek → Inventura → Moje inventury). Inventuru místnosti správa evidence založit může.
