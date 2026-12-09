@@ -4,6 +4,8 @@ Dokumentace workflow požadavků v modulu Majetek (záložka **Požadavky**).
 
 Postup inventarizace majetku (správce i zodpovědní za skupiny): [MODUL_MAJETEK_INVENTURA.md](MODUL_MAJETEK_INVENTURA.md).
 
+Převzetí stavu majetku z účetní evidence a inventury (správce modulu): [MODUL_MAJETEK_PREVZETI_STAVU.md](MODUL_MAJETEK_PREVZETI_STAVU.md).
+
 ## Účel
 
 Zaměstnanci (i externí osoby bez přístupu do aplikace) mohou přes veřejný formulář odeslat požadavek na novou / dodatečnou techniku. Požadavek prochází dvoufázovým schvalováním:
