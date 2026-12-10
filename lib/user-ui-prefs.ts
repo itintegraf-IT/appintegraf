@@ -6,6 +6,7 @@
 export const USER_UI_PREF_KEYS = [
   "iml_products_columns",
   "iml_products_column_widths",
+  "iml_orders_columns",
   "makety-list-visible-columns",
   "makety-archive-list-visible-columns",
 ] as const;

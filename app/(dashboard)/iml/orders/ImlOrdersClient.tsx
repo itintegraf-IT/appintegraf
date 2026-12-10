@@ -31,6 +31,22 @@ import {
   type OrderListSortDir,
   type OrderListSortKey,
 } from "@/lib/iml/order-list-query";
+import {
+  type OrderListColumnId,
+  type OrderListColumnMeta,
+} from "@/lib/iml/order-list-columns";
+import { useOrderListColumns } from "@/lib/iml/use-order-list-columns";
+import { OrderListColumnPicker } from "./_components/OrderListColumnPicker";
+
+const ORDER_COLUMN_SORT_KEYS: Partial<Record<OrderListColumnId, OrderListSortKey>> = {
+  order_number: "order_number",
+  job_number: "job_number",
+  customer: "customer",
+  order_date: "order_date",
+  expected_ship_date: "expected_ship_date",
+  status: "status",
+  total: "total",
+};
 
 const ORDER_LIST_FILTER_DEFAULTS = {
   customer_id: "",
@@ -139,6 +155,12 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
   const { filters, setFilter, setFilters, listHref } = useListFilters({
     defaults: ORDER_LIST_FILTER_DEFAULTS,
   });
+  const {
+    visibleColumnIds,
+    visibleColumns,
+    toggleColumn,
+    resetToDefaults,
+  } = useOrderListColumns();
 
   const filterCustomer = filters.customer_id;
   const filterStatus = filters.status;
@@ -332,7 +354,54 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
   };
 
   const selectedOrderIds = useMemo(() => Array.from(selectedIds), [selectedIds]);
-  const colCount = 16;
+  const colCount = visibleColumns.length + 1;
+
+  const renderHeaderCell = (col: OrderListColumnMeta) => {
+    const sortKey = ORDER_COLUMN_SORT_KEYS[col.id];
+    if (sortKey) {
+      return (
+        <OrderSortHeader
+          key={col.id}
+          label={col.label}
+          column={sortKey}
+          sort={filterSort}
+          dir={filterDir}
+          onCycle={cycleSort}
+          align={col.align === "right" ? "right" : "left"}
+        />
+      );
+    }
+    if (col.id === "preview") {
+      return (
+        <th
+          key={col.id}
+          className="w-14 px-2 py-3 text-left text-xs font-semibold text-gray-700"
+        >
+          {col.label}
+        </th>
+      );
+    }
+    if (col.id === "actions") {
+      return (
+        <th
+          key={col.id}
+          className="min-w-[200px] px-3 py-3 text-right text-xs font-semibold text-gray-700"
+        >
+          {col.label}
+        </th>
+      );
+    }
+    return (
+      <th
+        key={col.id}
+        className={`px-3 py-3 text-xs font-semibold text-gray-700 ${
+          col.align === "right" ? "text-right" : "text-left"
+        } ${col.id === "product" || col.id === "pantone" ? "max-w-[180px]" : ""}`}
+      >
+        {col.label}
+      </th>
+    );
+  };
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -433,6 +502,11 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
               />
             </>
           )}
+          <OrderListColumnPicker
+            visibleColumnIds={visibleColumnIds}
+            onToggle={toggleColumn}
+            onReset={resetToDefaults}
+          />
         </form>
       </div>
       {canRead && (
@@ -470,65 +544,7 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                   />
                 )}
               </th>
-              <th className="w-14 px-2 py-3 text-left text-xs font-semibold text-gray-700">Náhled</th>
-              <OrderSortHeader
-                label="Číslo"
-                column="order_number"
-                sort={filterSort}
-                dir={filterDir}
-                onCycle={cycleSort}
-              />
-              <OrderSortHeader
-                label="Zakázka"
-                column="job_number"
-                sort={filterSort}
-                dir={filterDir}
-                onCycle={cycleSort}
-              />
-              <OrderSortHeader
-                label="Zákazník"
-                column="customer"
-                sort={filterSort}
-                dir={filterDir}
-                onCycle={cycleSort}
-              />
-              <OrderSortHeader
-                label="Přijato"
-                column="order_date"
-                sort={filterSort}
-                dir={filterDir}
-                onCycle={cycleSort}
-              />
-              <OrderSortHeader
-                label="Expedice"
-                column="expected_ship_date"
-                sort={filterSort}
-                dir={filterDir}
-                onCycle={cycleSort}
-              />
-              <OrderSortHeader
-                label="Stav"
-                column="status"
-                sort={filterSort}
-                dir={filterDir}
-                onCycle={cycleSort}
-              />
-              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Typ</th>
-              <th className="px-3 py-3 text-left text-xs font-semibold text-gray-700">Založil</th>
-              <th className="px-3 py-3 text-right text-xs font-semibold text-gray-700">Ks</th>
-              <th className="max-w-[140px] px-3 py-3 text-left text-xs font-semibold text-gray-700">
-                Produkt / formát
-              </th>
-              <th className="max-w-[180px] px-3 py-3 text-left text-xs font-semibold text-gray-700">Pantone</th>
-              <OrderSortHeader
-                label="Celkem"
-                column="total"
-                sort={filterSort}
-                dir={filterDir}
-                onCycle={cycleSort}
-                align="right"
-              />
-              <th className="min-w-[200px] px-3 py-3 text-right text-xs font-semibold text-gray-700">Akce</th>
+              {visibleColumns.map((col) => renderHeaderCell(col))}
             </tr>
           </thead>
           <tbody>
@@ -550,6 +566,254 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                 const cust = o.iml_customers?.name ?? "";
                 const pid = meta?.primary_product_id;
                 const selectable = isSelectableForExport(o.status);
+
+                const renderDataCell = (col: OrderListColumnMeta) => {
+                  switch (col.id) {
+                    case "preview":
+                      return (
+                        <td key={col.id} className="px-2 py-2 align-middle">
+                          {pid && meta?.has_image ? (
+                            <img
+                              src={`/api/iml/products/${pid}/image`}
+                              alt=""
+                              className="h-10 w-10 rounded border border-gray-200 object-cover"
+                            />
+                          ) : (
+                            <div
+                              className="flex h-10 w-10 items-center justify-center rounded border border-dashed border-gray-200 bg-gray-50 text-[10px] text-gray-400"
+                              title="Bez obrázku produktu"
+                            >
+                              —
+                            </div>
+                          )}
+                        </td>
+                      );
+                    case "order_number":
+                      return (
+                        <td
+                          key={col.id}
+                          className="px-3 py-2 align-middle font-mono text-sm"
+                        >
+                          {o.order_number}
+                        </td>
+                      );
+                    case "job_number":
+                      return (
+                        <td
+                          key={col.id}
+                          className="px-3 py-2 align-middle font-mono text-sm text-gray-700"
+                        >
+                          {o.job_number?.trim() || "—"}
+                        </td>
+                      );
+                    case "customer":
+                      return (
+                        <td
+                          key={col.id}
+                          className="max-w-[200px] truncate px-3 py-2 align-middle text-sm"
+                          title={cust || undefined}
+                        >
+                          {shortCustomerName(cust)}
+                        </td>
+                      );
+                    case "order_date":
+                      return (
+                        <td
+                          key={col.id}
+                          className="whitespace-nowrap px-3 py-2 align-middle text-sm"
+                        >
+                          {new Date(o.order_date).toLocaleDateString("cs-CZ")}
+                        </td>
+                      );
+                    case "expected_ship_date":
+                      return (
+                        <td
+                          key={col.id}
+                          className="whitespace-nowrap px-3 py-2 align-middle text-sm"
+                        >
+                          {o.expected_ship_date
+                            ? new Date(o.expected_ship_date).toLocaleDateString("cs-CZ")
+                            : "—"}
+                        </td>
+                      );
+                    case "status":
+                      return (
+                        <td key={col.id} className="px-3 py-2 align-middle">
+                          {canWrite ? (
+                            <select
+                              value={
+                                IML_ORDER_STATUSES.includes(
+                                  o.status as (typeof IML_ORDER_STATUSES)[number]
+                                )
+                                  ? o.status
+                                  : normalizeImlOrderStatus(o.status)
+                              }
+                              disabled={statusSavingId === o.id}
+                              onChange={(e) =>
+                                void handleStatusChange(o.id, e.target.value)
+                              }
+                              className="max-w-[160px] rounded border border-gray-300 bg-white px-2 py-1 text-xs"
+                            >
+                              {IML_ORDER_STATUSES.map((s) => (
+                                <option key={s} value={s}>
+                                  {imlOrderStatusLabel(s)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="rounded bg-gray-100 px-2 py-0.5 text-xs">
+                              {imlOrderStatusLabel(o.status)}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    case "document_kind":
+                      return (
+                        <td
+                          key={col.id}
+                          className="whitespace-nowrap px-3 py-2 align-middle text-xs text-gray-700"
+                        >
+                          {imlOrderDocumentKindLabel(o.document_kind)}
+                        </td>
+                      );
+                    case "created_by":
+                      return (
+                        <td
+                          key={col.id}
+                          className="max-w-[140px] truncate px-3 py-2 align-middle text-xs text-gray-700"
+                          title={creatorName(o)}
+                        >
+                          {creatorName(o)}
+                        </td>
+                      );
+                    case "qty":
+                      return (
+                        <td
+                          key={col.id}
+                          className="whitespace-nowrap px-3 py-2 text-right align-middle text-sm tabular-nums"
+                        >
+                          {meta?.total_qty ?? "—"}
+                        </td>
+                      );
+                    case "product":
+                      return (
+                        <td
+                          key={col.id}
+                          className="max-w-[140px] truncate px-3 py-2 align-middle text-xs text-gray-800"
+                          title={meta?.product_summary}
+                        >
+                          {meta?.product_summary ?? "—"}
+                        </td>
+                      );
+                    case "pantone":
+                      return (
+                        <td
+                          key={col.id}
+                          className="max-w-[180px] truncate px-3 py-2 align-middle text-xs text-gray-800"
+                          title={
+                            meta?.pantone_codes?.length
+                              ? meta.pantone_codes.join(", ")
+                              : undefined
+                          }
+                        >
+                          {meta?.pantone_summary ?? "—"}
+                        </td>
+                      );
+                    case "total":
+                      return (
+                        <td
+                          key={col.id}
+                          className="whitespace-nowrap px-3 py-2 text-right align-middle text-sm"
+                        >
+                          {o.total != null ? `${Number(o.total)} Kč` : "-"}
+                        </td>
+                      );
+                    case "actions":
+                      return (
+                        <td key={col.id} className="px-2 py-2 text-right align-middle">
+                          <div className="flex flex-wrap justify-end gap-0.5">
+                            <Link
+                              href={withReturnTo(`/iml/orders/${o.id}`, listHref)}
+                              className="rounded p-2 text-gray-600 hover:bg-gray-100"
+                              title="Detail"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                            {canRead && (
+                              <>
+                                <Link
+                                  href={`/iml/orders/${o.id}/print`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded p-2 text-gray-600 hover:bg-gray-100"
+                                  title="Tisk"
+                                >
+                                  <Printer className="h-4 w-4" />
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSingleExport({
+                                      id: o.id,
+                                      order_number: o.order_number,
+                                    })
+                                  }
+                                  className="rounded p-2 text-gray-600 hover:bg-gray-100"
+                                  title="Export…"
+                                >
+                                  <Download className="h-4 w-4" />
+                                </button>
+                                <ImlOrderTemplateExportButton
+                                  orderIds={[o.id]}
+                                  variant="menu"
+                                  label="Export šablonou"
+                                  onExported={handleExported}
+                                />
+                              </>
+                            )}
+                            {canWrite && (
+                              <>
+                                {(o.status === IML_ORDER_STATUS_ARCHIVE ||
+                                  normalizeImlOrderStatus(o.status) ===
+                                    IML_ORDER_STATUS_ARCHIVE) && (
+                                  <button
+                                    type="button"
+                                    disabled={statusSavingId === o.id}
+                                    onClick={() => void handleRestore(o.id)}
+                                    className="rounded px-2 py-1 text-xs text-amber-800 hover:bg-amber-50"
+                                    title="Vrátit z archívu"
+                                  >
+                                    Obnovit
+                                  </button>
+                                )}
+                                <Link
+                                  href={withReturnTo(
+                                    `/iml/orders/${o.id}/edit`,
+                                    listHref
+                                  )}
+                                  className="rounded p-2 text-gray-600 hover:bg-gray-100"
+                                  title="Upravit"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete(o.id, o.order_number)}
+                                  className="rounded p-2 text-red-600 hover:bg-red-50"
+                                  title="Smazat"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    default:
+                      return null;
+                  }
+                };
+
                 return (
                   <tr key={o.id} className="border-b border-gray-100 hover:bg-gray-50">
                     <td className="px-2 py-2 text-center align-middle">
@@ -568,165 +832,7 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                         />
                       )}
                     </td>
-                    <td className="px-2 py-2 align-middle">
-                      {pid && meta?.has_image ? (
-                        <img
-                          src={`/api/iml/products/${pid}/image`}
-                          alt=""
-                          className="h-10 w-10 rounded border border-gray-200 object-cover"
-                        />
-                      ) : (
-                        <div
-                          className="flex h-10 w-10 items-center justify-center rounded border border-dashed border-gray-200 bg-gray-50 text-[10px] text-gray-400"
-                          title="Bez obrázku produktu"
-                        >
-                          —
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 align-middle font-mono text-sm">{o.order_number}</td>
-                    <td className="px-3 py-2 align-middle font-mono text-sm text-gray-700">
-                      {o.job_number?.trim() || "—"}
-                    </td>
-                    <td
-                      className="max-w-[200px] truncate px-3 py-2 align-middle text-sm"
-                      title={cust || undefined}
-                    >
-                      {shortCustomerName(cust)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 align-middle text-sm">
-                      {new Date(o.order_date).toLocaleDateString("cs-CZ")}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 align-middle text-sm">
-                      {o.expected_ship_date
-                        ? new Date(o.expected_ship_date).toLocaleDateString("cs-CZ")
-                        : "—"}
-                    </td>
-                    <td className="px-3 py-2 align-middle">
-                      {canWrite ? (
-                        <select
-                          value={
-                            IML_ORDER_STATUSES.includes(
-                              o.status as (typeof IML_ORDER_STATUSES)[number]
-                            )
-                              ? o.status
-                              : normalizeImlOrderStatus(o.status)
-                          }
-                          disabled={statusSavingId === o.id}
-                          onChange={(e) => void handleStatusChange(o.id, e.target.value)}
-                          className="max-w-[160px] rounded border border-gray-300 bg-white px-2 py-1 text-xs"
-                        >
-                          {IML_ORDER_STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {imlOrderStatusLabel(s)}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="rounded bg-gray-100 px-2 py-0.5 text-xs">
-                          {imlOrderStatusLabel(o.status)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 align-middle text-xs text-gray-700">
-                      {imlOrderDocumentKindLabel(o.document_kind)}
-                    </td>
-                    <td
-                      className="max-w-[140px] truncate px-3 py-2 align-middle text-xs text-gray-700"
-                      title={creatorName(o)}
-                    >
-                      {creatorName(o)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right align-middle text-sm tabular-nums">
-                      {meta?.total_qty ?? "—"}
-                    </td>
-                    <td
-                      className="max-w-[140px] truncate px-3 py-2 align-middle text-xs text-gray-800"
-                      title={meta?.product_summary}
-                    >
-                      {meta?.product_summary ?? "—"}
-                    </td>
-                    <td
-                      className="max-w-[180px] truncate px-3 py-2 align-middle text-xs text-gray-800"
-                      title={meta?.pantone_codes?.length ? meta.pantone_codes.join(", ") : undefined}
-                    >
-                      {meta?.pantone_summary ?? "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right align-middle text-sm">
-                      {o.total != null ? `${Number(o.total)} Kč` : "-"}
-                    </td>
-                    <td className="px-2 py-2 text-right align-middle">
-                      <div className="flex flex-wrap justify-end gap-0.5">
-                        <Link
-                          href={withReturnTo(`/iml/orders/${o.id}`, listHref)}
-                          className="rounded p-2 text-gray-600 hover:bg-gray-100"
-                          title="Detail"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Link>
-                        {canRead && (
-                          <>
-                            <Link
-                              href={`/iml/orders/${o.id}/print`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="rounded p-2 text-gray-600 hover:bg-gray-100"
-                              title="Tisk"
-                            >
-                              <Printer className="h-4 w-4" />
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setSingleExport({ id: o.id, order_number: o.order_number })
-                              }
-                              className="rounded p-2 text-gray-600 hover:bg-gray-100"
-                              title="Export…"
-                            >
-                              <Download className="h-4 w-4" />
-                            </button>
-                            <ImlOrderTemplateExportButton
-                              orderIds={[o.id]}
-                              variant="menu"
-                              label="Export šablonou"
-                              onExported={handleExported}
-                            />
-                          </>
-                        )}
-                        {canWrite && (
-                          <>
-                            {(o.status === IML_ORDER_STATUS_ARCHIVE ||
-                              normalizeImlOrderStatus(o.status) ===
-                                IML_ORDER_STATUS_ARCHIVE) && (
-                              <button
-                                type="button"
-                                disabled={statusSavingId === o.id}
-                                onClick={() => void handleRestore(o.id)}
-                                className="rounded px-2 py-1 text-xs text-amber-800 hover:bg-amber-50"
-                                title="Vrátit z archívu"
-                              >
-                                Obnovit
-                              </button>
-                            )}
-                            <Link
-                              href={withReturnTo(`/iml/orders/${o.id}/edit`, listHref)}
-                              className="rounded p-2 text-gray-600 hover:bg-gray-100"
-                              title="Upravit"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(o.id, o.order_number)}
-                              className="rounded p-2 text-red-600 hover:bg-red-50"
-                              title="Smazat"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
+                    {visibleColumns.map((col) => renderDataCell(col))}
                   </tr>
                 );
               })
