@@ -24,6 +24,12 @@ export type OrderLineMatchResult = ProductMatchResult & {
   warnings: string[];
 };
 
+const EMPTY_MATCH: ProductMatchResult = {
+  product: null,
+  matchedBy: null,
+  matchedCode: null,
+};
+
 /** Normalizace kódu pro porovnání (bez mezer, lowercase). */
 export function normalizeProductCode(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, "");
@@ -96,7 +102,7 @@ function lookupCode(
     }
   }
 
-  return { product: null, matchedBy: null, matchedCode: null };
+  return { ...EMPTY_MATCH };
 }
 
 function matchOnce(
@@ -108,7 +114,7 @@ function matchOnce(
     const hit = lookupCode(indexes, raw);
     if (hit.product) return hit;
   }
-  return { product: null, matchedBy: null, matchedCode: null };
+  return { ...EMPTY_MATCH };
 }
 
 /**
@@ -131,8 +137,9 @@ export function matchProductByCodes(
 }
 
 /**
- * Spáruje řádek objednávky: při přítomnosti IG i kódu klienta je preferován IG.
- * Při konfliktu (různé produkty) vrátí IG a varování.
+ * Spáruje řádek objednávky.
+ * Má-li PDF IG v popisu: hledá **jen** podle IG (žádný fallback na kód klienta).
+ * Bez IG: páruje jen přes kód klienta.
  */
 export function resolveOrderPdfProductMatch(
   indexes: ProductCodeIndexes,
@@ -143,40 +150,66 @@ export function resolveOrderPdfProductMatch(
 ): OrderLineMatchResult {
   const warnings: string[] = [];
   const label = lineLabel?.trim() || "Položka";
+  const igRaw = yourMaterialNo?.trim() || "";
+  const clientRaw = customerMaterialNo?.trim() || "";
 
-  const matchIg = yourMaterialNo?.trim()
-    ? matchProductByCodes(indexes, [yourMaterialNo], preferredIndexes)
-    : { product: null, matchedBy: null as const, matchedCode: null };
-  const matchClient = customerMaterialNo?.trim()
-    ? matchProductByCodes(indexes, [customerMaterialNo], preferredIndexes)
-    : { product: null, matchedBy: null as const, matchedCode: null };
-
-  if (
-    matchIg.product &&
-    matchClient.product &&
-    matchIg.product.id !== matchClient.product.id
-  ) {
-    warnings.push(
-      `${label}: konflikt kódů — IG "${yourMaterialNo}" → ${productLabel(matchIg.product)}, ` +
-        `kód klienta "${customerMaterialNo}" → ${productLabel(matchClient.product)}. ` +
-        `Použit produkt podle IG.`
-    );
-    return { ...matchIg, warnings };
-  }
-
-  if (matchIg.product) return { ...matchIg, warnings };
-
-  if (matchClient.product) {
-    if (yourMaterialNo?.trim()) {
-      warnings.push(
-        `${label}: IG "${yourMaterialNo}" v katalogu nenalezen, ` +
-          `spárováno podle kódu klienta "${customerMaterialNo}" → ${productLabel(matchClient.product)}.`
-      );
+  if (igRaw) {
+    const matchIg = matchProductByCodes(indexes, [igRaw], preferredIndexes);
+    if (matchIg.product) {
+      if (clientRaw) {
+        const matchClient = matchProductByCodes(
+          indexes,
+          [clientRaw],
+          preferredIndexes
+        );
+        if (
+          matchClient.product &&
+          matchClient.product.id !== matchIg.product.id
+        ) {
+          warnings.push(
+            `${label}: konflikt kódů — IG "${igRaw}" → ${productLabel(matchIg.product)}, ` +
+              `kód klienta "${clientRaw}" → ${productLabel(matchClient.product)}. ` +
+              `Použit produkt podle IG.`
+          );
+        }
+      }
+      return { ...matchIg, warnings };
     }
-    return { ...matchClient, warnings };
+
+    warnings.push(
+      `${label}: IG "${igRaw}" v katalogu nenalezen — položka zůstane nespárovaná ` +
+        `(kód klienta se nepoužije jako náhrada, aby se nepřiřadil jiný produkt).`
+    );
+    return { ...EMPTY_MATCH, warnings };
   }
 
-  return { product: null, matchedBy: null, matchedCode: null, warnings };
+  if (clientRaw) {
+    const matchClient = matchProductByCodes(
+      indexes,
+      [clientRaw],
+      preferredIndexes
+    );
+    if (matchClient.product) return { ...matchClient, warnings };
+  }
+
+  return { ...EMPTY_MATCH, warnings };
+}
+
+/** True, pokud je stejný product_id na náhledu víckrát. */
+export function hasDuplicateProductIds(
+  items: Array<{ productId: number | null | string }>
+): boolean {
+  const seen = new Set<number>();
+  for (const it of items) {
+    const id =
+      typeof it.productId === "string"
+        ? parseInt(it.productId, 10)
+        : it.productId;
+    if (id == null || !Number.isFinite(id) || id <= 0) continue;
+    if (seen.has(id)) return true;
+    seen.add(id);
+  }
+  return false;
 }
 
 /** Varování, když je stejný product_id na náhledu víckrát. */
@@ -205,7 +238,7 @@ export function duplicateProductIdWarnings(
     if (tags.length < 2) continue;
     warnings.push(
       `Produkt #${id} je na náhledu ${tags.length}× (${tags.join(", ")}). ` +
-        `Zkontrolujte párování — množství může sedět, ale produkt být z jiného řádku.`
+        `Import je zablokovaný — opravte párování (množství může sedět, produkt ne).`
     );
   }
   return warnings;

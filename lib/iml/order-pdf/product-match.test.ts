@@ -137,11 +137,29 @@ describe("resolveOrderPdfProductMatch", () => {
     expect(r.warnings).toHaveLength(0);
   });
 
-  it("když IG v katalogu chybí, použije client_code a varuje", () => {
-    const idx = buildProductCodeIndexes([psPlastyLid]);
+  it("když IG v PDF je, ale v katalogu chybí, nepoužije client_code fallback", () => {
+    const idx = buildProductCodeIndexes([psPlastyLid, kJarmarkLid]);
     const r = resolveOrderPdfProductMatch(idx, "18744", "02-02-999");
+    expect(r.product).toBeNull();
+    expect(r.matchedBy).toBeNull();
+    expect(r.warnings.some((w) => /nenalezen/i.test(w))).toBe(true);
+    expect(r.warnings.some((w) => /nepoužije/i.test(w) || /náhrada/i.test(w))).toBe(
+      true
+    );
+  });
+
+  it("PDF IG existuje → match dle IG", () => {
+    const idx = buildProductCodeIndexes([kJarmarkLid, kkLidWrongClient]);
+    const r = resolveOrderPdfProductMatch(idx, "19562", "02-02-502");
+    expect(r.product?.id).toBe(100);
+    expect(r.matchedBy).toBe("ig_code");
+  });
+
+  it("bez IG v PDF → match dle client_code", () => {
+    const idx = buildProductCodeIndexes([psPlastyLid]);
+    const r = resolveOrderPdfProductMatch(idx, "18744", null);
     expect(r.product?.id).toBe(55);
-    expect(r.warnings.some((w) => /IG .* nenalezen/i.test(w))).toBe(true);
+    expect(r.matchedBy).toBe("client_code");
   });
 });
 

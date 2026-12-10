@@ -423,6 +423,14 @@ export function PdfOrderImport() {
   };
 
   const unmatchedCount = rows.filter((r) => !r.productId).length;
+  const duplicateProductCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of rows) {
+      if (!r.productId) continue;
+      counts.set(r.productId, (counts.get(r.productId) ?? 0) + 1);
+    }
+    return [...counts.values()].filter((n) => n > 1).length;
+  }, [rows]);
   const pdfRows = useMemo(
     () => rows.map((row, index) => ({ row, index })).filter(({ row }) => row.source !== "manual"),
     [rows]
@@ -440,6 +448,7 @@ export function PdfOrderImport() {
     (form.job_number.trim().length > 0 || confirmedWithoutJobNumber) &&
     rows.length > 0 &&
     unmatchedCount === 0 &&
+    duplicateProductCount === 0 &&
     rows.every((r) => {
       const q = parseInt(r.quantity, 10);
       return Number.isFinite(q) && q > 0;
@@ -558,6 +567,8 @@ export function PdfOrderImport() {
           quantity,
           subtotal,
           unit_price: rowUnitPrice(r),
+          expected_ig_code: r.yourMaterialNo?.trim() || null,
+          expected_client_code: r.customerMaterialNo?.trim() || null,
         };
       });
       const res = await fetch("/api/iml/orders/import-pdf", {
@@ -813,11 +824,18 @@ export function PdfOrderImport() {
                   </span>
                 )}
               </h3>
-              {unmatchedCount > 0 && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                  Nespárované položky: {unmatchedCount}
-                </span>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {duplicateProductCount > 0 && (
+                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-800">
+                    Duplicitní produkty — opravte párování
+                  </span>
+                )}
+                {unmatchedCount > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                    Nespárované položky: {unmatchedCount}
+                  </span>
+                )}
+              </div>
             </div>
             <div className="overflow-x-auto rounded-lg border border-gray-200">
               <table className="w-full text-sm">

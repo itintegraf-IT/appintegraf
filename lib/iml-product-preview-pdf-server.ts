@@ -11,7 +11,9 @@ export type PdfToJpegResult =
   | { ok: false; reason: string };
 
 /** Resoluce z kořene app (Next serverExternalPackages) — ne z nested pdf-parse. */
-const requireFromAppRoot = createRequire(join(process.cwd(), "package.json"));
+const requireFromAppRoot = createRequire(
+  pathToFileURL(join(process.cwd(), "package.json")).href
+);
 
 /** Worker ze stejného pdfjs-dist balíku jako API (zabrání mismatch verzí). */
 function pinPdfjsWorker(
