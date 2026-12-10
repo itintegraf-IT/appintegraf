@@ -10,9 +10,11 @@ import {
 } from "@/lib/iml/order-pdf/registry";
 import {
   buildProductCodeIndexes,
+  duplicateProductIdWarnings,
   enrichParsedItemFromProduct,
-  matchProductByCodes,
+  normalizeProductCode,
   productLabel,
+  resolveOrderPdfProductMatch,
 } from "@/lib/iml/order-pdf/product-match";
 import { requireJobNumberOrConfirm } from "@/lib/iml/order-job-number";
 
@@ -109,11 +111,26 @@ async function handlePreview(req: NextRequest): Promise<NextResponse> {
     : null;
 
   const items: PreviewItem[] = parsed.items.map((it) => {
-    const { product: matched, matchedBy } = matchProductByCodes(
+    const lineLabel = [
+      it.customerMaterialNo ? `č. ${it.customerMaterialNo}` : null,
+      it.yourMaterialNo ? `IG ${it.yourMaterialNo}` : null,
+      it.description ? it.description.slice(0, 48) : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    const {
+      product: matched,
+      matchedBy,
+      warnings: matchWarnings,
+    } = resolveOrderPdfProductMatch(
       indexes,
-      [it.customerMaterialNo, it.yourMaterialNo],
-      preferredIndexes
+      it.customerMaterialNo,
+      it.yourMaterialNo,
+      preferredIndexes,
+      lineLabel || undefined
     );
+    warnings.push(...matchWarnings);
 
     const enriched = enrichParsedItemFromProduct(it, matched);
 
@@ -122,6 +139,17 @@ async function handlePreview(req: NextRequest): Promise<NextResponse> {
         `Položka ${enriched.itemNo} (${enriched.description}): produkt nenalezen podle kódu klienta` +
           `${enriched.customerMaterialNo ? ` "${enriched.customerMaterialNo}"` : ""}` +
           `${enriched.yourMaterialNo ? ` ani kódu IG "${enriched.yourMaterialNo}"` : ""}.`
+      );
+    } else if (
+      enriched.customerMaterialNo &&
+      matched.client_code &&
+      normalizeProductCode(enriched.customerMaterialNo) !==
+        normalizeProductCode(matched.client_code) &&
+      matchedBy === "ig_code"
+    ) {
+      warnings.push(
+        `Položka ${lineLabel || enriched.itemNo}: spárováno dle IG, ale kód klienta v PDF ` +
+          `"${enriched.customerMaterialNo}" ≠ katalog "${matched.client_code}".`
       );
     }
     if (enriched.quantity == null) {
@@ -136,6 +164,8 @@ async function handlePreview(req: NextRequest): Promise<NextResponse> {
       matchedBy,
     };
   });
+
+  warnings.push(...duplicateProductIdWarnings(items));
 
   const deliveryDates = parsed.items
     .map((it) => it.deliveryDate)

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildProductCodeIndexes,
+  duplicateProductIdWarnings,
   enrichParsedItemFromProduct,
   matchProductByCodes,
+  resolveOrderPdfProductMatch,
   type ProductCodeRow,
 } from "./product-match";
 
@@ -31,6 +33,24 @@ const otherCustomerSameCode: ProductCodeRow = {
   client_name: "Cizí produkt se stejným client_code",
   ig_short_name: null,
   customer_id: 7,
+};
+
+const kJarmarkLid: ProductCodeRow = {
+  id: 100,
+  ig_code: "02-02-502",
+  client_code: "19562",
+  client_name: "K-Jarmark víčko",
+  ig_short_name: null,
+  customer_id: 42,
+};
+
+const kkLidWrongClient: ProductCodeRow = {
+  id: 3875,
+  ig_code: "02-02-417",
+  client_code: "18582",
+  client_name: "KK Jogurt víčko",
+  ig_short_name: null,
+  customer_id: 42,
 };
 
 describe("matchProductByCodes", () => {
@@ -66,6 +86,13 @@ describe("matchProductByCodes", () => {
     expect(r.matchedCode).toBe("18744");
   });
 
+  it("u NN-NN-NNN preferuje ig_code před client_code mapou", () => {
+    const idx = buildProductCodeIndexes([kJarmarkLid, kkLidWrongClient]);
+    const r = matchProductByCodes(idx, ["02-02-502"]);
+    expect(r.product?.id).toBe(100);
+    expect(r.matchedBy).toBe("ig_code");
+  });
+
   it("vrátí null pokud žádný kód neodpovídá", () => {
     const r = matchProductByCodes(indexes, ["999999"]);
     expect(r.product).toBeNull();
@@ -86,6 +113,58 @@ describe("matchProductByCodes", () => {
     const preferred = buildProductCodeIndexes([psPlastyLid]);
     const r = matchProductByCodes(global, ["18744"], preferred);
     expect(r.product?.id).toBe(55);
+  });
+});
+
+describe("resolveOrderPdfProductMatch", () => {
+  it("při konfliktu IG vs client_code použije IG a varuje", () => {
+    // Client 19562 omylem na KK; správný IG 02-02-502 je na K-Jarmark
+    const broken = buildProductCodeIndexes([
+      { ...kkLidWrongClient, client_code: "19562" },
+      { ...kJarmarkLid, client_code: "99999" },
+    ]);
+    const r = resolveOrderPdfProductMatch(broken, "19562", "02-02-502");
+    expect(r.product?.id).toBe(100);
+    expect(r.matchedBy).toBe("ig_code");
+    expect(r.warnings.some((w) => /konflikt kódů/i.test(w))).toBe(true);
+  });
+
+  it("bez IG spadne na kód klienta", () => {
+    const idx = buildProductCodeIndexes([psPlastyLid]);
+    const r = resolveOrderPdfProductMatch(idx, "18744", null);
+    expect(r.product?.id).toBe(55);
+    expect(r.matchedBy).toBe("client_code");
+    expect(r.warnings).toHaveLength(0);
+  });
+
+  it("když IG v katalogu chybí, použije client_code a varuje", () => {
+    const idx = buildProductCodeIndexes([psPlastyLid]);
+    const r = resolveOrderPdfProductMatch(idx, "18744", "02-02-999");
+    expect(r.product?.id).toBe(55);
+    expect(r.warnings.some((w) => /IG .* nenalezen/i.test(w))).toBe(true);
+  });
+});
+
+describe("duplicateProductIdWarnings", () => {
+  it("hlásí stejný produkt na více řádcích", () => {
+    const warnings = duplicateProductIdWarnings([
+      { productId: 3875, customerMaterialNo: "19562" },
+      { productId: 100, customerMaterialNo: "19561" },
+      { productId: 3875, customerMaterialNo: "18582" },
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("3875");
+    expect(warnings[0]).toContain("19562");
+    expect(warnings[0]).toContain("18582");
+  });
+
+  it("bez duplicit nic nehlásí", () => {
+    expect(
+      duplicateProductIdWarnings([
+        { productId: 1, customerMaterialNo: "a" },
+        { productId: 2, customerMaterialNo: "b" },
+      ])
+    ).toEqual([]);
   });
 });
 

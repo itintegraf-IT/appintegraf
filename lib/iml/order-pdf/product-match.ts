@@ -20,9 +20,18 @@ export type ProductMatchResult = {
   matchedCode: string | null;
 };
 
+export type OrderLineMatchResult = ProductMatchResult & {
+  warnings: string[];
+};
+
 /** Normalizace kódu pro porovnání (bez mezer, lowercase). */
 export function normalizeProductCode(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, "");
+}
+
+/** Vypadá jako IG NN-NN-NNN (po normalizaci). */
+export function looksLikeIgCode(raw: string): boolean {
+  return /^\d{2}-\d{2}-\d{3}$/.test(normalizeProductCode(raw));
 }
 
 /**
@@ -60,19 +69,27 @@ export function buildProductCodeIndexes(
   return { byClientCode, byIgCode };
 }
 
-function matchOnce(
+function lookupCode(
   indexes: ProductCodeIndexes,
-  codes: (string | null | undefined)[]
+  raw: string
 ): ProductMatchResult {
-  for (const raw of codes) {
-    if (!raw?.trim()) continue;
-    const key = normalizeProductCode(raw);
+  const key = normalizeProductCode(raw);
+  const preferIg = looksLikeIgCode(raw);
 
+  if (preferIg) {
+    const byIg = indexes.byIgCode.get(key);
+    if (byIg) {
+      return { product: byIg, matchedBy: "ig_code", matchedCode: raw.trim() };
+    }
     const byClient = indexes.byClientCode.get(key);
     if (byClient) {
       return { product: byClient, matchedBy: "client_code", matchedCode: raw.trim() };
     }
-
+  } else {
+    const byClient = indexes.byClientCode.get(key);
+    if (byClient) {
+      return { product: byClient, matchedBy: "client_code", matchedCode: raw.trim() };
+    }
     const byIg = indexes.byIgCode.get(key);
     if (byIg) {
       return { product: byIg, matchedBy: "ig_code", matchedCode: raw.trim() };
@@ -82,9 +99,21 @@ function matchOnce(
   return { product: null, matchedBy: null, matchedCode: null };
 }
 
+function matchOnce(
+  indexes: ProductCodeIndexes,
+  codes: (string | null | undefined)[]
+): ProductMatchResult {
+  for (const raw of codes) {
+    if (!raw?.trim()) continue;
+    const hit = lookupCode(indexes, raw);
+    if (hit.product) return hit;
+  }
+  return { product: null, matchedBy: null, matchedCode: null };
+}
+
 /**
  * Najde produkt podle kódů z PDF. Každý kód zkouší v client_code i ig_code –
- * v databázi bývají čísla zákazníka i Integraf uložená v obou polích.
+ * u tvaru NN-NN-NNN nejdřív ig_code.
  *
  * `preferredIndexes` (např. jen produkty PS Plasty) se zkouší dřív;
  * při miss padá na globální `indexes`.
@@ -99,6 +128,87 @@ export function matchProductByCodes(
     if (preferred.product) return preferred;
   }
   return matchOnce(indexes, codes);
+}
+
+/**
+ * Spáruje řádek objednávky: při přítomnosti IG i kódu klienta je preferován IG.
+ * Při konfliktu (různé produkty) vrátí IG a varování.
+ */
+export function resolveOrderPdfProductMatch(
+  indexes: ProductCodeIndexes,
+  customerMaterialNo: string | null | undefined,
+  yourMaterialNo: string | null | undefined,
+  preferredIndexes?: ProductCodeIndexes | null,
+  lineLabel?: string
+): OrderLineMatchResult {
+  const warnings: string[] = [];
+  const label = lineLabel?.trim() || "Položka";
+
+  const matchIg = yourMaterialNo?.trim()
+    ? matchProductByCodes(indexes, [yourMaterialNo], preferredIndexes)
+    : { product: null, matchedBy: null as const, matchedCode: null };
+  const matchClient = customerMaterialNo?.trim()
+    ? matchProductByCodes(indexes, [customerMaterialNo], preferredIndexes)
+    : { product: null, matchedBy: null as const, matchedCode: null };
+
+  if (
+    matchIg.product &&
+    matchClient.product &&
+    matchIg.product.id !== matchClient.product.id
+  ) {
+    warnings.push(
+      `${label}: konflikt kódů — IG "${yourMaterialNo}" → ${productLabel(matchIg.product)}, ` +
+        `kód klienta "${customerMaterialNo}" → ${productLabel(matchClient.product)}. ` +
+        `Použit produkt podle IG.`
+    );
+    return { ...matchIg, warnings };
+  }
+
+  if (matchIg.product) return { ...matchIg, warnings };
+
+  if (matchClient.product) {
+    if (yourMaterialNo?.trim()) {
+      warnings.push(
+        `${label}: IG "${yourMaterialNo}" v katalogu nenalezen, ` +
+          `spárováno podle kódu klienta "${customerMaterialNo}" → ${productLabel(matchClient.product)}.`
+      );
+    }
+    return { ...matchClient, warnings };
+  }
+
+  return { product: null, matchedBy: null, matchedCode: null, warnings };
+}
+
+/** Varování, když je stejný product_id na náhledu víckrát. */
+export function duplicateProductIdWarnings(
+  items: Array<{
+    productId: number | null;
+    itemNo?: string;
+    customerMaterialNo?: string | null;
+    description?: string;
+  }>
+): string[] {
+  const groups = new Map<number, string[]>();
+  for (const it of items) {
+    if (it.productId == null) continue;
+    const tag =
+      it.customerMaterialNo?.trim() ||
+      it.itemNo?.trim() ||
+      (it.description ? it.description.slice(0, 40) : `#${it.productId}`);
+    const list = groups.get(it.productId) ?? [];
+    list.push(tag);
+    groups.set(it.productId, list);
+  }
+
+  const warnings: string[] = [];
+  for (const [id, tags] of groups) {
+    if (tags.length < 2) continue;
+    warnings.push(
+      `Produkt #${id} je na náhledu ${tags.length}× (${tags.join(", ")}). ` +
+        `Zkontrolujte párování — množství může sedět, ale produkt být z jiného řádku.`
+    );
+  }
+  return warnings;
 }
 
 export function productLabel(p: ProductCodeRow): string {
