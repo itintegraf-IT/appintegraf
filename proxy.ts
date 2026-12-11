@@ -12,6 +12,8 @@ const publicPaths = [
   "/api/public",
   "/api/makety/softproof",
   "/uploads/kiosk",
+  /** Statické brand assety (e-shop login hero/logo) — jinak proxy přesměruje na /login. */
+  "/brand",
 ];
 
 /** Stránky pro přihlášení/registraci, na kterých nemá smysl být, pokud je uživatel přihlášen. */
@@ -43,5 +45,8 @@ const proxy = auth((req) => {
 
 export { proxy };
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Statické obrázky z public/ nesmí jít přes auth gate (next/image jinak dostane HTML login).
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+  ],
 };

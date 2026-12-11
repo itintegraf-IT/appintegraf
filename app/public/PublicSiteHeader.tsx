@@ -8,7 +8,8 @@ export function PublicSiteHeader() {
   const pathname = usePathname();
   const hideNav =
     pathname.startsWith("/public/softproof") ||
-    pathname.startsWith("/public/it-vendor-request");
+    pathname.startsWith("/public/it-vendor-request") ||
+    pathname.startsWith("/public/iml-eshop");
 
   return (
     <header className="border-b border-gray-200 bg-white">

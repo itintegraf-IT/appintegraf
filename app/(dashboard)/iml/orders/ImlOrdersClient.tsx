@@ -79,6 +79,7 @@ type Order = {
   document_kind?: string | null;
   total: number | null;
   archived_at?: string | null;
+  custom_data?: { source?: string } | null;
   iml_customers?: { id: number; name: string } | null;
   users_created_by?: {
     id: number;
@@ -617,6 +618,11 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                               </span>
                             ) : null}
                             {o.order_number}
+                            {o.custom_data?.source === "eshop" ? (
+                              <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-sans font-semibold uppercase tracking-wide text-red-700">
+                                E-shop
+                              </span>
+                            ) : null}
                           </span>
                         </td>
                       );

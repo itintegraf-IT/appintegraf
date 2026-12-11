@@ -17,12 +17,14 @@ import {
   MapPin,
   FileText,
   Paperclip,
+  KeyRound,
 } from "lucide-react";
 import CustomerAttachments from "../_components/CustomerAttachments";
 import { resolveCatalogCustomerId } from "@/lib/iml-customer-catalog";
 import { extractBillingEmail } from "@/lib/iml-customer-billing-email";
 import { unitTypeLabel } from "@/lib/iml-customer-units";
 import CustomerShippingAddresses from "../_components/CustomerShippingAddresses";
+import CustomerPortalUsers from "../_components/CustomerPortalUsers";
 import { CustomerBranchesSection } from "../_components/CustomerDetailExtras";
 import CustomerDetailView, {
   type DetailSection,
@@ -393,6 +395,15 @@ export default async function ImlCustomerDetailPage({
           canWrite={canWrite}
           embedded
         />
+      ),
+    },
+    {
+      id: "eshop",
+      label: "E-shop přístup",
+      icon: <KeyRound className="h-4 w-4" />,
+      subtitle: "Účty zákaznického portálu IML objednávek",
+      content: (
+        <CustomerPortalUsers customerId={customer.id} canWrite={canWrite} />
       ),
     },
     {

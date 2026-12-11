@@ -68,6 +68,7 @@ export default async function ImlOrderDetailPage({
 
   const customData = (order.custom_data as Record<string, unknown> | null) ?? {};
   const hasCustomData = Object.keys(customData).length > 0;
+  const isEshopOrder = customData.source === "eshop";
   const locked = isImlOrderLocked(order.status);
 
   type CustomFieldRow = { id: number; field_key: string; label: string };
@@ -85,7 +86,14 @@ export default async function ImlOrderDetailPage({
     <>
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Objednávka {order.order_number}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold text-gray-900">
+            Objednávka {order.order_number}
+            {isEshopOrder ? (
+              <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                E-shop
+              </span>
+            ) : null}
+          </h1>
           <p className="mt-1 text-gray-600">
             {order.iml_customers?.name} • {new Date(order.order_date).toLocaleDateString("cs-CZ")}
           </p>
