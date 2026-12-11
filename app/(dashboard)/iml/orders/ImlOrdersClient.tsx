@@ -609,11 +609,12 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                         >
                           <span className="inline-flex flex-wrap items-center gap-1.5">
                             {locked ? (
-                              <Lock
-                                className="h-3.5 w-3.5 shrink-0 text-amber-700"
-                                aria-label="Zamčeno"
-                                title="Zamčeno — uvolněno do výroby"
-                              />
+                              <span title="Zamčeno — uvolněno do výroby">
+                                <Lock
+                                  className="h-3.5 w-3.5 shrink-0 text-amber-700"
+                                  aria-label="Zamčeno"
+                                />
+                              </span>
                             ) : null}
                             {o.order_number}
                           </span>
