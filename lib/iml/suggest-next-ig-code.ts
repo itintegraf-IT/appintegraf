@@ -28,6 +28,20 @@ export function isIgLabelTypeCode(raw: string): raw is IgLabelTypeCode {
   return IG_LABEL_TYPE_OPTIONS.some((o) => o.value === raw);
 }
 
+/**
+ * Typ tvaru z `iml_shape_catalog.shape_type` → střední segment IG kódu.
+ * CUP/LID/WRAP; OTHER a neznámé → null.
+ */
+export function mapShapeTypeToIgLabelType(
+  shapeType: string | null | undefined
+): IgLabelTypeCode | null {
+  const t = (shapeType ?? "").trim().toUpperCase();
+  if (t === "CUP") return "01";
+  if (t === "LID") return "02";
+  if (t === "WRAP") return "03";
+  return null;
+}
+
 export function parseIgCodeSegments(
   code: string | null | undefined
 ): { prefix: string; labelType: string; seq: number } | null {

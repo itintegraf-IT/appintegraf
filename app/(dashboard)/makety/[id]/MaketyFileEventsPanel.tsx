@@ -40,6 +40,15 @@ function metaSummary(meta: Record<string, unknown> | null): string | null {
   if (typeof meta.reason === "string" && meta.reason) {
     parts.push(`„${meta.reason.slice(0, 80)}${meta.reason.length > 80 ? "…" : ""}“`);
   }
+  if (typeof meta.comment === "string" && meta.comment.trim()) {
+    const c = meta.comment.trim();
+    const already =
+      (typeof meta.reason === "string" && meta.reason === c) ||
+      (typeof meta.message === "string" && meta.message === c);
+    if (!already) {
+      parts.push(`„${c.slice(0, 80)}${c.length > 80 ? "…" : ""}“`);
+    }
+  }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 

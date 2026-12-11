@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
+import {
+  IG_LABEL_TYPE_OPTIONS,
+  mapShapeTypeToIgLabelType,
+} from "@/lib/iml/suggest-next-ig-code";
 
 export type GrafikaImlInitial = {
   customer_id: number | null;
@@ -33,6 +37,7 @@ type DieCutOpt = {
 type ShapeOpt = {
   id: number;
   shape_code: string;
+  shape_type?: string | null;
   width_mm: number | string;
   height_mm: number | string;
 };
@@ -92,6 +97,10 @@ export function GrafikaImlFields({ initial, requireProduct = false }: Props) {
   const [productsLoading, setProductsLoading] = useState(false);
   const [selectedProductLabel, setSelectedProductLabel] = useState("");
   const productBoxRef = useRef<HTMLDivElement>(null);
+
+  const [igSuggestType, setIgSuggestType] = useState("");
+  const [igSuggestBusy, setIgSuggestBusy] = useState(false);
+  const [igSuggestHint, setIgSuggestHint] = useState<string | null>(null);
 
   const loadCustomers = useCallback(async () => {
     setCustomersLoading(true);
@@ -167,6 +176,23 @@ export function GrafikaImlFields({ initial, requireProduct = false }: Props) {
     () => allCustomers.find((c) => String(c.id) === customerId) ?? null,
     [allCustomers, customerId]
   );
+
+  const selectedShape = useMemo(
+    () => shapes.find((s) => String(s.id) === shapeId) ?? null,
+    [shapes, shapeId]
+  );
+
+  const shapeDerivedLabelType = useMemo(
+    () => mapShapeTypeToIgLabelType(selectedShape?.shape_type),
+    [selectedShape]
+  );
+
+  const effectiveIgLabelType = shapeDerivedLabelType ?? igSuggestType;
+
+  const canSuggestIgCode =
+    Boolean(customerId) &&
+    Boolean(effectiveIgLabelType) &&
+    !(requireProduct && productId);
 
   const filteredCustomers = useMemo(() => {
     const q = customerQuery.trim().toLocaleLowerCase("cs");
@@ -633,7 +659,10 @@ export function GrafikaImlFields({ initial, requireProduct = false }: Props) {
           <select
             name="shape_id"
             value={shapeId}
-            onChange={(e) => setShapeId(e.target.value)}
+            onChange={(e) => {
+              setShapeId(e.target.value);
+              setIgSuggestHint(null);
+            }}
             className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
           >
             <option value="">— volitelné —</option>
@@ -670,14 +699,98 @@ export function GrafikaImlFields({ initial, requireProduct = false }: Props) {
 
         <div>
           <label className="mb-1 block text-sm font-medium text-gray-700">Kód etikety</label>
-          <input
-            name="label_code"
-            type="text"
-            value={labelCode}
-            onChange={(e) => setLabelCode(e.target.value)}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            placeholder="IG / klientský kód"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              name="label_code"
+              type="text"
+              value={labelCode}
+              onChange={(e) => {
+                setLabelCode(e.target.value);
+                setIgSuggestHint(null);
+              }}
+              className="min-w-[10rem] flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              placeholder="IG / klientský kód"
+            />
+            <button
+              type="button"
+              disabled={!canSuggestIgCode || igSuggestBusy}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={async () => {
+                if (!customerId || !effectiveIgLabelType) return;
+                setIgSuggestBusy(true);
+                setIgSuggestHint(null);
+                try {
+                  const sp = new URLSearchParams({
+                    customer_id: customerId,
+                    label_type: effectiveIgLabelType,
+                  });
+                  const res = await fetch(`/api/iml/products/next-ig-code?${sp}`);
+                  const data = (await res.json().catch(() => ({}))) as {
+                    enabled?: boolean;
+                    suggestedCode?: string;
+                    lastCode?: string | null;
+                    reason?: string;
+                    error?: string;
+                  };
+                  if (!res.ok) {
+                    setIgSuggestHint(data.error ?? "Návrh kódu selhal.");
+                    return;
+                  }
+                  if (!data.enabled || !data.suggestedCode) {
+                    setIgSuggestHint(data.reason ?? "Našeptávač není k dispozici.");
+                    return;
+                  }
+                  setLabelCode(data.suggestedCode);
+                  setIgSuggestHint(
+                    data.lastCode
+                      ? `Poslední: ${data.lastCode} → návrh: ${data.suggestedCode}`
+                      : `Návrh: ${data.suggestedCode}`
+                  );
+                } catch {
+                  setIgSuggestHint("Chyba při načtení návrhu kódu.");
+                } finally {
+                  setIgSuggestBusy(false);
+                }
+              }}
+            >
+              {igSuggestBusy ? "Načítám…" : "Navrhnout kód"}
+            </button>
+          </div>
+          {!shapeDerivedLabelType && customerId && !productId && (
+            <div className="mt-2">
+              <label className="mb-1 block text-xs font-medium text-gray-600">
+                Typ etikety pro IG kód
+                {shapeId
+                  ? " (tvar nemá CUP/LID/WRAP — zvolte ručně)"
+                  : " (nebo vyberte tvar CUP/LID/WRAP)"}
+              </label>
+              <select
+                value={igSuggestType}
+                onChange={(e) => {
+                  setIgSuggestType(e.target.value);
+                  setIgSuggestHint(null);
+                }}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              >
+                <option value="">— Vyberte —</option>
+                {IG_LABEL_TYPE_OPTIONS.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {shapeDerivedLabelType && (
+            <p className="mt-1 text-xs text-gray-500">
+              Typ z tvaru:{" "}
+              {IG_LABEL_TYPE_OPTIONS.find((t) => t.value === shapeDerivedLabelType)?.label ??
+                shapeDerivedLabelType}
+            </p>
+          )}
+          {igSuggestHint && (
+            <p className="mt-1 text-xs text-gray-500">{igSuggestHint}</p>
+          )}
         </div>
 
         <div>
