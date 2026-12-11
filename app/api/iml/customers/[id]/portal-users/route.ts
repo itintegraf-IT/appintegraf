@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { hasModuleAccess } from "@/lib/auth-utils";
+import { sendImlPortalInviteEmail } from "@/lib/email";
 import {
+  clampPortalPasswordExpiresHours,
   issuePortalPasswordToken,
   normalizePortalEmail,
   portalSetPasswordUrl,
@@ -83,7 +85,7 @@ export async function POST(
 
   const customer = await prisma.iml_customers.findUnique({
     where: { id: customerId },
-    select: { id: true },
+    select: { id: true, name: true },
   });
   if (!customer) {
     return NextResponse.json({ error: "Zákazník nenalezen" }, { status: 404 });
@@ -92,9 +94,12 @@ export async function POST(
   const body = (await req.json().catch(() => ({}))) as {
     email?: string;
     name?: string;
+    expires_hours?: number;
+    send_email?: boolean;
   };
   const email = normalizePortalEmail(String(body.email ?? ""));
   const name = String(body.name ?? "").trim().slice(0, 255) || null;
+  const expiresHours = clampPortalPasswordExpiresHours(body.expires_hours);
   if (!email || !email.includes("@")) {
     return NextResponse.json({ error: "Zadejte platný e-mail" }, { status: 400 });
   }
@@ -123,8 +128,23 @@ export async function POST(
   const { rawToken, expiresAt } = await issuePortalPasswordToken({
     portalUserId: user.id,
     createdBy: actorId,
+    expiresHours,
   });
   const setPasswordUrl = portalSetPasswordUrl(rawToken, getBaseUrl(req));
+
+  let emailed: boolean | null = null;
+  let emailError: string | undefined;
+  if (body.send_email === true) {
+    const sendRes = await sendImlPortalInviteEmail({
+      toEmail: user.email,
+      toName: user.name || user.email,
+      setPasswordUrl,
+      expiresAt,
+      customerName: customer.name,
+    });
+    emailed = sendRes.success;
+    emailError = sendRes.error;
+  }
 
   return NextResponse.json({
     success: true,
@@ -137,5 +157,8 @@ export async function POST(
     },
     set_password_url: setPasswordUrl,
     expires_at: expiresAt.toISOString(),
+    expires_hours: expiresHours,
+    emailed,
+    email_error: emailError,
   });
 }

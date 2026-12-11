@@ -6,9 +6,21 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 
 export const IML_PORTAL_COOKIE = "iml_portal_session";
-export const IML_PORTAL_PASSWORD_TTL_DAYS = 7;
+/** Výchozí / min / max platnost odkazu na nastavení hesla (hodiny). */
+export const IML_PORTAL_PASSWORD_TTL_HOURS_DEFAULT = 48;
+export const IML_PORTAL_PASSWORD_TTL_HOURS_MIN = 1;
+export const IML_PORTAL_PASSWORD_TTL_HOURS_MAX = 720; // 30 dní
 export const IML_PORTAL_SESSION_DAYS = 14;
 export const IML_PORTAL_MIN_PASSWORD_LENGTH = 8;
+
+export function clampPortalPasswordExpiresHours(raw: unknown): number {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n)) return IML_PORTAL_PASSWORD_TTL_HOURS_DEFAULT;
+  return Math.min(
+    IML_PORTAL_PASSWORD_TTL_HOURS_MAX,
+    Math.max(IML_PORTAL_PASSWORD_TTL_HOURS_MIN, Math.round(n))
+  );
+}
 
 const SESSION_PURPOSE = "iml_portal_session";
 
@@ -184,11 +196,11 @@ export function portalRateLimit(
 export async function issuePortalPasswordToken(params: {
   portalUserId: number;
   createdBy: number | null;
+  expiresHours?: number;
 }): Promise<{ rawToken: string; expiresAt: Date }> {
+  const hours = clampPortalPasswordExpiresHours(params.expiresHours);
   const rawToken = createPortalPasswordRawToken();
-  const expiresAt = new Date(
-    Date.now() + IML_PORTAL_PASSWORD_TTL_DAYS * 24 * 60 * 60 * 1000
-  );
+  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000);
 
   await prisma.$transaction(async (tx) => {
     await tx.iml_portal_password_tokens.updateMany({

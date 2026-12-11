@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { hasModuleAccess } from "@/lib/auth-utils";
 import {
+  clampPortalPasswordExpiresHours,
   issuePortalPasswordToken,
   portalSetPasswordUrl,
 } from "@/lib/iml/portal-auth";
@@ -52,9 +53,15 @@ export async function POST(
     );
   }
 
+  const body = (await req.json().catch(() => ({}))) as {
+    expires_hours?: number;
+  };
+  const expiresHours = clampPortalPasswordExpiresHours(body.expires_hours);
+
   const { rawToken, expiresAt } = await issuePortalPasswordToken({
     portalUserId: user.id,
     createdBy: actorId,
+    expiresHours,
   });
 
   return NextResponse.json({
@@ -62,5 +69,6 @@ export async function POST(
     email: user.email,
     set_password_url: portalSetPasswordUrl(rawToken, getBaseUrl(req)),
     expires_at: expiresAt.toISOString(),
+    expires_hours: expiresHours,
   });
 }
