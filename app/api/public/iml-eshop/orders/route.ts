@@ -6,6 +6,12 @@ import { notifyImlEshopOrderCreated } from "@/lib/iml/portal-order-notify";
 
 export const runtime = "nodejs";
 
+function moneyNumber(v: unknown): number | null {
+  if (v == null) return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 export async function GET() {
   const authz = await requirePortalSession();
   if (!authz.ok) {
@@ -22,6 +28,7 @@ export async function GET() {
       order_date: true,
       status: true,
       expected_ship_date: true,
+      total: true,
       shipping_snapshot_label: true,
       shipping_snapshot_city: true,
       notes: true,
@@ -30,6 +37,8 @@ export async function GET() {
         select: {
           id: true,
           quantity: true,
+          unit_price: true,
+          subtotal: true,
           iml_products: {
             select: {
               id: true,
@@ -50,6 +59,7 @@ export async function GET() {
       order_date: o.order_date,
       status: o.status,
       expected_ship_date: o.expected_ship_date,
+      total: moneyNumber(o.total),
       shipping_label: o.shipping_snapshot_label,
       shipping_city: o.shipping_snapshot_city,
       notes: o.notes,
@@ -58,6 +68,8 @@ export async function GET() {
       items: o.iml_order_items.map((it) => ({
         id: it.id,
         quantity: it.quantity,
+        unit_price: moneyNumber(it.unit_price),
+        subtotal: moneyNumber(it.subtotal),
         product: it.iml_products,
       })),
     })),
@@ -73,13 +85,14 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as {
     shipping_address_id?: number;
     notes?: string;
-    items?: Array<{ product_id?: number; quantity?: number }>;
+    items?: Array<{ product_id?: number; quantity?: number; unit_price?: number }>;
   };
 
   const items = Array.isArray(body.items)
     ? body.items.map((it) => ({
         product_id: Number(it.product_id),
         quantity: Number(it.quantity),
+        unit_price: Number(it.unit_price),
       }))
     : [];
 

@@ -1179,6 +1179,7 @@ export type SendImlEshopOrderNotifyEmailParams = {
   portalUserLabel?: string | null;
   itemsQty: number;
   itemsSummary: string[];
+  totalLabel?: string | null;
   shippingLabel?: string | null;
   notes?: string | null;
 };
@@ -1226,13 +1227,17 @@ export async function sendImlEshopOrderNotifyEmail(
   const notesText = params.notes?.trim()
     ? `\nPoznámka: ${params.notes.trim()}`
     : "";
+  const totalLine = params.totalLabel
+    ? `<br/><strong>Celkem:</strong> ${escapeHtml(params.totalLabel)}`
+    : "";
+  const totalText = params.totalLabel ? `\nCelkem: ${params.totalLabel}` : "";
 
   const html = wrapHtml(`
 <p>Dobrý den, ${escapeHtml(name)},</p>
 <p>v IML e-shopu vznikla <strong>nová objednávka</strong>.</p>
 <p><strong>Číslo:</strong> ${escapeHtml(params.orderNumber)}<br/>
 <strong>Zákazník:</strong> ${escapeHtml(params.customerName)}<br/>
-<strong>Celkem ks:</strong> ${params.itemsQty}</p>
+<strong>Celkem ks:</strong> ${params.itemsQty}${totalLine}</p>
 ${portalLine}
 ${shippingLine}
 ${itemsHtml}
@@ -1244,7 +1249,7 @@ ${notesLine}
       from: settings.fromName ? `"${settings.fromName}" <${settings.from}>` : settings.from,
       to: params.toEmail,
       subject: `Nová objednávka z e-shopu ${params.orderNumber} – ${params.customerName}`,
-      text: `Dobrý den, ${name},\n\nv IML e-shopu vznikla nová objednávka.\nČíslo: ${params.orderNumber}\nZákazník: ${params.customerName}\nCelkem ks: ${params.itemsQty}${portalText}${shippingText}${itemsText}${notesText}\n\nOtevřít: ${link}`,
+      text: `Dobrý den, ${name},\n\nv IML e-shopu vznikla nová objednávka.\nČíslo: ${params.orderNumber}\nZákazník: ${params.customerName}\nCelkem ks: ${params.itemsQty}${totalText}${portalText}${shippingText}${itemsText}${notesText}\n\nOtevřít: ${link}`,
       html,
     });
     return { success: true };

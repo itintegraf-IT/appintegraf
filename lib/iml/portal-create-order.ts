@@ -7,7 +7,14 @@ import {
 } from "@/lib/iml-order-utils";
 import { suggestNextOrderNumber } from "@/lib/iml/order-number";
 
-export type PortalOrderItemInput = { product_id: number; quantity: number };
+/** Max pro Decimal(10, 2). */
+const MAX_MONEY = 99_999_999.99;
+
+export type PortalOrderItemInput = {
+  product_id: number;
+  quantity: number;
+  unit_price: number;
+};
 
 export type PortalCreateOrderInput = {
   customerId: number;
@@ -20,6 +27,18 @@ export type PortalCreateOrderInput = {
 export type PortalCreateOrderResult =
   | { ok: true; id: number; order_number: string }
   | { ok: false; status: number; error: string; field?: string; product_id?: number };
+
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function normalizeUnitPrice(raw: unknown): number | null {
+  const n = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const rounded = roundMoney(n);
+  if (rounded > MAX_MONEY) return null;
+  return rounded;
+}
 
 export async function createPortalOrder(
   input: PortalCreateOrderInput
@@ -38,15 +57,44 @@ export async function createPortalOrder(
     };
   }
 
-  const itemsByProduct = new Map<number, { product_id: number; quantity: number }>();
+  type NormRow = { product_id: number; quantity: number; unit_price: number };
+  const itemsByProduct = new Map<number, NormRow>();
+
   for (const it of input.items) {
     const productId = Number(it.product_id);
     const quantity = Math.floor(Number(it.quantity)) || 0;
+    const unitPrice = normalizeUnitPrice(it.unit_price);
     if (!productId || quantity <= 0) continue;
+    if (unitPrice == null) {
+      return {
+        ok: false,
+        status: 400,
+        error: "U každé položky uveďte platnou smluvní cenu (Kč/ks)",
+        field: "unit_price",
+        product_id: productId || undefined,
+      };
+    }
     const existing = itemsByProduct.get(productId);
-    if (existing) existing.quantity += quantity;
-    else itemsByProduct.set(productId, { product_id: productId, quantity });
+    if (existing) {
+      if (existing.unit_price !== unitPrice) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Stejný produkt má v košíku různé ceny — sjednoťte cenu/ks",
+          field: "unit_price",
+          product_id: productId,
+        };
+      }
+      existing.quantity += quantity;
+    } else {
+      itemsByProduct.set(productId, {
+        product_id: productId,
+        quantity,
+        unit_price: unitPrice,
+      });
+    }
   }
+
   const normalizedItems = Array.from(itemsByProduct.values());
   if (normalizedItems.length === 0) {
     return { ok: false, status: 400, error: "Košík je prázdný", field: "items" };
@@ -92,11 +140,25 @@ export async function createPortalOrder(
     };
   }
 
+  const pricedRows = normalizedItems.map((row) => {
+    const subtotal = roundMoney(row.quantity * row.unit_price);
+    return { ...row, subtotal };
+  });
+  const orderTotal = roundMoney(pricedRows.reduce((s, r) => s + r.subtotal, 0));
+  if (orderTotal > MAX_MONEY) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Celková částka objednávky je příliš vysoká",
+      field: "items",
+    };
+  }
+
   try {
     const order = await prisma.$transaction(async (tx: PrismaTransactionClient) => {
       const statusCheck = await validateOrderItemsProductStatus(
         tx,
-        normalizedItems,
+        pricedRows,
         false
       );
       if (!statusCheck.ok) {
@@ -124,23 +186,24 @@ export async function createPortalOrder(
           document_kind: "zakazka",
           created_by: null,
           notes: input.notes?.trim() || null,
-          total: null,
+          total: orderTotal,
           custom_data: {
             source: "eshop",
             portal_user_id: input.portalUserId,
+            prices_source: "customer",
           },
           ...snap,
         },
       });
 
-      for (const row of normalizedItems) {
+      for (const row of pricedRows) {
         await tx.iml_order_items.create({
           data: {
             order_id: ord.id,
             product_id: row.product_id,
             quantity: row.quantity,
-            unit_price: null,
-            subtotal: null,
+            unit_price: row.unit_price,
+            subtotal: row.subtotal,
           },
         });
       }

@@ -17,6 +17,7 @@ export async function notifyImlEshopOrderCreated(orderId: number): Promise<void>
         id: true,
         order_number: true,
         notes: true,
+        total: true,
         custom_data: true,
         shipping_snapshot_label: true,
         shipping_snapshot_city: true,
@@ -24,6 +25,8 @@ export async function notifyImlEshopOrderCreated(orderId: number): Promise<void>
         iml_order_items: {
           select: {
             quantity: true,
+            unit_price: true,
+            subtotal: true,
             iml_products: {
               select: {
                 ig_code: true,
@@ -36,6 +39,16 @@ export async function notifyImlEshopOrderCreated(orderId: number): Promise<void>
       },
     });
     if (!order) return;
+
+    const totalNum =
+      order.total == null ? null : Number(order.total);
+    const totalLabel =
+      totalNum != null && Number.isFinite(totalNum)
+        ? new Intl.NumberFormat("cs-CZ", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          }).format(totalNum) + " Kč"
+        : null;
 
     const custom =
       order.custom_data && typeof order.custom_data === "object"
@@ -64,7 +77,14 @@ export async function notifyImlEshopOrderCreated(orderId: number): Promise<void>
           it.iml_products?.client_name ||
           it.iml_products?.ig_short_name ||
           "produkt";
-        return `${label}: ${it.quantity} ks`;
+        const unit = it.unit_price != null ? Number(it.unit_price) : null;
+        const sub = it.subtotal != null ? Number(it.subtotal) : null;
+        const pricePart =
+          unit != null && Number.isFinite(unit)
+            ? ` @ ${unit.toFixed(2)} Kč` +
+              (sub != null && Number.isFinite(sub) ? ` = ${sub.toFixed(2)} Kč` : "")
+            : "";
+        return `${label}: ${it.quantity} ks${pricePart}`;
       })
       .slice(0, 12);
 
@@ -74,8 +94,8 @@ export async function notifyImlEshopOrderCreated(orderId: number): Promise<void>
 
     const title = "Nová objednávka z e-shopu";
     const message = `${customerName} · ${order.order_number} · ${itemsQty} ks${
-      portalLabel ? ` · ${portalLabel}` : ""
-    }`;
+      totalLabel ? ` · ${totalLabel}` : ""
+    }${portalLabel ? ` · ${portalLabel}` : ""}`;
     const link = `/iml/orders/${order.id}`;
 
     const users = await prisma.users.findMany({
@@ -115,6 +135,7 @@ export async function notifyImlEshopOrderCreated(orderId: number): Promise<void>
         portalUserLabel: portalLabel,
         itemsQty,
         itemsSummary,
+        totalLabel,
         shippingLabel: shipping || null,
         notes: order.notes,
       });

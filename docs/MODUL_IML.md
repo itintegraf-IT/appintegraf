@@ -33,7 +33,7 @@ Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nep
 | DB | `iml_portal_users`, `iml_portal_password_tokens` |
 | Migrace | `prisma/migrations/20261211120000_iml_portal_eshop/migration.sql` |
 
-Účet je vázán na konkrétní IML jednotku (`customer_id`). Katalog = produkty centrály skupiny (`resolveCatalogCustomerId`). Objednávka vzniká jako `iml_orders` se `status=nová`, `document_kind=zakazka`, `custom_data.source=eshop`, bez cen.
+Účet je vázán na konkrétní IML jednotku (`customer_id`). Katalog = produkty centrály skupiny (`resolveCatalogCustomerId`). Objednávka vzniká jako `iml_orders` se `status=nová`, `document_kind=zakazka`, `custom_data.source=eshop` a `prices_source=customer`. Smluvní cenu/ks vyplní zákazník v košíku → `iml_order_items.unit_price` / `subtotal` a `iml_orders.total`.
 
 **Notifikace nové objednávky:** příjemci v IML → Nastavení → E-shop notifikace (`system_settings.iml_eshop_order_notify_user_ids`). In-app + e-mail (SMTP), odkaz `/iml/orders/{id}`.
 

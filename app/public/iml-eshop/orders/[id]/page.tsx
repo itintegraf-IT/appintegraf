@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { formatMoneyCz } from "../../_lib/cart";
 
 type OrderDetail = {
   id: number;
@@ -11,6 +12,7 @@ type OrderDetail = {
   status: string;
   expected_ship_date: string | null;
   notes: string | null;
+  total: number | null;
   shipping_snapshot_label: string | null;
   shipping_snapshot_recipient: string | null;
   shipping_snapshot_street: string | null;
@@ -20,6 +22,8 @@ type OrderDetail = {
   items: Array<{
     id: number;
     quantity: number;
+    unit_price: number | null;
+    subtotal: number | null;
     product: {
       id: number;
       ig_code: string | null;
@@ -89,6 +93,7 @@ export default function ImlEshopOrderDetailPage() {
       <h1 className="mt-3 text-2xl font-extrabold text-[#303d48]">{order.order_number}</h1>
       <p className="mt-1 text-sm text-gray-500">
         {new Date(order.order_date).toLocaleDateString("cs-CZ")} · {order.status}
+        {order.total != null ? ` · ${formatMoneyCz(order.total)}` : ""}
       </p>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -108,12 +113,14 @@ export default function ImlEshopOrderDetailPage() {
         </div>
       </div>
 
-      <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white">
-        <table className="w-full text-sm">
+      <div className="mt-6 overflow-x-auto overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <table className="w-full min-w-[520px] text-sm">
           <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
             <tr>
               <th className="px-4 py-3">Produkt</th>
-              <th className="px-4 py-3 w-28">Množství</th>
+              <th className="w-24 px-4 py-3">Množství</th>
+              <th className="w-28 px-4 py-3 text-right">Cena/ks</th>
+              <th className="w-28 px-4 py-3 text-right">Celkem</th>
             </tr>
           </thead>
           <tbody>
@@ -131,9 +138,23 @@ export default function ImlEshopOrderDetailPage() {
                   </div>
                 </td>
                 <td className="px-4 py-3">{it.quantity} ks</td>
+                <td className="px-4 py-3 text-right">{formatMoneyCz(it.unit_price)}</td>
+                <td className="px-4 py-3 text-right font-medium">
+                  {formatMoneyCz(it.subtotal)}
+                </td>
               </tr>
             ))}
           </tbody>
+          <tfoot>
+            <tr className="border-t border-gray-200 bg-gray-50">
+              <td colSpan={3} className="px-4 py-3 text-right text-sm font-semibold text-gray-700">
+                Součet
+              </td>
+              <td className="px-4 py-3 text-right text-base font-extrabold text-[#303d48]">
+                {formatMoneyCz(order.total)}
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>

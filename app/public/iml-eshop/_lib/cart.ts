@@ -1,12 +1,21 @@
 export type CartItem = {
   product_id: number;
   quantity: number;
+  /** Jednotková cena (Kč/ks) zadaná zákazníkem; null = ještě nevyplněno. */
+  unit_price: number | null;
   ig_code?: string | null;
   label?: string | null;
 };
 
 export function cartStorageKey(portalUserId: number): string {
   return `iml-eshop-cart:${portalUserId}`;
+}
+
+function parseUnitPrice(raw: unknown): number | null {
+  if (raw == null || raw === "") return null;
+  const n = typeof raw === "number" ? raw : Number(String(raw).replace(",", "."));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * 100) / 100;
 }
 
 export function readCart(portalUserId: number): CartItem[] {
@@ -19,6 +28,7 @@ export function readCart(portalUserId: number): CartItem[] {
       .map((it) => ({
         product_id: Number(it.product_id),
         quantity: Math.max(0, Math.floor(Number(it.quantity) || 0)),
+        unit_price: parseUnitPrice(it.unit_price),
         ig_code: it.ig_code ?? null,
         label: it.label ?? null,
       }))
@@ -43,11 +53,15 @@ export function addToCart(
     items[idx] = {
       ...items[idx],
       quantity: items[idx].quantity + item.quantity,
+      unit_price: items[idx].unit_price ?? item.unit_price ?? null,
       ig_code: item.ig_code ?? items[idx].ig_code,
       label: item.label ?? items[idx].label,
     };
   } else {
-    items.push(item);
+    items.push({
+      ...item,
+      unit_price: item.unit_price ?? null,
+    });
   }
   writeCart(portalUserId, items);
   return items;
@@ -55,4 +69,32 @@ export function addToCart(
 
 export function clearCart(portalUserId: number): void {
   writeCart(portalUserId, []);
+}
+
+export function lineSubtotal(it: CartItem): number | null {
+  if (it.unit_price == null || it.quantity <= 0) return null;
+  return Math.round(it.quantity * it.unit_price * 100) / 100;
+}
+
+export function cartTotal(items: CartItem[]): number | null {
+  let sum = 0;
+  let any = false;
+  for (const it of items) {
+    const s = lineSubtotal(it);
+    if (s == null) return null;
+    sum += s;
+    any = true;
+  }
+  if (!any) return null;
+  return Math.round(sum * 100) / 100;
+}
+
+export function formatMoneyCz(amount: number | null | undefined): string {
+  if (amount == null || !Number.isFinite(amount)) return "—";
+  return (
+    new Intl.NumberFormat("cs-CZ", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount) + " Kč"
+  );
 }

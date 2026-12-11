@@ -1,8 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CartItem, clearCart, readCart, writeCart } from "../_lib/cart";
+import {
+  CartItem,
+  cartTotal,
+  clearCart,
+  formatMoneyCz,
+  lineSubtotal,
+  readCart,
+  writeCart,
+} from "../_lib/cart";
 
 type Address = {
   id: number;
@@ -52,6 +60,13 @@ export default function ImlEshopCartPage() {
     };
   }, []);
 
+  const total = useMemo(() => cartTotal(items), [items]);
+
+  function persist(next: CartItem[]) {
+    setItems(next);
+    if (me) writeCart(me.id, next);
+  }
+
   function updateQty(productId: number, quantity: number) {
     if (!me) return;
     const next = items
@@ -61,8 +76,27 @@ export default function ImlEshopCartPage() {
           : it
       )
       .filter((it) => it.quantity > 0);
-    setItems(next);
-    writeCart(me.id, next);
+    persist(next);
+  }
+
+  function updatePrice(productId: number, raw: string) {
+    if (!me) return;
+    const trimmed = raw.trim().replace(",", ".");
+    let unit_price: number | null = null;
+    if (trimmed !== "") {
+      const n = Number(trimmed);
+      if (Number.isFinite(n) && n > 0) {
+        unit_price = Math.round(n * 100) / 100;
+      } else if (trimmed === "" || trimmed === ".") {
+        unit_price = null;
+      } else {
+        return;
+      }
+    }
+    const next = items.map((it) =>
+      it.product_id === productId ? { ...it, unit_price } : it
+    );
+    persist(next);
   }
 
   async function submit() {
@@ -73,6 +107,13 @@ export default function ImlEshopCartPage() {
     }
     if (!shippingId) {
       setError("Vyberte doručovací adresu");
+      return;
+    }
+    const missingPrice = items.find(
+      (it) => it.unit_price == null || !(it.unit_price > 0)
+    );
+    if (missingPrice) {
+      setError("Vyplňte smluvní cenu (Kč/ks) u všech položek.");
       return;
     }
     setBusy(true);
@@ -87,6 +128,7 @@ export default function ImlEshopCartPage() {
           items: items.map((it) => ({
             product_id: it.product_id,
             quantity: it.quantity,
+            unit_price: it.unit_price,
           })),
         }),
       });
@@ -103,9 +145,11 @@ export default function ImlEshopCartPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-4xl">
       <h1 className="text-2xl font-extrabold text-[#303d48]">Košík</h1>
-      <p className="mt-1 text-sm text-gray-500">Bez cen — cenu doplní Integraf po přijetí.</p>
+      <p className="mt-1 text-sm text-gray-500">
+        Uveďte smluvní cenu za kus (Kč). Součet se uloží do objednávky.
+      </p>
 
       {items.length === 0 ? (
         <p className="mt-8 rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
@@ -113,12 +157,14 @@ export default function ImlEshopCartPage() {
         </p>
       ) : (
         <div className="mt-6 space-y-6">
-          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-            <table className="w-full text-sm">
+          <div className="overflow-x-auto overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <table className="w-full min-w-[640px] text-sm">
               <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="px-4 py-3">Produkt</th>
-                  <th className="w-36 px-4 py-3 sm:w-40">Množství</th>
+                  <th className="w-36 px-4 py-3">Množství</th>
+                  <th className="w-36 px-4 py-3">Cena/ks (Kč)</th>
+                  <th className="w-32 px-4 py-3 text-right">Celkem</th>
                 </tr>
               </thead>
               <tbody>
@@ -141,9 +187,35 @@ export default function ImlEshopCartPage() {
                         className="w-32 rounded-md border border-gray-300 px-2 py-1.5 sm:w-36"
                       />
                     </td>
+                    <td className="px-4 py-3">
+                      <input
+                        type="number"
+                        min={0.01}
+                        step="0.01"
+                        inputMode="decimal"
+                        value={it.unit_price ?? ""}
+                        onChange={(e) => updatePrice(it.product_id, e.target.value)}
+                        placeholder="0,00"
+                        className="w-32 rounded-md border border-gray-300 px-2 py-1.5 sm:w-36"
+                        aria-label="Cena za kus"
+                      />
+                    </td>
+                    <td className="px-4 py-3 text-right font-medium text-[#303d48]">
+                      {formatMoneyCz(lineSubtotal(it))}
+                    </td>
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="border-t border-gray-200 bg-gray-50">
+                  <td colSpan={3} className="px-4 py-3 text-right text-sm font-semibold text-gray-700">
+                    Součet objednávky
+                  </td>
+                  <td className="px-4 py-3 text-right text-base font-extrabold text-[#303d48]">
+                    {formatMoneyCz(total)}
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
 

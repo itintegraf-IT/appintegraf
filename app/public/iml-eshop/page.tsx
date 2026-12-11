@@ -198,6 +198,7 @@ export default function ImlEshopCatalogPage() {
     addToCart(me.id, {
       product_id: p.id,
       quantity: qty,
+      unit_price: null,
       ig_code: p.ig_code,
       label: p.client_name || p.ig_short_name || p.ig_code,
     });

@@ -4,6 +4,12 @@ import { requirePortalSession } from "@/lib/iml/portal-auth";
 
 export const runtime = "nodejs";
 
+function moneyNumber(v: unknown): number | null {
+  if (v == null) return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -27,6 +33,7 @@ export async function GET(
       status: true,
       expected_ship_date: true,
       notes: true,
+      total: true,
       shipping_snapshot_label: true,
       shipping_snapshot_recipient: true,
       shipping_snapshot_street: true,
@@ -38,6 +45,8 @@ export async function GET(
         select: {
           id: true,
           quantity: true,
+          unit_price: true,
+          subtotal: true,
           iml_products: {
             select: {
               id: true,
@@ -59,13 +68,26 @@ export async function GET(
 
   return NextResponse.json({
     order: {
-      ...order,
+      id: order.id,
+      order_number: order.order_number,
+      order_date: order.order_date,
+      status: order.status,
+      expected_ship_date: order.expected_ship_date,
+      notes: order.notes,
+      total: moneyNumber(order.total),
+      shipping_snapshot_label: order.shipping_snapshot_label,
+      shipping_snapshot_recipient: order.shipping_snapshot_recipient,
+      shipping_snapshot_street: order.shipping_snapshot_street,
+      shipping_snapshot_city: order.shipping_snapshot_city,
+      shipping_snapshot_postal_code: order.shipping_snapshot_postal_code,
+      shipping_snapshot_country: order.shipping_snapshot_country,
       items: order.iml_order_items.map((it) => ({
         id: it.id,
         quantity: it.quantity,
+        unit_price: moneyNumber(it.unit_price),
+        subtotal: moneyNumber(it.subtotal),
         product: it.iml_products,
       })),
-      iml_order_items: undefined,
     },
   });
 }

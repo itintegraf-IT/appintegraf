@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { formatMoneyCz } from "../_lib/cart";
 
 type OrderRow = {
   id: number;
   order_number: string;
   order_date: string;
   status: string;
+  total: number | null;
   shipping_label: string | null;
   shipping_city: string | null;
   items_count: number;
@@ -61,6 +63,7 @@ export default function ImlEshopOrdersPage() {
                 <th className="px-4 py-3">Stav</th>
                 <th className="px-4 py-3">Adresa</th>
                 <th className="px-4 py-3">Položky</th>
+                <th className="px-4 py-3 text-right">Celkem</th>
               </tr>
             </thead>
             <tbody>
@@ -84,6 +87,9 @@ export default function ImlEshopOrdersPage() {
                   </td>
                   <td className="px-4 py-3">
                     {o.items_count} / {o.items_qty} ks
+                  </td>
+                  <td className="px-4 py-3 text-right font-medium">
+                    {formatMoneyCz(o.total)}
                   </td>
                 </tr>
               ))}
