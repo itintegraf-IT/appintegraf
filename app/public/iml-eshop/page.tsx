@@ -25,11 +25,17 @@ const VIEW_STORAGE_KEY = "iml-eshop-catalog-view";
 const VIEW_OPTIONS: Array<{
   id: CatalogView;
   label: string;
+  shortLabel: string;
   icon: typeof LayoutGrid;
 }> = [
-  { id: "grid", label: "Dlaždice", icon: LayoutGrid },
-  { id: "list", label: "Seznam", icon: List },
-  { id: "list-thumbs", label: "Seznam s náhledy", icon: Rows3 },
+  { id: "grid", label: "Dlaždice", shortLabel: "Dlaždice", icon: LayoutGrid },
+  { id: "list", label: "Seznam", shortLabel: "Seznam", icon: List },
+  {
+    id: "list-thumbs",
+    label: "Seznam s náhledy",
+    shortLabel: "Náhledy",
+    icon: Rows3,
+  },
 ];
 
 function isCatalogView(v: string | null): v is CatalogView {
@@ -164,9 +170,9 @@ export default function ImlEshopCatalogPage() {
             Pouze vaše aktivní produkty · {countLabel}
           </p>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
           <div
-            className="inline-flex rounded-md border border-gray-200 bg-white p-0.5 shadow-sm"
+            className="inline-flex flex-nowrap shrink-0 rounded-md border border-gray-200 bg-white p-0.5 shadow-sm"
             role="group"
             aria-label="Zobrazení katalogu"
           >
@@ -181,14 +187,14 @@ export default function ImlEshopCatalogPage() {
                   aria-label={opt.label}
                   aria-pressed={active}
                   onClick={() => setView(opt.id)}
-                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     active
                       ? "bg-[#E40101]/10 text-[#E40101]"
                       : "text-[#303d48] hover:bg-gray-50"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span className="hidden md:inline">{opt.label}</span>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="hidden lg:inline">{opt.shortLabel}</span>
                 </button>
               );
             })}
@@ -198,7 +204,7 @@ export default function ImlEshopCatalogPage() {
             placeholder="Hledat kód, název, SKU…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#E40101] focus:ring-1 focus:ring-[#E40101] sm:max-w-xs"
+            className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#E40101] focus:ring-1 focus:ring-[#E40101] sm:max-w-xs"
           />
         </div>
       </div>
