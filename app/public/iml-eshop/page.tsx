@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { LayoutGrid, List, Rows3 } from "lucide-react";
+import { LayoutGrid, List, Rows3, X } from "lucide-react";
 import { addToCart } from "./_lib/cart";
 
 type Product = {
@@ -55,6 +55,7 @@ export default function ImlEshopCatalogPage() {
   const [qtyById, setQtyById] = useState<Record<number, number>>({});
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<CatalogView>("grid");
+  const [preview, setPreview] = useState<Product | null>(null);
 
   useEffect(() => {
     try {
@@ -64,6 +65,20 @@ export default function ImlEshopCatalogPage() {
       /* ignore */
     }
   }, []);
+
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreview(null);
+    };
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [preview]);
 
   useEffect(() => {
     try {
@@ -234,12 +249,19 @@ export default function ImlEshopCatalogPage() {
             >
               <div className="flex h-40 items-center justify-center bg-gray-50">
                 {p.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={p.image_url}
-                    alt={p.ig_code || "produkt"}
-                    className="h-full w-full object-contain p-2"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setPreview(p)}
+                    className="h-full w-full cursor-zoom-in p-0"
+                    title="Zvětšit náhled"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={p.image_url}
+                      alt={p.ig_code || "produkt"}
+                      className="h-full w-full object-contain p-2"
+                    />
+                  </button>
                 ) : (
                   <span className="text-xs text-gray-400">Bez náhledu</span>
                 )}
@@ -287,20 +309,27 @@ export default function ImlEshopCatalogPage() {
                 <tr key={p.id} className="border-t border-gray-100 hover:bg-gray-50/80">
                   {view === "list-thumbs" ? (
                     <td className="px-3 py-2">
-                      <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded border border-gray-100 bg-gray-50 sm:h-14 sm:w-14">
-                        {p.image_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
+                      {p.image_url ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreview(p)}
+                          className="flex h-12 w-12 cursor-zoom-in items-center justify-center overflow-hidden rounded border border-gray-100 bg-gray-50 p-0 hover:ring-2 hover:ring-[#E40101]/40 sm:h-14 sm:w-14"
+                          title="Zvětšit náhled"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={p.image_url}
                             alt={p.ig_code || "produkt"}
                             className="h-full w-full object-contain p-0.5"
                           />
-                        ) : (
+                        </button>
+                      ) : (
+                        <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded border border-gray-100 bg-gray-50 sm:h-14 sm:w-14">
                           <span className="px-1 text-center text-[9px] leading-tight text-gray-400">
                             Bez náhledu
                           </span>
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </td>
                   ) : null}
                   <td className="px-3 py-2 align-middle font-mono text-xs font-semibold text-[#E40101]">
@@ -329,6 +358,51 @@ export default function ImlEshopCatalogPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      ) : null}
+
+      {preview?.image_url ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Náhled produktu"
+          onClick={() => setPreview(null)}
+        >
+          <div
+            className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-3">
+              <div className="min-w-0">
+                <p className="font-mono text-xs font-semibold text-[#E40101]">
+                  {preview.ig_code || "—"}
+                  {preview.client_code?.trim()
+                    ? ` · ${preview.client_code.trim()}`
+                    : ""}
+                </p>
+                <p className="truncate text-sm font-bold text-[#303d48]">
+                  {preview.client_name || preview.ig_short_name || "Produkt"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreview(null)}
+                className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-[#303d48]"
+                aria-label="Zavřít"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 items-center justify-center bg-gray-50 p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={preview.image_url}
+                alt={preview.ig_code || "náhled"}
+                className="max-h-[75vh] max-w-full object-contain"
+              />
+            </div>
+          </div>
         </div>
       ) : null}
     </div>
