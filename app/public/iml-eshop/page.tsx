@@ -43,7 +43,7 @@ function isCatalogView(v: string | null): v is CatalogView {
 }
 
 function productMeta(p: Product): string {
-  return [p.client_code, p.sku, p.product_format].filter(Boolean).join(" · ");
+  return [p.sku, p.product_format].filter(Boolean).join(" · ");
 }
 
 export default function ImlEshopCatalogPage() {
@@ -248,6 +248,12 @@ export default function ImlEshopCatalogPage() {
                 <div className="text-xs font-semibold uppercase tracking-wide text-[#E40101]">
                   {p.ig_code || "—"}
                 </div>
+                <div className="text-xs text-gray-600">
+                  Kód klienta:{" "}
+                  <span className="font-mono font-semibold text-[#303d48]">
+                    {p.client_code?.trim() || "—"}
+                  </span>
+                </div>
                 <h2 className="text-sm font-bold text-[#303d48]">
                   {p.client_name || p.ig_short_name || "Produkt"}
                 </h2>
@@ -270,8 +276,9 @@ export default function ImlEshopCatalogPage() {
                   <th className="w-16 px-3 py-3 sm:w-20">Náhled</th>
                 ) : null}
                 <th className="px-3 py-3">Kód IG</th>
+                <th className="px-3 py-3">Kód klienta</th>
                 <th className="px-3 py-3">Název</th>
-                <th className="hidden px-3 py-3 md:table-cell">Detail</th>
+                <th className="hidden px-3 py-3 lg:table-cell">Detail</th>
                 <th className="px-3 py-3 text-right">Objednat</th>
               </tr>
             </thead>
@@ -299,15 +306,18 @@ export default function ImlEshopCatalogPage() {
                   <td className="px-3 py-2 align-middle font-mono text-xs font-semibold text-[#E40101]">
                     {p.ig_code || "—"}
                   </td>
+                  <td className="px-3 py-2 align-middle font-mono text-xs font-semibold text-[#303d48]">
+                    {p.client_code?.trim() || "—"}
+                  </td>
                   <td className="px-3 py-2 align-middle">
                     <div className="font-semibold text-[#303d48]">
                       {p.client_name || p.ig_short_name || "Produkt"}
                     </div>
-                    <div className="mt-0.5 text-xs text-gray-500 md:hidden">
+                    <div className="mt-0.5 text-xs text-gray-500 lg:hidden">
                       {productMeta(p) || null}
                     </div>
                   </td>
-                  <td className="hidden px-3 py-2 align-middle text-xs text-gray-500 md:table-cell">
+                  <td className="hidden px-3 py-2 align-middle text-xs text-gray-500 lg:table-cell">
                     {productMeta(p) || "—"}
                   </td>
                   <td className="px-3 py-2 align-middle">
