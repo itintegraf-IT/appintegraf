@@ -46,6 +46,44 @@ function productMeta(p: Product): string {
   return [p.sku, p.product_format].filter(Boolean).join(" · ");
 }
 
+/** Mimo page — jinak po každém setState remount a ztráta focusu při psaní. */
+function QtyAndAdd({
+  flex,
+  value,
+  onChange,
+  onBlur,
+  onAdd,
+}: {
+  flex?: boolean;
+  value: number | "";
+  onChange: (raw: string) => void;
+  onBlur: () => void;
+  onAdd: () => void;
+}) {
+  return (
+    <div className={`flex items-center gap-2 ${flex ? "w-full sm:w-auto" : ""}`}>
+      <input
+        type="number"
+        min={1}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
+        className="w-32 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-36"
+        aria-label="Množství"
+      />
+      <button
+        type="button"
+        onClick={onAdd}
+        className={`rounded-md bg-[#E40101] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#c40101] ${
+          flex ? "flex-1 sm:flex-none" : ""
+        }`}
+      >
+        Do košíku
+      </button>
+    </div>
+  );
+}
+
 export default function ImlEshopCatalogPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -167,31 +205,6 @@ export default function ImlEshopCatalogPage() {
     setTimeout(() => setToast(null), 2000);
   }
 
-  function QtyAndAdd({ p, flex }: { p: Product; flex?: boolean }) {
-    return (
-      <div className={`flex items-center gap-2 ${flex ? "w-full sm:w-auto" : ""}`}>
-        <input
-          type="number"
-          min={1}
-          value={qtyById[p.id] ?? 1}
-          onChange={(e) => setQtyFromInput(p.id, e.target.value)}
-          onBlur={() => commitQty(p.id)}
-          className="w-32 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-36"
-          aria-label="Množství"
-        />
-        <button
-          type="button"
-          onClick={() => addProduct(p)}
-          className={`rounded-md bg-[#E40101] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#c40101] ${
-            flex ? "flex-1 sm:flex-none" : ""
-          }`}
-        >
-          Do košíku
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -297,7 +310,13 @@ export default function ImlEshopCatalogPage() {
                 </h2>
                 <p className="text-xs text-gray-500">{productMeta(p) || " "}</p>
                 <div className="mt-auto pt-2">
-                  <QtyAndAdd p={p} flex />
+                  <QtyAndAdd
+                    flex
+                    value={qtyById[p.id] ?? 1}
+                    onChange={(raw) => setQtyFromInput(p.id, raw)}
+                    onBlur={() => commitQty(p.id)}
+                    onAdd={() => addProduct(p)}
+                  />
                 </div>
               </div>
             </article>
@@ -367,7 +386,12 @@ export default function ImlEshopCatalogPage() {
                   </td>
                   <td className="px-3 py-2 align-middle">
                     <div className="flex justify-end">
-                      <QtyAndAdd p={p} />
+                      <QtyAndAdd
+                        value={qtyById[p.id] ?? 1}
+                        onChange={(raw) => setQtyFromInput(p.id, raw)}
+                        onBlur={() => commitQty(p.id)}
+                        onAdd={() => addProduct(p)}
+                      />
                     </div>
                   </td>
                 </tr>
