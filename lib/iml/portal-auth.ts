@@ -81,10 +81,24 @@ export async function verifyPortalSessionToken(
   }
 }
 
+/**
+ * Secure cookie jen při HTTPS. Test server (NODE_ENV=production + http://IP:3011)
+ * by jinak cookie nastavil a prohlížeč ji přes HTTP neposlal → okamžitý návrat na login.
+ */
+function portalCookieSecure(): boolean {
+  const base =
+    process.env.AUTH_URL?.trim() ||
+    process.env.NEXTAUTH_URL?.trim() ||
+    process.env.APP_URL?.trim() ||
+    "";
+  if (base) return /^https:\/\//i.test(base);
+  return process.env.NODE_ENV === "production";
+}
+
 export function portalSessionCookieOptions(maxAgeSec: number) {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: portalCookieSecure(),
     sameSite: "lax" as const,
     path: "/",
     maxAge: maxAgeSec,
