@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "id": "2026-12-11-makety-grafika",
+      "date": "2026-12-11",
+      "title": "Aktualizace systému (11. 12. 2026) — grafika",
+      "items": [
+        {
+          "modules": ["makety"],
+          "text": "Grafika: při zakládání lze navrhnout IG kód etikety podle klienta a tvaru (CUP/LID/WRAP)."
+        },
+        {
+          "modules": ["makety"],
+          "text": "Grafika: důvody ze změny stavu a softproofu (schválení/zamítnutí klientem) se ukládají do panelu Komentáře."
+        }
+      ]
+    },
+    {
       "id": "2026-12-11-novinky",
       "date": "2026-12-11",
       "title": "Aktualizace systému (11. 12. 2026)",
