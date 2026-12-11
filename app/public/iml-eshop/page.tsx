@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { LayoutGrid, List, Rows3 } from "lucide-react";
 import { addToCart } from "./_lib/cart";
 
 type Product = {
@@ -17,6 +18,28 @@ type Product = {
 
 type Me = { id: number };
 
+type CatalogView = "grid" | "list" | "list-thumbs";
+
+const VIEW_STORAGE_KEY = "iml-eshop-catalog-view";
+
+const VIEW_OPTIONS: Array<{
+  id: CatalogView;
+  label: string;
+  icon: typeof LayoutGrid;
+}> = [
+  { id: "grid", label: "Dlaždice", icon: LayoutGrid },
+  { id: "list", label: "Seznam", icon: List },
+  { id: "list-thumbs", label: "Seznam s náhledy", icon: Rows3 },
+];
+
+function isCatalogView(v: string | null): v is CatalogView {
+  return v === "grid" || v === "list" || v === "list-thumbs";
+}
+
+function productMeta(p: Product): string {
+  return [p.client_code, p.sku, p.product_format].filter(Boolean).join(" · ");
+}
+
 export default function ImlEshopCatalogPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -25,6 +48,24 @@ export default function ImlEshopCatalogPage() {
   const [error, setError] = useState<string | null>(null);
   const [qtyById, setQtyById] = useState<Record<number, number>>({});
   const [toast, setToast] = useState<string | null>(null);
+  const [view, setView] = useState<CatalogView>("grid");
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(VIEW_STORAGE_KEY);
+      if (isCatalogView(stored)) setView(stored);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, view);
+    } catch {
+      /* ignore */
+    }
+  }, [view]);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,9 +106,17 @@ export default function ImlEshopCatalogPage() {
   }, [q]);
 
   const countLabel = useMemo(
-    () => `${products.length} produkt${products.length === 1 ? "" : products.length < 5 ? "y" : "ů"}`,
+    () =>
+      `${products.length} produkt${products.length === 1 ? "" : products.length < 5 ? "y" : "ů"}`,
     [products.length]
   );
+
+  function setQty(productId: number, value: number) {
+    setQtyById((prev) => ({
+      ...prev,
+      [productId]: Math.max(1, value),
+    }));
+  }
 
   function addProduct(p: Product) {
     if (!me) return;
@@ -82,6 +131,30 @@ export default function ImlEshopCatalogPage() {
     setTimeout(() => setToast(null), 2000);
   }
 
+  function QtyAndAdd({ p, flex }: { p: Product; flex?: boolean }) {
+    return (
+      <div className={`flex items-center gap-2 ${flex ? "w-full sm:w-auto" : ""}`}>
+        <input
+          type="number"
+          min={1}
+          value={qtyById[p.id] ?? 1}
+          onChange={(e) => setQty(p.id, parseInt(e.target.value, 10) || 1)}
+          className="w-20 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+          aria-label="Množství"
+        />
+        <button
+          type="button"
+          onClick={() => addProduct(p)}
+          className={`rounded-md bg-[#E40101] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#c40101] ${
+            flex ? "flex-1 sm:flex-none" : ""
+          }`}
+        >
+          Do košíku
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -91,13 +164,43 @@ export default function ImlEshopCatalogPage() {
             Pouze vaše aktivní produkty · {countLabel}
           </p>
         </div>
-        <input
-          type="search"
-          placeholder="Hledat kód, název, SKU…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#E40101] focus:ring-1 focus:ring-[#E40101] sm:max-w-xs"
-        />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div
+            className="inline-flex rounded-md border border-gray-200 bg-white p-0.5 shadow-sm"
+            role="group"
+            aria-label="Zobrazení katalogu"
+          >
+            {VIEW_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = view === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.label}
+                  aria-label={opt.label}
+                  aria-pressed={active}
+                  onClick={() => setView(opt.id)}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-[#E40101]/10 text-[#E40101]"
+                      : "text-[#303d48] hover:bg-gray-50"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden md:inline">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <input
+            type="search"
+            placeholder="Hledat kód, název, SKU…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#E40101] focus:ring-1 focus:ring-[#E40101] sm:max-w-xs"
+          />
+        </div>
       </div>
 
       {toast ? (
@@ -114,7 +217,9 @@ export default function ImlEshopCatalogPage() {
         <p className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
           Žádné produkty k objednání.
         </p>
-      ) : (
+      ) : null}
+
+      {!loading && products.length > 0 && view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {products.map((p) => (
             <article
@@ -140,36 +245,76 @@ export default function ImlEshopCatalogPage() {
                 <h2 className="text-sm font-bold text-[#303d48]">
                   {p.client_name || p.ig_short_name || "Produkt"}
                 </h2>
-                <p className="text-xs text-gray-500">
-                  {[p.client_code, p.sku, p.product_format].filter(Boolean).join(" · ") ||
-                    " "}
-                </p>
-                <div className="mt-auto flex items-center gap-2 pt-2">
-                  <input
-                    type="number"
-                    min={1}
-                    value={qtyById[p.id] ?? 1}
-                    onChange={(e) =>
-                      setQtyById((prev) => ({
-                        ...prev,
-                        [p.id]: Math.max(1, parseInt(e.target.value, 10) || 1),
-                      }))
-                    }
-                    className="w-20 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => addProduct(p)}
-                    className="flex-1 rounded-md bg-[#E40101] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#c40101]"
-                  >
-                    Do košíku
-                  </button>
+                <p className="text-xs text-gray-500">{productMeta(p) || " "}</p>
+                <div className="mt-auto pt-2">
+                  <QtyAndAdd p={p} flex />
                 </div>
               </div>
             </article>
           ))}
         </div>
-      )}
+      ) : null}
+
+      {!loading && products.length > 0 && view !== "grid" ? (
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+              <tr>
+                {view === "list-thumbs" ? (
+                  <th className="w-16 px-3 py-3 sm:w-20">Náhled</th>
+                ) : null}
+                <th className="px-3 py-3">Kód IG</th>
+                <th className="px-3 py-3">Název</th>
+                <th className="hidden px-3 py-3 md:table-cell">Detail</th>
+                <th className="px-3 py-3 text-right">Objednat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map((p) => (
+                <tr key={p.id} className="border-t border-gray-100 hover:bg-gray-50/80">
+                  {view === "list-thumbs" ? (
+                    <td className="px-3 py-2">
+                      <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded border border-gray-100 bg-gray-50 sm:h-14 sm:w-14">
+                        {p.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={p.image_url}
+                            alt={p.ig_code || "produkt"}
+                            className="h-full w-full object-contain p-0.5"
+                          />
+                        ) : (
+                          <span className="px-1 text-center text-[9px] leading-tight text-gray-400">
+                            Bez náhledu
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  ) : null}
+                  <td className="px-3 py-2 align-middle font-mono text-xs font-semibold text-[#E40101]">
+                    {p.ig_code || "—"}
+                  </td>
+                  <td className="px-3 py-2 align-middle">
+                    <div className="font-semibold text-[#303d48]">
+                      {p.client_name || p.ig_short_name || "Produkt"}
+                    </div>
+                    <div className="mt-0.5 text-xs text-gray-500 md:hidden">
+                      {productMeta(p) || null}
+                    </div>
+                  </td>
+                  <td className="hidden px-3 py-2 align-middle text-xs text-gray-500 md:table-cell">
+                    {productMeta(p) || "—"}
+                  </td>
+                  <td className="px-3 py-2 align-middle">
+                    <div className="flex justify-end">
+                      <QtyAndAdd p={p} />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </div>
   );
 }
