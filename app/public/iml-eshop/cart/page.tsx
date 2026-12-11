@@ -118,7 +118,7 @@ export default function ImlEshopCartPage() {
               <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
                 <tr>
                   <th className="px-4 py-3">Produkt</th>
-                  <th className="px-4 py-3 w-28">Množství</th>
+                  <th className="w-36 px-4 py-3 sm:w-40">Množství</th>
                 </tr>
               </thead>
               <tbody>
@@ -138,7 +138,7 @@ export default function ImlEshopCartPage() {
                         onChange={(e) =>
                           updateQty(it.product_id, parseInt(e.target.value, 10) || 0)
                         }
-                        className="w-24 rounded-md border border-gray-300 px-2 py-1.5"
+                        className="w-32 rounded-md border border-gray-300 px-2 py-1.5 sm:w-36"
                       />
                     </td>
                   </tr>

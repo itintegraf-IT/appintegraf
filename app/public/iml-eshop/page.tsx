@@ -52,7 +52,8 @@ export default function ImlEshopCatalogPage() {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [qtyById, setQtyById] = useState<Record<number, number>>({});
+  /** Prázdný string = mezistav při mazání/přepisování. */
+  const [qtyById, setQtyById] = useState<Record<number, number | "">>({});
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<CatalogView>("grid");
   const [preview, setPreview] = useState<Product | null>(null);
@@ -132,16 +133,30 @@ export default function ImlEshopCatalogPage() {
     [products.length]
   );
 
-  function setQty(productId: number, value: number) {
-    setQtyById((prev) => ({
-      ...prev,
-      [productId]: Math.max(1, value),
-    }));
+  function resolveQty(productId: number): number {
+    const v = qtyById[productId];
+    if (v === "" || v == null || !Number.isFinite(v) || v < 1) return 1;
+    return Math.floor(v);
+  }
+
+  function setQtyFromInput(productId: number, raw: string) {
+    if (raw === "") {
+      setQtyById((prev) => ({ ...prev, [productId]: "" }));
+      return;
+    }
+    const n = parseInt(raw, 10);
+    if (!Number.isFinite(n)) return;
+    setQtyById((prev) => ({ ...prev, [productId]: Math.max(0, n) }));
+  }
+
+  function commitQty(productId: number) {
+    setQtyById((prev) => ({ ...prev, [productId]: resolveQty(productId) }));
   }
 
   function addProduct(p: Product) {
     if (!me) return;
-    const qty = Math.max(1, qtyById[p.id] || 1);
+    const qty = resolveQty(p.id);
+    setQtyById((prev) => ({ ...prev, [p.id]: qty }));
     addToCart(me.id, {
       product_id: p.id,
       quantity: qty,
@@ -159,8 +174,9 @@ export default function ImlEshopCatalogPage() {
           type="number"
           min={1}
           value={qtyById[p.id] ?? 1}
-          onChange={(e) => setQty(p.id, parseInt(e.target.value, 10) || 1)}
-          className="w-20 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+          onChange={(e) => setQtyFromInput(p.id, e.target.value)}
+          onBlur={() => commitQty(p.id)}
+          className="w-32 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-36"
           aria-label="Množství"
         />
         <button
