@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { hasModuleAccess } from "@/lib/auth-utils";
-import { hasImlSupervisorOverride } from "@/lib/iml-permissions";
+import { hasImlOrderUnlock, hasImlSupervisorOverride } from "@/lib/iml-permissions";
 
-/** Klient používá pro Smart UI objednávky (override neaktivních produktů). */
+/** Klient používá pro Smart UI objednávky (override neaktivních produktů, zámek). */
 export async function GET() {
   const session = await auth();
   if (!session?.user?.id) {
@@ -16,6 +16,7 @@ export async function GET() {
   }
 
   const supervisor_override = await hasImlSupervisorOverride(userId);
+  const unlock_released_orders = await hasImlOrderUnlock(userId);
   const can_write = await hasModuleAccess(userId, "iml", "write");
-  return NextResponse.json({ supervisor_override, can_write });
+  return NextResponse.json({ supervisor_override, unlock_released_orders, can_write });
 }

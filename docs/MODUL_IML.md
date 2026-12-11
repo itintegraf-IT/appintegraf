@@ -33,7 +33,7 @@ Oprávnění se ukládají do `roles.module_access` nebo `user_roles.module_acce
 |--------|------|-----------------------------------|----------------------|
 | **Prohlížeč** | Čtení seznamů a detailů, exporty kde API dovolí `read` | `{ "iml": "read" }` | `["iml"]`, `["iml.view"]` |
 | **Editor** | CRUD zákazníků, produktů, poptávek, objednávek | `{ "iml": "write" }` | `["iml.write"]` (nebo kombinace `iml.add` / `iml.edit` dle role) |
-| **Administrátor modulu IML** | Totéž co editor + obvykle správa nastavení (Pantone, vlastní pole), dle matice v implementačním plánu | `{ "iml": "admin" }` | doplňkově např. `iml.supervisor_override` pro výjimky u neaktivních produktů v objednávce |
+| **Administrátor modulu IML** | Totéž co editor + obvykle správa nastavení (Pantone, vlastní pole), dle matice v implementačním plánu | `{ "iml": "admin" }` | doplňkově např. `iml.supervisor_override` pro výjimky u neaktivních produktů v objednávce; `iml.unlock_released_orders` / `iml_unlock_released: "1"` pro odemčení objednávek ve stavu „uvolněno do výroby“ |
 
 Globální role uživatele **Admin** (jméno role) má přístup ke všem modulům bez ohledu na `module_access`.
 
@@ -382,7 +382,8 @@ app/api/iml/
 - Seznam – filtrování podle zákazníka, data, stavu
 - Detail – položky objednávky (produkt, množství, cena)
 - CRUD – vytvoření objednávky s položkami
-- Stavy: nová, potvrzená, odeslaná, dokončená, zrušená
+- Stavy: nová, exportovaná, uvolněno do výroby, archív, zrušená
+- **Zámek:** stav „uvolněno do výroby“ zamkne celou objednávku (jen náhled a stahování). Odemčení = změna stavu s oprávněním `iml_unlock_released` / `iml.unlock_released_orders` (nebo IML admin).
 
 ### 6.4 Reporty a dashboard
 

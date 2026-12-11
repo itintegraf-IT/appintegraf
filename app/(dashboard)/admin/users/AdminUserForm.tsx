@@ -258,6 +258,25 @@ export function AdminUserForm({
           delete next.stitky_tiskar;
           delete next.stitky_mistr;
         }
+        if (moduleKey === "iml") {
+          delete next.iml_unlock_released;
+        }
+      }
+      return { ...prev, module_access: next };
+    });
+  };
+
+  const hasImlUnlockReleasedFlag = (access: ModuleAccessMap) =>
+    access.iml_unlock_released === "1";
+
+  const setImlUnlockReleasedFlag = (checked: boolean) => {
+    setForm((prev) => {
+      const next: ModuleAccessMap = { ...prev.module_access };
+      if (checked) {
+        next.iml_unlock_released = "1";
+        if (!next.iml) next.iml = "write";
+      } else {
+        delete next.iml_unlock_released;
       }
       return { ...prev, module_access: next };
     });
@@ -1236,25 +1255,39 @@ export function AdminUserForm({
                     )}
                   </>
                 ) : (
-                  <select
-                    value={isVisible ? level : ""}
-                    onChange={(e) => setModulePermission(mod.key, e.target.value)}
-                    disabled={!isVisible || isAdminRoleSelected}
-                    className="rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <option value="">—</option>
-                    {getPermissionOptions(mod.key).map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                    {mod.key === "planovani" &&
-                      PLANOVA_EXTRA_LEVELS.map((opt) => (
+                  <>
+                    <select
+                      value={isVisible ? level : ""}
+                      onChange={(e) => setModulePermission(mod.key, e.target.value)}
+                      disabled={!isVisible || isAdminRoleSelected}
+                      className="rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <option value="">—</option>
+                      {getPermissionOptions(mod.key).map((opt) => (
                         <option key={opt.value} value={opt.value}>
                           {opt.label}
                         </option>
                       ))}
-                  </select>
+                      {mod.key === "planovani" &&
+                        PLANOVA_EXTRA_LEVELS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                    </select>
+                    {mod.key === "iml" && isVisible && (
+                      <label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={hasImlUnlockReleasedFlag(form.module_access)}
+                          onChange={(e) => setImlUnlockReleasedFlag(e.target.checked)}
+                          disabled={isAdminRoleSelected}
+                          className="rounded"
+                        />
+                        <span>Odemknout objednávky uvolněné do výroby</span>
+                      </label>
+                    )}
+                  </>
                 )}
                 {mod.key === "planovani" && level === "tiskar" && (
                   <select

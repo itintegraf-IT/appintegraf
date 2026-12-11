@@ -14,6 +14,10 @@ import {
   normalizeImlOrderDocumentKind,
   normalizeImlOrderStatus,
 } from "@/lib/iml-constants";
+import {
+  checkImlOrderLockedDelete,
+  checkImlOrderLockedPut,
+} from "@/lib/iml/order-lock";
 
 export async function GET(
   _req: NextRequest,
@@ -116,13 +120,35 @@ export async function PUT(
         : existing.expected_ship_date;
 
     let newStatus =
-      status != null ? normalizeImlOrderStatus(String(status)) : existing.status;
+      status != null
+        ? normalizeImlOrderStatus(String(status))
+        : normalizeImlOrderStatus(existing.status);
     if (restoreFromArchive === true) {
       newStatus = "nová";
     }
     if (!isImlOrderStatus(newStatus) && status != null) {
       const raw = String(status).trim();
       newStatus = isImlOrderStatus(raw) ? raw : normalizeImlOrderStatus(raw);
+    }
+
+    const contentChanging =
+      order_date !== undefined ||
+      bodyExpectedShip !== undefined ||
+      notes != null ||
+      Array.isArray(items) ||
+      custom_data !== undefined ||
+      job_number !== undefined ||
+      bodyDocumentKind !== undefined ||
+      restoreFromArchive === true;
+
+    const lockCheck = await checkImlOrderLockedPut({
+      userId,
+      existingStatus: existing.status,
+      newStatus,
+      contentChanging,
+    });
+    if (!lockCheck.ok) {
+      return NextResponse.json({ error: lockCheck.error }, { status: lockCheck.status });
     }
 
     const newNotes = notes != null ? (notes ? String(notes).trim() : null) : existing.notes;
@@ -282,6 +308,11 @@ export async function DELETE(
   const existing = await prisma.iml_orders.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "Objednávka nenalezena" }, { status: 404 });
+  }
+
+  const lockCheck = await checkImlOrderLockedDelete({ existingStatus: existing.status });
+  if (!lockCheck.ok) {
+    return NextResponse.json({ error: lockCheck.error }, { status: lockCheck.status });
   }
 
   await prisma.iml_order_items.deleteMany({ where: { order_id: id } });

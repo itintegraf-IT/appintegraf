@@ -45,7 +45,13 @@ export const IML_ORDER_STATUSES = [
 export type ImlOrderStatus = (typeof IML_ORDER_STATUSES)[number];
 
 export const IML_ORDER_STATUS_EXPORTED: ImlOrderStatus = "exportovaná";
+export const IML_ORDER_STATUS_RELEASED: ImlOrderStatus = "uvolněno do výroby";
 export const IML_ORDER_STATUS_ARCHIVE: ImlOrderStatus = "archív";
+
+/** Objednávka ve stavu uvolnění do výroby (zámek obsahu). */
+export function isImlOrderReleased(status: string | null | undefined): boolean {
+  return normalizeImlOrderStatus(status) === IML_ORDER_STATUS_RELEASED;
+}
 
 /** Legacy stavy → zobrazení / výběr v nové sadě. */
 const LEGACY_ORDER_STATUS_MAP: Record<string, ImlOrderStatus> = {

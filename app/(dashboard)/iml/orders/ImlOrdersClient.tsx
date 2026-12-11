@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   Download,
   Eye,
+  Lock,
   Pencil,
   Printer,
   Search,
@@ -24,6 +25,7 @@ import {
   IML_ORDER_STATUS_EXPORTED,
   imlOrderDocumentKindLabel,
   imlOrderStatusLabel,
+  isImlOrderReleased,
   normalizeImlOrderStatus,
 } from "@/lib/iml-constants";
 import {
@@ -181,6 +183,14 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
   );
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [statusSavingId, setStatusSavingId] = useState<number | null>(null);
+  const [canUnlockReleased, setCanUnlockReleased] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/iml/capabilities")
+      .then((r) => r.json())
+      .then((d) => setCanUnlockReleased(!!d.unlock_released_orders))
+      .catch(() => setCanUnlockReleased(false));
+  }, []);
 
   useEffect(() => {
     if (searchFocusedRef.current) return;
@@ -566,6 +576,9 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                 const cust = o.iml_customers?.name ?? "";
                 const pid = meta?.primary_product_id;
                 const selectable = isSelectableForExport(o.status);
+                const locked = isImlOrderReleased(o.status);
+                const statusEditable =
+                  canWrite && (!locked || canUnlockReleased);
 
                 const renderDataCell = (col: OrderListColumnMeta) => {
                   switch (col.id) {
@@ -594,7 +607,16 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                           key={col.id}
                           className="px-3 py-2 align-middle font-mono text-sm"
                         >
-                          {o.order_number}
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            {locked ? (
+                              <Lock
+                                className="h-3.5 w-3.5 shrink-0 text-amber-700"
+                                aria-label="Zamčeno"
+                                title="Zamčeno — uvolněno do výroby"
+                              />
+                            ) : null}
+                            {o.order_number}
+                          </span>
                         </td>
                       );
                     case "job_number":
@@ -639,7 +661,7 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                     case "status":
                       return (
                         <td key={col.id} className="px-3 py-2 align-middle">
-                          {canWrite ? (
+                          {statusEditable ? (
                             <select
                               value={
                                 IML_ORDER_STATUSES.includes(
@@ -652,6 +674,11 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                               onChange={(e) =>
                                 void handleStatusChange(o.id, e.target.value)
                               }
+                              title={
+                                locked
+                                  ? "Zamčeno — změna stavu odemkne objednávku"
+                                  : undefined
+                              }
                               className="max-w-[160px] rounded border border-gray-300 bg-white px-2 py-1 text-xs"
                             >
                               {IML_ORDER_STATUSES.map((s) => (
@@ -661,7 +688,18 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                               ))}
                             </select>
                           ) : (
-                            <span className="rounded bg-gray-100 px-2 py-0.5 text-xs">
+                            <span
+                              className={`rounded px-2 py-0.5 text-xs ${
+                                locked
+                                  ? "bg-amber-100 text-amber-900"
+                                  : "bg-gray-100"
+                              }`}
+                              title={
+                                locked
+                                  ? "Zamčeno — uvolněno do výroby"
+                                  : undefined
+                              }
+                            >
                               {imlOrderStatusLabel(o.status)}
                             </span>
                           )}
@@ -771,7 +809,7 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                                 />
                               </>
                             )}
-                            {canWrite && (
+                            {canWrite && !locked && (
                               <>
                                 {(o.status === IML_ORDER_STATUS_ARCHIVE ||
                                   normalizeImlOrderStatus(o.status) ===
@@ -815,7 +853,14 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
                 };
 
                 return (
-                  <tr key={o.id} className="border-b border-gray-100 hover:bg-gray-50">
+                  <tr
+                    key={o.id}
+                    className={`border-b border-gray-100 ${
+                      locked
+                        ? "bg-amber-50/80 hover:bg-amber-50"
+                        : "hover:bg-gray-50"
+                    }`}
+                  >
                     <td className="px-2 py-2 text-center align-middle">
                       {canRead && (
                         <input

@@ -16,7 +16,9 @@ import {
   IML_ORDER_DOCUMENT_KINDS,
   IML_ORDER_STATUSES,
   imlOrderStatusLabel,
+  isImlOrderReleased,
 } from "@/lib/iml-constants";
+import { ImlOrderLockedStatusControl } from "../ImlOrderLockedStatusControl";
 
 const EMPTY_PICKER = { product_id: "", quantity: "0", unit_price: "" };
 
@@ -59,6 +61,8 @@ export default function ImlOrderEditPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [supervisor, setSupervisor] = useState(false);
   const [canWrite, setCanWrite] = useState(false);
+  const [canUnlock, setCanUnlock] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState("");
@@ -101,12 +105,14 @@ export default function ImlOrderEditPage() {
         setCustomers(custData.customers ?? []);
         setSupervisor(!!capData.supervisor_override);
         setCanWrite(!!capData.can_write);
+        setCanUnlock(!!capData.unlock_released_orders);
         const o = orderData;
         if (!o?.id) {
           setError("Objednávka nenalezena");
           setLoadingData(false);
           return;
         }
+        setLocked(isImlOrderReleased(o.status));
         setForm({
           customer_id: String(o.customer_id ?? ""),
           order_number: o.order_number ?? "",
@@ -413,6 +419,49 @@ export default function ImlOrderEditPage() {
       <div className="rounded-xl border border-gray-200 bg-white p-8 text-center">
         <p className="text-gray-500">Načítání…</p>
       </div>
+    );
+  }
+
+  if (locked) {
+    const orderIdNum = parseInt(id, 10);
+    return (
+      <>
+        <div className="mb-6 flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Upravit objednávku</h1>
+            <p className="mt-1 text-gray-600">{form.order_number}</p>
+          </div>
+          <BackLink fallbackHref={`/iml/orders/${id}`} />
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 shadow-sm">
+          <p className="text-sm text-amber-950">
+            Objednávka je zamčená (uvolněno do výroby). Úpravy obsahu nejsou možné.
+            {canUnlock
+              ? " Změňte stav níže — tím objednávku odemknete a poté ji můžete upravit."
+              : " Odemčení vyžaduje oprávnění ke změně stavu uvolněných objednávek."}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <span className="text-sm text-amber-900">Stav:</span>
+            {!Number.isNaN(orderIdNum) && (
+              <ImlOrderLockedStatusControl
+                orderId={orderIdNum}
+                currentStatus={form.status}
+                canUnlock={canUnlock}
+                onStatusChanged={(next) => {
+                  setForm((f) => ({ ...f, status: next }));
+                  setLocked(isImlOrderReleased(next));
+                }}
+              />
+            )}
+            <Link
+              href={`/iml/orders/${id}`}
+              className="rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm text-amber-950 hover:bg-amber-100"
+            >
+              Zpět na detail
+            </Link>
+          </div>
+        </div>
+      </>
     );
   }
 

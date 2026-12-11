@@ -8,10 +8,13 @@ import { redirect } from "next/navigation";
 import { BackLink } from "@/components/navigation/BackLink";
 import { PreserveReturnToLink } from "@/components/navigation/PreserveReturnToLink";
 import { ImlOrderDetailTemplateExport } from "./ImlOrderDetailTemplateExport";
+import { ImlOrderLockedStatusControl } from "./ImlOrderLockedStatusControl";
 import {
   imlOrderDocumentKindLabel,
   imlOrderStatusLabel,
 } from "@/lib/iml-constants";
+import { isImlOrderLocked } from "@/lib/iml/order-lock";
+import { hasImlOrderUnlock } from "@/lib/iml-permissions";
 
 export default async function ImlOrderDetailPage({
   params,
@@ -24,6 +27,7 @@ export default async function ImlOrderDetailPage({
   const userId = parseInt(session.user.id, 10);
   const canRead = await hasModuleAccess(userId, "iml", "read");
   const canWrite = await hasModuleAccess(userId, "iml", "write");
+  const canUnlock = await hasImlOrderUnlock(userId);
 
   if (!canRead) redirect("/iml");
 
@@ -64,6 +68,7 @@ export default async function ImlOrderDetailPage({
 
   const customData = (order.custom_data as Record<string, unknown> | null) ?? {};
   const hasCustomData = Object.keys(customData).length > 0;
+  const locked = isImlOrderLocked(order.status);
 
   type CustomFieldRow = { id: number; field_key: string; label: string };
   type OrderItemRow = {
@@ -99,7 +104,7 @@ export default async function ImlOrderDetailPage({
             Export XML
           </a>
           <ImlOrderDetailTemplateExport orderId={order.id} />
-          {canWrite && (
+          {canWrite && !locked && (
             <PreserveReturnToLink
               href={`/iml/orders/${order.id}/edit`}
               className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
@@ -112,6 +117,15 @@ export default async function ImlOrderDetailPage({
           </Suspense>
         </div>
       </div>
+
+      {locked && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          Objednávka je zamčená (uvolněno do výroby). Povolen je náhled a stahování.
+          {canUnlock
+            ? " Stav můžete změnit níže — tím objednávku odemknete."
+            : " Odemčení vyžaduje oprávnění ke změně stavu uvolněných objednávek."}
+        </div>
+      )}
 
       <div className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -144,9 +158,17 @@ export default async function ImlOrderDetailPage({
           <div>
             <p className="text-sm text-gray-500">Stav</p>
             <p>
-              <span className="rounded bg-gray-100 px-2 py-0.5 text-sm">
-                {imlOrderStatusLabel(order.status)}
-              </span>
+              {locked ? (
+                <ImlOrderLockedStatusControl
+                  orderId={order.id}
+                  currentStatus={order.status}
+                  canUnlock={canUnlock}
+                />
+              ) : (
+                <span className="rounded bg-gray-100 px-2 py-0.5 text-sm">
+                  {imlOrderStatusLabel(order.status)}
+                </span>
+              )}
             </p>
           </div>
           <div>
