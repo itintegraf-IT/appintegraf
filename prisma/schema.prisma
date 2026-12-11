@@ -1586,6 +1586,8 @@ model users {
   calendar_events                                                calendar_events[]
   calendar_events_deputy                                         calendar_events[]             @relation("calendar_events_deputy")
   iml_orders_created                                             iml_orders[]                  @relation("iml_orders_created_by")
+  iml_portal_users_created                                       iml_portal_users[]            @relation("iml_portal_users_created_by")
+  iml_portal_password_tokens_created                             iml_portal_password_tokens[]  @relation("iml_portal_password_tokens_created_by")
   contact_imports                                                contact_imports[]
   contract_approvals                                             contract_approvals[]
   contracts_created                                              contracts[]                   @relation("contracts_created_by")
@@ -2077,6 +2079,7 @@ model iml_customers {
   shape_assignments               iml_shape_customer_assignment[]
   makety                          makety[]
   makety_user_customers           makety_user_customers[]
+  iml_portal_users                iml_portal_users[]
 
   @@index([parent_id])
   @@index([unit_type])
@@ -2486,6 +2489,45 @@ model iml_imposition_shapes {
   @@index([shape_id])
   @@index([shape_id, is_primary])
   @@map("iml_imposition_shapes")
+}
+
+model iml_portal_users {
+  id              Int       @id @default(autoincrement())
+  customer_id     Int
+  email           String    @unique @db.VarChar(255)
+  password_hash   String?   @db.VarChar(255)
+  name            String?   @db.VarChar(255)
+  is_active       Boolean   @default(true)
+  password_set_at DateTime? @db.DateTime(0)
+  last_login_at   DateTime? @db.DateTime(0)
+  created_by      Int?
+  created_at      DateTime  @default(now()) @db.DateTime(0)
+  updated_at      DateTime  @updatedAt @db.DateTime(0)
+
+  iml_customers              iml_customers               @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  users_created_by           users?                      @relation("iml_portal_users_created_by", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  iml_portal_password_tokens iml_portal_password_tokens[]
+
+  @@index([customer_id])
+  @@index([created_by])
+  @@map("iml_portal_users")
+}
+
+model iml_portal_password_tokens {
+  id             Int       @id @default(autoincrement())
+  portal_user_id Int
+  token_hash     String    @unique @db.VarChar(64)
+  expires_at     DateTime  @db.DateTime(0)
+  used_at        DateTime? @db.DateTime(0)
+  created_by     Int?
+  created_at     DateTime  @default(now()) @db.DateTime(0)
+
+  iml_portal_users iml_portal_users @relation(fields: [portal_user_id], references: [id], onDelete: Cascade)
+  users_created_by users?           @relation("iml_portal_password_tokens_created_by", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([portal_user_id])
+  @@index([created_by])
+  @@map("iml_portal_password_tokens")
 }
 
 model iml_orders {

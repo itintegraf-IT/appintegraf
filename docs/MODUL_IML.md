@@ -18,6 +18,22 @@ Modul IML slouží ke správě zákazníků, katalogu produktů a objednávek v 
 | Report Pantone | `/iml/reports/pantone` | Plánovaná spotřeba barev (report) |
 | Tisk objednávky | `/iml/orders/[id]/print` | HTML sestava pro tisk / uložení PDF |
 | Nastavení | `/iml/settings` | Vlastní pole, číselníky |
+| Zákaznický e-shop | `/public/iml-eshop` | Izolovaný portál: katalog, košík, objednávky (bez intranetu) |
+
+### 1.1.1 Zákaznický e-shop portál
+
+Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nepřihlašuje do intranetu**.
+
+| Co | Kde |
+|----|-----|
+| Login / katalog / košík / objednávky | `/public/iml-eshop`, `/login`, `/cart`, `/orders` |
+| Nastavení hesla (jednorázový odkaz) | `/public/iml-eshop/set-password?token=…` |
+| Public API | `/api/public/iml-eshop/*` |
+| Správa přístupů | Detail zákazníka → záložka **E-shop přístup** |
+| DB | `iml_portal_users`, `iml_portal_password_tokens` |
+| Migrace | `prisma/migrations/20261211120000_iml_portal_eshop/migration.sql` |
+
+Účet je vázán na konkrétní IML jednotku (`customer_id`). Katalog = produkty centrály skupiny (`resolveCatalogCustomerId`). Objednávka vzniká jako `iml_orders` se `status=nová`, `document_kind=zakazka`, `custom_data.source=eshop`, bez cen.
 
 ### 1.2 Rychlý start
 
