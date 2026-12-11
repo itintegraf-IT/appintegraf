@@ -8,6 +8,13 @@ import { redirect } from "next/navigation";
 import { BackLink } from "@/components/navigation/BackLink";
 import { PreserveReturnToLink } from "@/components/navigation/PreserveReturnToLink";
 import { ImlOrderDetailTemplateExport } from "./ImlOrderDetailTemplateExport";
+import { ImlOrderLockedStatusControl } from "./ImlOrderLockedStatusControl";
+import {
+  imlOrderDocumentKindLabel,
+  imlOrderStatusLabel,
+} from "@/lib/iml-constants";
+import { isImlOrderLocked } from "@/lib/iml/order-lock";
+import { hasImlOrderUnlock } from "@/lib/iml-permissions";
 
 export default async function ImlOrderDetailPage({
   params,
@@ -20,6 +27,7 @@ export default async function ImlOrderDetailPage({
   const userId = parseInt(session.user.id, 10);
   const canRead = await hasModuleAccess(userId, "iml", "read");
   const canWrite = await hasModuleAccess(userId, "iml", "write");
+  const canUnlock = await hasImlOrderUnlock(userId);
 
   if (!canRead) redirect("/iml");
 
@@ -31,8 +39,22 @@ export default async function ImlOrderDetailPage({
       where: { id },
       include: {
         iml_customers: true,
+        users_created_by: {
+          select: { id: true, first_name: true, last_name: true },
+        },
         iml_order_items: {
-          include: { iml_products: { select: { id: true, ig_code: true, ig_short_name: true, client_name: true } } },
+          include: {
+            iml_products: {
+              select: {
+                id: true,
+                ig_code: true,
+                ig_short_name: true,
+                client_name: true,
+                shape_id: true,
+                label_shape_code: true,
+              },
+            },
+          },
         },
       },
     }),
@@ -46,6 +68,8 @@ export default async function ImlOrderDetailPage({
 
   const customData = (order.custom_data as Record<string, unknown> | null) ?? {};
   const hasCustomData = Object.keys(customData).length > 0;
+  const isEshopOrder = customData.source === "eshop";
+  const locked = isImlOrderLocked(order.status);
 
   type CustomFieldRow = { id: number; field_key: string; label: string };
   type OrderItemRow = {
@@ -62,7 +86,14 @@ export default async function ImlOrderDetailPage({
     <>
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Objednávka {order.order_number}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold text-gray-900">
+            Objednávka {order.order_number}
+            {isEshopOrder ? (
+              <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                E-shop
+              </span>
+            ) : null}
+          </h1>
           <p className="mt-1 text-gray-600">
             {order.iml_customers?.name} • {new Date(order.order_date).toLocaleDateString("cs-CZ")}
           </p>
@@ -81,7 +112,7 @@ export default async function ImlOrderDetailPage({
             Export XML
           </a>
           <ImlOrderDetailTemplateExport orderId={order.id} />
-          {canWrite && (
+          {canWrite && !locked && (
             <PreserveReturnToLink
               href={`/iml/orders/${order.id}/edit`}
               className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
@@ -94,6 +125,15 @@ export default async function ImlOrderDetailPage({
           </Suspense>
         </div>
       </div>
+
+      {locked && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          Objednávka je zamčená (uvolněno do výroby). Povolen je náhled a stahování.
+          {canUnlock
+            ? " Stav můžete změnit níže — tím objednávku odemknete."
+            : " Odemčení vyžaduje oprávnění ke změně stavu uvolněných objednávek."}
+        </div>
+      )}
 
       <div className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -120,8 +160,32 @@ export default async function ImlOrderDetailPage({
             </p>
           </div>
           <div>
+            <p className="text-sm text-gray-500">Typ</p>
+            <p className="font-medium">{imlOrderDocumentKindLabel(order.document_kind)}</p>
+          </div>
+          <div>
             <p className="text-sm text-gray-500">Stav</p>
-            <p><span className="rounded bg-gray-100 px-2 py-0.5 text-sm">{order.status}</span></p>
+            <p>
+              {locked ? (
+                <ImlOrderLockedStatusControl
+                  orderId={order.id}
+                  currentStatus={order.status}
+                  canUnlock={canUnlock}
+                />
+              ) : (
+                <span className="rounded bg-gray-100 px-2 py-0.5 text-sm">
+                  {imlOrderStatusLabel(order.status)}
+                </span>
+              )}
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Založil</p>
+            <p className="font-medium">
+              {order.users_created_by
+                ? `${order.users_created_by.first_name} ${order.users_created_by.last_name}`
+                : "—"}
+            </p>
           </div>
           <div>
             <p className="text-sm text-gray-500">Celkem</p>

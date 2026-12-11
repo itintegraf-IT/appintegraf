@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Box, Droplets, Eraser, Layers, Settings, Wrench } from "lucide-react";
+import { Archive, Bell, Box, Droplets, Eraser, Layers, Settings, Wrench } from "lucide-react";
 import { Tabs, type TabDef } from "../_components/Tabs";
 import { ImlCustomFieldsClient } from "./ImlCustomFieldsClient";
 import { ImlFoilSettingsTab } from "./ImlFoilSettingsTab";
@@ -9,6 +9,7 @@ import { ImlBoxTypesSettingsTab } from "./ImlBoxTypesSettingsTab";
 import { ImlThumbnailBackfillTab } from "./ImlThumbnailBackfillTab";
 import { ImlProductArchiveTab } from "./ImlProductArchiveTab";
 import { ImlWipePrintAssetsTab } from "./ImlWipePrintAssetsTab";
+import { ImlEshopNotifySettingsTab } from "./ImlEshopNotifySettingsTab";
 
 /**
  * Klientský wrapper pro stránku nastavení IML.
@@ -45,6 +46,12 @@ export function ImlSettingsClient({
       label: "Typy krabic",
       icon: <Box className="h-4 w-4" />,
       content: <ImlBoxTypesSettingsTab canWrite={canWrite} />,
+    },
+    {
+      id: "eshop-notify",
+      label: "E-shop notifikace",
+      icon: <Bell className="h-4 w-4" />,
+      content: <ImlEshopNotifySettingsTab canAdmin={canAdmin} />,
     },
     {
       id: "archive",

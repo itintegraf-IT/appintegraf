@@ -4,7 +4,10 @@ import { normalizeLines, parseCzDate, parseCzNumber } from "./parse-utils";
 /**
  * Parser objednávek PS Plasty (QI – OBJEDNÁVKA VO-*).
  *
- * Layout A – číslo zboží (5 číslic) na začátku řádku = yourMaterialNo:
+ * Sloupec „Číslo“ = vždy kód u klienta (`customerMaterialNo`).
+ * Kód IG (`yourMaterialNo`) jen z popisu ve tvaru NN-NN-NNN, pokud je v PDF.
+ *
+ * Layout A – Číslo na začátku řádku:
  *   18751 ks 1 000
  *   000,00
  *   IML ZORBA, Smetanový jogurt …
@@ -12,13 +15,13 @@ import { normalizeLines, parseCzDate, parseCzNumber } from "./parse-utils";
  * nebo na jednom řádku:
  *   17394 ks 27 000,00 IML Gastro servis …
  *
- * Layout B – Popis-first, Kód IG (NN-NN-NNN) v popisu, sloupec Číslo = customerMaterialNo:
+ * Layout B – Popis-first, IG v popisu, Číslo na dalším řádku:
  *   IML HASOFT STAVLEP - … 02-03-323 (08/26) AK2
  *   10828
  *   1 500,00 ks
  *   0,81 1 215,00 21,00 0,00 1 215,00
  *
- * Layout C – QI nový export: Číslo zákazníka na začátku, IG v popisu, datum na řádku:
+ * Layout C – QI export: Číslo + množství + cena + datum + IML…:
  *   16040 ks 50 000,00 0,6430 32 150,0000 25.11.2026 IML Krajanka … PP, bílý,
  *   s ručkou bílou 02-03-253 (11/26) AK1
  */
@@ -44,12 +47,14 @@ function extractIgCodeFromDescription(text: string): string | null {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
-function emptyItem(itemNo: string, description: string): ParsedPdfOrderItem {
+/** Layout A: Číslo = kód klienta; IG jen z popisu. */
+function emptyItem(customerNo: string, description: string): ParsedPdfOrderItem {
+  const ig = extractIgCodeFromDescription(description);
   return {
-    itemNo,
+    itemNo: ig ?? customerNo,
     description,
-    customerMaterialNo: null,
-    yourMaterialNo: itemNo,
+    customerMaterialNo: customerNo,
+    yourMaterialNo: ig,
     quantity: null,
     price: null,
     priceBasis: 1,
@@ -63,7 +68,7 @@ function emptyItemFromDescription(
   customerNo: string | null,
   description: string
 ): ParsedPdfOrderItem {
-  const code = igCode ?? "?";
+  const code = igCode ?? customerNo ?? "?";
   return {
     itemNo: code,
     description,
@@ -139,21 +144,28 @@ export function parsePsPlastyOrderText(text: string): ParsedPdfOrder {
     if (ig) {
       current.yourMaterialNo = ig;
       current.itemNo = ig;
-    } else if (warnIfMissing) {
-      warnings.push(
-        `Položka ${current.description.slice(0, 40)}…: v popisu chybí Kód IG (NN-NN-NNN).`
-      );
+    } else {
+      if (current.customerMaterialNo) {
+        current.itemNo = current.customerMaterialNo;
+      }
+      // Bez IG i bez kódu klienta — jinak stačí párování přes client_code.
+      if (warnIfMissing && !current.customerMaterialNo) {
+        warnings.push(
+          `Položka ${current.description.slice(0, 40)}…: chybí Kód IG i kód klienta.`
+        );
+      }
     }
   };
 
   const push = () => {
     if (!current) return;
-    if (currentLayout === "b" || currentLayout === "c") {
-      finalizeIgFromDescription(true);
-    } else if (qtyBuffer) {
+    if (currentLayout === "a" && qtyBuffer) {
       const q = parseCzNumber(qtyBuffer);
       if (q != null) current.quantity = Math.round(q);
       qtyBuffer = "";
+    }
+    if (currentLayout === "a" || currentLayout === "b" || currentLayout === "c") {
+      finalizeIgFromDescription(true);
     }
     items.push(current);
     current = null;
@@ -248,6 +260,14 @@ export function parsePsPlastyOrderText(text: string): ParsedPdfOrder {
 
     if (currentLayout === "b") {
       if (layoutBPhase === "desc") {
+        // Číslo klienta může přijít i bez IG v popisu.
+        const cnEarly = line.match(CUSTOMER_NO_LINE);
+        if (cnEarly) {
+          current.customerMaterialNo = cnEarly[1];
+          if (!current.yourMaterialNo) current.itemNo = cnEarly[1];
+          layoutBPhase = "qty";
+          continue;
+        }
         current.description = `${current.description} ${line}`.trim();
         const igCode = extractIgCodeFromDescription(current.description);
         if (igCode) {

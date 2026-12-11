@@ -2,6 +2,12 @@
 
 Přehled dokumentace modulů a specifikací projektu.
 
+## Orientační mapa
+
+| Dokument | Popis |
+|----------|-------|
+| [APP_MAP.md](APP_MAP.md) | Kompletní mapa aplikace — moduly, routy, API, Prisma, auth, ops |
+
 ## Uživatelské manuály
 
 | Dokument | Popis |

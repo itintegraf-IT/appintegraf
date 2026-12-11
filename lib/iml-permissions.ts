@@ -11,6 +11,23 @@ export async function hasImlSupervisorOverride(userId: number): Promise<boolean>
   );
 }
 
+/**
+ * Odemknutí objednávky ve stavu „uvolněno do výroby“ (změna stavu).
+ * Pole: `iml.unlock_released_orders`; objekt Admin UI: `iml_unlock_released: "1"`.
+ */
+export async function hasImlOrderUnlock(userId: number): Promise<boolean> {
+  if (await hasModuleAccess(userId, "iml", "admin")) return true;
+  const items = await getModuleAccessItems(userId);
+  return items.some(
+    (x) =>
+      x === "iml.unlock_released_orders" ||
+      x === "iml_unlock_released" ||
+      x === "iml_unlock_released:1" ||
+      x === "iml.admin" ||
+      x === "iml:admin"
+  );
+}
+
 async function hasImlAdminFlag(userId: number): Promise<boolean> {
   const items = await getModuleAccessItems(userId);
   return items.some((x) => x === "iml.admin" || x === "iml:admin");

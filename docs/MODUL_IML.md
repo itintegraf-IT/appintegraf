@@ -18,6 +18,24 @@ Modul IML slouží ke správě zákazníků, katalogu produktů a objednávek v 
 | Report Pantone | `/iml/reports/pantone` | Plánovaná spotřeba barev (report) |
 | Tisk objednávky | `/iml/orders/[id]/print` | HTML sestava pro tisk / uložení PDF |
 | Nastavení | `/iml/settings` | Vlastní pole, číselníky |
+| Zákaznický e-shop | `/public/iml-eshop` | Izolovaný portál: katalog, košík, objednávky (bez intranetu) |
+
+### 1.1.1 Zákaznický e-shop portál
+
+Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nepřihlašuje do intranetu**.
+
+| Co | Kde |
+|----|-----|
+| Login / katalog / košík / objednávky | `/public/iml-eshop`, `/login`, `/cart`, `/orders` |
+| Nastavení hesla (jednorázový odkaz) | `/public/iml-eshop/set-password?token=…` |
+| Public API | `/api/public/iml-eshop/*` |
+| Správa přístupů | Detail zákazníka → záložka **E-shop přístup** |
+| DB | `iml_portal_users`, `iml_portal_password_tokens` |
+| Migrace | `prisma/migrations/20261211120000_iml_portal_eshop/migration.sql` |
+
+Účet je vázán na konkrétní IML jednotku (`customer_id`). Katalog = produkty centrály skupiny (`resolveCatalogCustomerId`). Objednávka vzniká jako `iml_orders` se `status=nová`, `document_kind=zakazka`, `custom_data.source=eshop` a `prices_source=customer`. Smluvní cenu/ks vyplní zákazník v košíku → `iml_order_items.unit_price` / `subtotal` a `iml_orders.total`.
+
+**Notifikace nové objednávky:** příjemci v IML → Nastavení → E-shop notifikace (`system_settings.iml_eshop_order_notify_user_ids`). In-app + e-mail (SMTP), odkaz `/iml/orders/{id}`.
 
 ### 1.2 Rychlý start
 
@@ -33,7 +51,7 @@ Oprávnění se ukládají do `roles.module_access` nebo `user_roles.module_acce
 |--------|------|-----------------------------------|----------------------|
 | **Prohlížeč** | Čtení seznamů a detailů, exporty kde API dovolí `read` | `{ "iml": "read" }` | `["iml"]`, `["iml.view"]` |
 | **Editor** | CRUD zákazníků, produktů, poptávek, objednávek | `{ "iml": "write" }` | `["iml.write"]` (nebo kombinace `iml.add` / `iml.edit` dle role) |
-| **Administrátor modulu IML** | Totéž co editor + obvykle správa nastavení (Pantone, vlastní pole), dle matice v implementačním plánu | `{ "iml": "admin" }` | doplňkově např. `iml.supervisor_override` pro výjimky u neaktivních produktů v objednávce |
+| **Administrátor modulu IML** | Totéž co editor + obvykle správa nastavení (Pantone, vlastní pole), dle matice v implementačním plánu | `{ "iml": "admin" }` | doplňkově např. `iml.supervisor_override` pro výjimky u neaktivních produktů v objednávce; `iml.unlock_released_orders` / `iml_unlock_released: "1"` pro odemčení objednávek ve stavu „uvolněno do výroby“ |
 
 Globální role uživatele **Admin** (jméno role) má přístup ke všem modulům bez ohledu na `module_access`.
 
@@ -382,7 +400,8 @@ app/api/iml/
 - Seznam – filtrování podle zákazníka, data, stavu
 - Detail – položky objednávky (produkt, množství, cena)
 - CRUD – vytvoření objednávky s položkami
-- Stavy: nová, potvrzená, odeslaná, dokončená, zrušená
+- Stavy: nová, exportovaná, uvolněno do výroby, archív, zrušená
+- **Zámek:** stav „uvolněno do výroby“ zamkne celou objednávku (jen náhled a stahování). Odemčení = změna stavu s oprávněním `iml_unlock_released` / `iml.unlock_released_orders` (nebo IML admin).
 
 ### 6.4 Reporty a dashboard
 

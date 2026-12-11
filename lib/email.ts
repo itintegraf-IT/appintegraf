@@ -1170,6 +1170,154 @@ ${invitedLine}
   }
 }
 
+export type SendImlEshopOrderNotifyEmailParams = {
+  toEmail: string;
+  toName: string;
+  orderId: number;
+  orderNumber: string;
+  customerName: string;
+  portalUserLabel?: string | null;
+  itemsQty: number;
+  itemsSummary: string[];
+  totalLabel?: string | null;
+  shippingLabel?: string | null;
+  notes?: string | null;
+};
+
+/** Interní upozornění: nová objednávka z IML e-shopu. */
+export async function sendImlEshopOrderNotifyEmail(
+  params: SendImlEshopOrderNotifyEmailParams
+): Promise<{ success: boolean; error?: string }> {
+  const { settings, transporter } = await configuredTransporter();
+  if (!settings.enabled) return { success: true };
+  if (!transporter) {
+    return {
+      success: false,
+      error: "E-mail není nakonfigurován (chybí SMTP údaje nebo odesílatel)",
+    };
+  }
+
+  const link = `${getBaseUrl()}/iml/orders/${params.orderId}`;
+  const name = params.toName.trim() || params.toEmail;
+  const itemsHtml =
+    params.itemsSummary.length > 0
+      ? `<ul>${params.itemsSummary
+          .map((line) => `<li>${escapeHtml(line)}</li>`)
+          .join("")}</ul>`
+      : "";
+  const itemsText =
+    params.itemsSummary.length > 0
+      ? `\nPoložky:\n${params.itemsSummary.map((l) => `- ${l}`).join("\n")}\n`
+      : "";
+  const portalLine = params.portalUserLabel
+    ? `<p><strong>Objednal:</strong> ${escapeHtml(params.portalUserLabel)}</p>`
+    : "";
+  const portalText = params.portalUserLabel
+    ? `\nObjednal: ${params.portalUserLabel}`
+    : "";
+  const shippingLine = params.shippingLabel
+    ? `<p><strong>Doručení:</strong> ${escapeHtml(params.shippingLabel)}</p>`
+    : "";
+  const shippingText = params.shippingLabel
+    ? `\nDoručení: ${params.shippingLabel}`
+    : "";
+  const notesLine = params.notes?.trim()
+    ? `<p><strong>Poznámka:</strong> ${escapeHtml(params.notes.trim())}</p>`
+    : "";
+  const notesText = params.notes?.trim()
+    ? `\nPoznámka: ${params.notes.trim()}`
+    : "";
+  const totalLine = params.totalLabel
+    ? `<br/><strong>Celkem:</strong> ${escapeHtml(params.totalLabel)}`
+    : "";
+  const totalText = params.totalLabel ? `\nCelkem: ${params.totalLabel}` : "";
+
+  const html = wrapHtml(`
+<p>Dobrý den, ${escapeHtml(name)},</p>
+<p>v IML e-shopu vznikla <strong>nová objednávka</strong>.</p>
+<p><strong>Číslo:</strong> ${escapeHtml(params.orderNumber)}<br/>
+<strong>Zákazník:</strong> ${escapeHtml(params.customerName)}<br/>
+<strong>Celkem ks:</strong> ${params.itemsQty}${totalLine}</p>
+${portalLine}
+${shippingLine}
+${itemsHtml}
+${notesLine}
+<p><a href="${link}" style="display: inline-block; padding: 12px 24px; background: #E40101; color: white; text-decoration: none; border-radius: 6px; font-weight: 600;">Otevřít objednávku</a></p>`);
+
+  try {
+    await transporter.sendMail({
+      from: settings.fromName ? `"${settings.fromName}" <${settings.from}>` : settings.from,
+      to: params.toEmail,
+      subject: `Nová objednávka z e-shopu ${params.orderNumber} – ${params.customerName}`,
+      text: `Dobrý den, ${name},\n\nv IML e-shopu vznikla nová objednávka.\nČíslo: ${params.orderNumber}\nZákazník: ${params.customerName}\nCelkem ks: ${params.itemsQty}${totalText}${portalText}${shippingText}${itemsText}${notesText}\n\nOtevřít: ${link}`,
+      html,
+    });
+    return { success: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("sendImlEshopOrderNotifyEmail error:", msg);
+    return { success: false, error: msg };
+  }
+}
+
+export type SendImlPortalInviteEmailParams = {
+  toEmail: string;
+  toName: string;
+  /** Absolutní URL na /public/iml-eshop/set-password?token=… */
+  setPasswordUrl: string;
+  expiresAt: Date;
+  customerName?: string | null;
+};
+
+/** Pozvánka do zákaznického IML e-shopu (nastavení hesla). */
+export async function sendImlPortalInviteEmail(
+  params: SendImlPortalInviteEmailParams
+): Promise<{ success: boolean; error?: string }> {
+  const { settings, transporter } = await configuredTransporter();
+  if (!settings.enabled) return { success: true };
+  if (!transporter) {
+    return {
+      success: false,
+      error: "E-mail není nakonfigurován (chybí SMTP údaje nebo odesílatel)",
+    };
+  }
+
+  const name = params.toName.trim() || params.toEmail;
+  const customerLine = params.customerName?.trim()
+    ? `<p>Účet je vázán na zákazníka: <strong>${params.customerName.trim()}</strong>.</p>`
+    : "";
+  const customerText = params.customerName?.trim()
+    ? `\nÚčet je vázán na zákazníka: ${params.customerName.trim()}.\n`
+    : "";
+  const link = params.setPasswordUrl;
+
+  const html = wrapHtml(`
+<p>Dobrý den, ${name},</p>
+<p>byl pro Vás připraven přístup do <strong>IML zákaznického portálu Integraf</strong> — katalog Vašich produktů a objednávky online.</p>
+${customerLine}
+<p>Pro nastavení hesla a vstup do portálu klikněte na tlačítko:</p>
+<p><a href="${link}" style="display: inline-block; padding: 12px 24px; background: #E40101; color: white; text-decoration: none; border-radius: 6px; font-weight: 600;">Nastavit heslo a přihlásit se</a></p>
+<p style="color: #666; font-size: 12px;">Pokud tlačítko nefunguje, zkopírujte do prohlížeče:<br/>${link}</p>
+<p><strong>Odkaz je platný do ${formatExpiry(params.expiresAt)}.</strong> Po nastavení hesla se přihlásíte e-mailem a heslem na stránce IML objednávek.</p>
+<p style="color: #666;">Portál je oddělený od firemního intranetu — nemáte přístup do ostatních modulů aplikace.</p>
+<p style="color: #666;">Pokud jste o přístup nežádali, tento e-mail ignorujte.</p>`);
+
+  try {
+    await transporter.sendMail({
+      from: settings.fromName ? `"${settings.fromName}" <${settings.from}>` : settings.from,
+      to: params.toEmail,
+      subject: "Přístup do IML objednávek – Integraf",
+      text: `Dobrý den, ${name},\n\nbyl pro Vás připraven přístup do IML zákaznického portálu Integraf (katalog a objednávky).${customerText}\nPro nastavení hesla otevřete odkaz:\n${link}\n\nOdkaz je platný do ${formatExpiry(params.expiresAt)}.\nPo nastavení hesla se přihlásíte e-mailem a heslem. Portál je oddělený od intranetu.\n\nPokud jste o přístup nežádali, e-mail ignorujte.`,
+      html,
+    });
+    return { success: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("sendImlPortalInviteEmail error:", msg);
+    return { success: false, error: msg };
+  }
+}
+
 export type SendPasswordChangedEmailParams = {
   toEmail: string;
   toName: string;

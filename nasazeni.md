@@ -128,6 +128,7 @@ Po změnách v `schema.prisma` mohou v `prisma/migrations/*.sql` ležet skripty,
 | [`prisma/migrations/20260408_add_ukoly_module.sql`](prisma/migrations/20260408_add_ukoly_module.sql) | Tabulky modulu Úkoly (`ukoly`, `ukoly_departments`) |
 | [`prisma/migrations/20260423_calendar_is_private.sql`](prisma/migrations/20260423_calendar_is_private.sql) | Sloupec `calendar_events.is_private` (soukromé události mimo globální kalendář) |
 | [`prisma/migrations/20261111_system_release_announcements.sql`](prisma/migrations/20261111_system_release_announcements.sql) | Tabulka `system_release_announcements` (oznamování systémových novinek) |
+| [`prisma/migrations/20261211120000_iml_portal_eshop/migration.sql`](prisma/migrations/20261211120000_iml_portal_eshop/migration.sql) | IML e-shop: `iml_portal_users`, `iml_portal_password_tokens` |
 
 ```bash
 mysql -u root -p appintegraf < prisma/migrations/20260328_users_personal_contact.sql
@@ -160,6 +161,15 @@ Produkce musí pravidelně volat cron endpointy s `CRON_SECRET` (hlavička `Auth
 ## Konfigurace PM2
 
 Viz [`ecosystem.config.js`](ecosystem.config.js) — upravte `cwd`, proměnné prostředí a port podle serveru. Citlivé údaje držte v **`.env`** na serveru, ne v repozitáři.
+
+## Složky výměny dat (Admin → Nastavení)
+
+Node na **Linuxu neumí UNC** (`\\server\share\…`). Na produkci/testu:
+
+1. Namountujte Windows share přes CIFS, např. `//192.168.40.247/NewIgis` → `/mnt/newigis` (+ záznam ve `fstab`).
+2. V adminu nastavte POSIX cesty: `/mnt/newigis/IN`, `/mnt/newigis/out`.
+
+UNC cesty fungují jen při lokálním běhu na Windows (`npm run dev`).
 
 ## Související soubory
 

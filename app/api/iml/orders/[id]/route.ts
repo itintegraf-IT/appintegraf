@@ -8,6 +8,16 @@ import { hasImlSupervisorOverride } from "@/lib/iml-permissions";
 import { parseOrderCustomData, validateOrderItemsProductStatus } from "@/lib/iml-order-utils";
 import { validateLineItemQuantities } from "@/lib/iml-line-item-quantity";
 import { normalizeJobNumber } from "@/lib/iml/order-job-number";
+import {
+  IML_ORDER_STATUS_ARCHIVE,
+  isImlOrderStatus,
+  normalizeImlOrderDocumentKind,
+  normalizeImlOrderStatus,
+} from "@/lib/iml-constants";
+import {
+  checkImlOrderLockedDelete,
+  checkImlOrderLockedPut,
+} from "@/lib/iml/order-lock";
 
 export async function GET(
   _req: NextRequest,
@@ -32,8 +42,22 @@ export async function GET(
     where: { id },
     include: {
       iml_customers: true,
+      users_created_by: {
+        select: { id: true, first_name: true, last_name: true },
+      },
       iml_order_items: {
-        include: { iml_products: { select: { id: true, ig_code: true, ig_short_name: true, client_name: true } } },
+        include: {
+          iml_products: {
+            select: {
+              id: true,
+              ig_code: true,
+              ig_short_name: true,
+              client_name: true,
+              shape_id: true,
+              label_shape_code: true,
+            },
+          },
+        },
       },
     },
   });
@@ -79,6 +103,8 @@ export async function PUT(
       items,
       custom_data,
       job_number,
+      document_kind: bodyDocumentKind,
+      restore_from_archive: restoreFromArchive,
       supervisor_override: bodySupervisorOverride,
     } = body;
 
@@ -92,7 +118,39 @@ export async function PUT(
               return Number.isNaN(d.getTime()) ? null : d;
             })()
         : existing.expected_ship_date;
-    const newStatus = status != null ? String(status).trim() : existing.status;
+
+    let newStatus =
+      status != null
+        ? normalizeImlOrderStatus(String(status))
+        : normalizeImlOrderStatus(existing.status);
+    if (restoreFromArchive === true) {
+      newStatus = "nová";
+    }
+    if (!isImlOrderStatus(newStatus) && status != null) {
+      const raw = String(status).trim();
+      newStatus = isImlOrderStatus(raw) ? raw : normalizeImlOrderStatus(raw);
+    }
+
+    const contentChanging =
+      order_date !== undefined ||
+      bodyExpectedShip !== undefined ||
+      notes != null ||
+      Array.isArray(items) ||
+      custom_data !== undefined ||
+      job_number !== undefined ||
+      bodyDocumentKind !== undefined ||
+      restoreFromArchive === true;
+
+    const lockCheck = await checkImlOrderLockedPut({
+      userId,
+      existingStatus: existing.status,
+      newStatus,
+      contentChanging,
+    });
+    if (!lockCheck.ok) {
+      return NextResponse.json({ error: lockCheck.error }, { status: lockCheck.status });
+    }
+
     const newNotes = notes != null ? (notes ? String(notes).trim() : null) : existing.notes;
     const parsedCustom = custom_data !== undefined ? parseOrderCustomData(custom_data) : undefined;
 
@@ -102,6 +160,16 @@ export async function PUT(
       status: newStatus,
       notes: newNotes,
     };
+
+    if (restoreFromArchive === true || (existing.status === IML_ORDER_STATUS_ARCHIVE && newStatus !== IML_ORDER_STATUS_ARCHIVE)) {
+      updateData.archived_at = null;
+    } else if (newStatus === IML_ORDER_STATUS_ARCHIVE && existing.status !== IML_ORDER_STATUS_ARCHIVE) {
+      updateData.archived_at = new Date();
+    }
+
+    if (bodyDocumentKind !== undefined) {
+      updateData.document_kind = normalizeImlOrderDocumentKind(bodyDocumentKind);
+    }
     if (job_number !== undefined) {
       updateData.job_number = normalizeJobNumber(job_number);
     }
@@ -240,6 +308,11 @@ export async function DELETE(
   const existing = await prisma.iml_orders.findUnique({ where: { id } });
   if (!existing) {
     return NextResponse.json({ error: "Objednávka nenalezena" }, { status: 404 });
+  }
+
+  const lockCheck = await checkImlOrderLockedDelete({ existingStatus: existing.status });
+  if (!lockCheck.ok) {
+    return NextResponse.json({ error: lockCheck.error }, { status: lockCheck.status });
   }
 
   await prisma.iml_order_items.deleteMany({ where: { order_id: id } });

@@ -16,6 +16,7 @@ import {
   Mail,
   FileText,
   Archive,
+  FolderSync,
 } from "lucide-react";
 
 export default async function AdminPage() {
@@ -109,6 +110,13 @@ export default async function AdminPage() {
         >
           <Mail className="h-4 w-4" />
           Nastavení e-mailu
+        </Link>
+        <Link
+          href="/admin/settings/exchange"
+          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2 text-gray-700 hover:bg-gray-50"
+        >
+          <FolderSync className="h-4 w-4" />
+          Složky výměny dat
         </Link>
         <Link
           href="/admin/settings/softproof"

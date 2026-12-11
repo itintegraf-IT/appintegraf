@@ -1668,6 +1668,9 @@ model users {
   calendar_event_participants                                    calendar_event_participants[]
   calendar_events                                                calendar_events[]
   calendar_events_deputy                                         calendar_events[]             @relation("calendar_events_deputy")
+  iml_orders_created                                             iml_orders[]                  @relation("iml_orders_created_by")
+  iml_portal_users_created                                       iml_portal_users[]            @relation("iml_portal_users_created_by")
+  iml_portal_password_tokens_created                             iml_portal_password_tokens[]  @relation("iml_portal_password_tokens_created_by")
   contact_imports                                                contact_imports[]
   contract_approvals                                             contract_approvals[]
   contracts_created                                              contracts[]                   @relation("contracts_created_by")
@@ -2163,6 +2166,7 @@ model iml_customers {
   shape_assignments               iml_shape_customer_assignment[]
   makety                          makety[]
   makety_user_customers           makety_user_customers[]
+  iml_portal_users                iml_portal_users[]
 
   @@index([parent_id])
   @@index([unit_type])
@@ -2574,6 +2578,45 @@ model iml_imposition_shapes {
   @@map("iml_imposition_shapes")
 }
 
+model iml_portal_users {
+  id              Int       @id @default(autoincrement())
+  customer_id     Int
+  email           String    @unique @db.VarChar(255)
+  password_hash   String?   @db.VarChar(255)
+  name            String?   @db.VarChar(255)
+  is_active       Boolean   @default(true)
+  password_set_at DateTime? @db.DateTime(0)
+  last_login_at   DateTime? @db.DateTime(0)
+  created_by      Int?
+  created_at      DateTime  @default(now()) @db.DateTime(0)
+  updated_at      DateTime  @updatedAt @db.DateTime(0)
+
+  iml_customers              iml_customers               @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  users_created_by           users?                      @relation("iml_portal_users_created_by", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  iml_portal_password_tokens iml_portal_password_tokens[]
+
+  @@index([customer_id])
+  @@index([created_by])
+  @@map("iml_portal_users")
+}
+
+model iml_portal_password_tokens {
+  id             Int       @id @default(autoincrement())
+  portal_user_id Int
+  token_hash     String    @unique @db.VarChar(64)
+  expires_at     DateTime  @db.DateTime(0)
+  used_at        DateTime? @db.DateTime(0)
+  created_by     Int?
+  created_at     DateTime  @default(now()) @db.DateTime(0)
+
+  iml_portal_users iml_portal_users @relation(fields: [portal_user_id], references: [id], onDelete: Cascade)
+  users_created_by users?           @relation("iml_portal_password_tokens_created_by", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([portal_user_id])
+  @@index([created_by])
+  @@map("iml_portal_password_tokens")
+}
+
 model iml_orders {
   id           Int      @id @default(autoincrement())
   customer_id  Int
@@ -2583,9 +2626,13 @@ model iml_orders {
   order_date          DateTime  @db.DateTime(0)
   expected_ship_date DateTime? @db.DateTime(0)
   status              String    @default("nová") @db.VarChar(50)
+  /// nabidka | zakazka — N/A typ dokumentu (filtry a logika)
+  document_kind       String    @default("zakazka") @db.VarChar(20)
   total               Decimal?  @db.Decimal(10, 2)
   notes               String?   @db.Text
   custom_data         Json?     @db.Json
+  created_by          Int?
+  archived_at         DateTime? @db.DateTime(0)
 
   inquiry_id          Int? @unique
   shipping_address_id Int?
@@ -2601,6 +2648,7 @@ model iml_orders {
   updated_at DateTime @updatedAt @db.DateTime(0)
 
   iml_customers                   iml_customers                    @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  users_created_by                users?                           @relation("iml_orders_created_by", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction)
   iml_order_items                 iml_order_items[]
   iml_customer_shipping_addresses iml_customer_shipping_addresses? @relation(fields: [shipping_address_id], references: [id], onDelete: SetNull)
   iml_inquiry_converted           iml_inquiries?                   @relation("inquiry_to_order")
@@ -2608,8 +2656,11 @@ model iml_orders {
   @@index([customer_id])
   @@index([order_date])
   @@index([status])
+  @@index([document_kind])
   @@index([shipping_address_id])
   @@index([job_number])
+  @@index([created_by])
+  @@index([archived_at])
   @@map("iml_orders")
 }
 

@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { hasModuleAccess } from "@/lib/auth-utils";
-import { IML_ORDER_STATUS_EXPORTED } from "@/lib/iml-constants";
+import {
+  IML_ORDER_STATUS_EXPORTED,
+  IML_ORDER_STATUS_RELEASED,
+} from "@/lib/iml-constants";
 import {
   hasProductExportAssets,
   parseProductExportAssetOptions,
@@ -83,8 +86,13 @@ export async function POST(req: NextRequest) {
       result.exportedOrderIds.length > 0 &&
       (await hasModuleAccess(userId, "iml", "write"))
     ) {
+      // Zamčené (uvolněno do výroby) nepřeklápět na exportovaná — download ano, stav ne.
       await prisma.iml_orders.updateMany({
-        where: { id: { in: result.exportedOrderIds } },
+        where: {
+          id: { in: result.exportedOrderIds },
+          // včetně legacy „dokončená“ (= uvolněno do výroby)
+          status: { notIn: [IML_ORDER_STATUS_RELEASED, "dokončená"] },
+        },
         data: { status: IML_ORDER_STATUS_EXPORTED },
       });
     }

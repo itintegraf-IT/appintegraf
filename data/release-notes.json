@@ -1,6 +1,78 @@
 {
   "releases": [
     {
+      "id": "2026-12-11-makety-grafika",
+      "date": "2026-12-11",
+      "title": "Aktualizace systému (11. 12. 2026) — grafika",
+      "items": [
+        {
+          "modules": ["makety"],
+          "text": "Grafika: při zakládání lze navrhnout IG kód etikety podle klienta a tvaru (CUP/LID/WRAP)."
+        },
+        {
+          "modules": ["makety"],
+          "text": "Grafika: důvody ze změny stavu a softproofu (schválení/zamítnutí klientem) se ukládají do panelu Komentáře."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-11-novinky",
+      "date": "2026-12-11",
+      "title": "Aktualizace systému (11. 12. 2026)",
+      "items": [
+        {
+          "modules": ["iml"],
+          "text": "IML: objednávka ve stavu „uvolněno do výroby“ je zamčená (jen náhled a stahování); odemčení změnou stavu s oprávněním v administraci."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: zákaznický e-shop portál — katalog, košík a objednávky s izolovaným přístupem."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: přísnější párování produktů při importu objednávky z PDF (IG kód) a volitelné sloupce v seznamu objednávek."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-09-novinky",
+      "date": "2026-12-09",
+      "title": "Aktualizace systému (9. 12. 2026)",
+      "items": [
+        {
+          "modules": ["makety"],
+          "text": "Makety: nový typ souboru Podklad od klienta; u příloh je vidět kdo a kdy soubor vložil; v historii stahování lze filtrovat interní stažení."
+        },
+        {
+          "modules": [],
+          "text": "Admin: spolehlivější UNC cesty a bohatší diagnostika u výměnných složek."
+        }
+      ]
+    },
+    {
+      "id": "2026-12-08-novinky",
+      "date": "2026-12-08",
+      "title": "Aktualizace systému (8. 12. 2026)",
+      "items": [
+        {
+          "modules": ["iml"],
+          "text": "IML: objednávky jako Nabídka (N) nebo Zakázka (A) včetně číslování N-/A-."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: nové stavy objednávek včetně archívu a zrušené."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: cenové režimy u objednávky a kalkulace ceny podle tvaru."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: u objednávky je evidovaný autor (kdo ji založil)."
+        }
+      ]
+    },
+    {
       "id": "2026-12-04-novinky",
       "date": "2026-12-04",
       "title": "Aktualizace systému (4. 12. 2026)",

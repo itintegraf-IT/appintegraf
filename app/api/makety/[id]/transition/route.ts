@@ -170,7 +170,6 @@ export async function POST(
       },
     });
 
-    // Bez duplicitního makety_comments — důvod je ve status_log + file_event meta.
     await recordMaketyFileEvent({
       tx,
       maketaId: id,
@@ -184,6 +183,19 @@ export async function POST(
         comment: comment || null,
       },
     });
+
+    // Důvod přechodu i do panelu Komentáře (status_log + události zůstávají).
+    if (comment) {
+      const actionLabel =
+        grafikaTransitionActionLabel(toStatus, maketa.status) || "Změna stavu";
+      await tx.makety_comments.create({
+        data: {
+          maketa_id: id,
+          user_id: userId,
+          body: `${actionLabel}: ${comment}`,
+        },
+      });
+    }
   });
 
   if (toStatus === "in_progress" && maketa.status === "sent_for_approval") {

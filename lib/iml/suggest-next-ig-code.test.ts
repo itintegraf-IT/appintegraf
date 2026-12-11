@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
   formatIgCode,
+  mapShapeTypeToIgLabelType,
   parseIgCodeSegments,
   suggestNextIgCode,
 } from "./suggest-next-ig-code";
+
+describe("mapShapeTypeToIgLabelType", () => {
+  it("mapuje CUP/LID/WRAP", () => {
+    expect(mapShapeTypeToIgLabelType("CUP")).toBe("01");
+    expect(mapShapeTypeToIgLabelType("lid")).toBe("02");
+    expect(mapShapeTypeToIgLabelType(" Wrap ")).toBe("03");
+  });
+
+  it("vrací null pro OTHER a prázdné", () => {
+    expect(mapShapeTypeToIgLabelType("OTHER")).toBeNull();
+    expect(mapShapeTypeToIgLabelType("")).toBeNull();
+    expect(mapShapeTypeToIgLabelType(null)).toBeNull();
+  });
+});
 
 describe("parseIgCodeSegments / formatIgCode", () => {
   it("parsuje 2- i 3místný prefix", () => {

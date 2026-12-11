@@ -338,6 +338,15 @@ export async function POST(
       });
     }
 
+    // Panel Komentáře (autor = odesílatel softproofu; text začíná „Klient …“).
+    await prisma.makety_comments.create({
+      data: {
+        maketa_id: maketa.id,
+        user_id: link.created_by,
+        body: notifyPreview,
+      },
+    });
+
     await recordMaketyFileEvent({
       maketaId: maketa.id,
       fileId: fileRow.id,
