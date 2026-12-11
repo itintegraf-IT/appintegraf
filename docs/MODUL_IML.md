@@ -35,6 +35,8 @@ Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nep
 
 Účet je vázán na konkrétní IML jednotku (`customer_id`). Katalog = produkty centrály skupiny (`resolveCatalogCustomerId`). Objednávka vzniká jako `iml_orders` se `status=nová`, `document_kind=zakazka`, `custom_data.source=eshop`, bez cen.
 
+**Notifikace nové objednávky:** příjemci v IML → Nastavení → E-shop notifikace (`system_settings.iml_eshop_order_notify_user_ids`). In-app + e-mail (SMTP), odkaz `/iml/orders/{id}`.
+
 ### 1.2 Rychlý start
 
 1. **Oprávnění** – v administraci uživatelů přiřaďte modul IML a úroveň (read/write/admin).

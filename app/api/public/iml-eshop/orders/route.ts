@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { createPortalOrder } from "@/lib/iml/portal-create-order";
 import { requirePortalSession } from "@/lib/iml/portal-auth";
+import { notifyImlEshopOrderCreated } from "@/lib/iml/portal-order-notify";
 
 export const runtime = "nodejs";
 
@@ -100,6 +101,8 @@ export async function POST(req: NextRequest) {
       { status: result.status }
     );
   }
+
+  void notifyImlEshopOrderCreated(result.id);
 
   return NextResponse.json({
     success: true,
