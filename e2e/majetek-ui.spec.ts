@@ -5,6 +5,9 @@ import path from "node:path";
 
 import { test as base, expect, type Browser, type Locator, type Page } from "@playwright/test";
 
+import { REQUESTS_HREF, SKLADEM_HREF } from "../app/(dashboard)/equipment/_components/module-nav";
+import { vycistitSlozkuVlny } from "../lib/e2e/snimky-cesta";
+
 /**
  * Klávesnicové testy prvků sady modulu Majetek (redesign, vlna 0) a později snímky obrazovek.
  *
@@ -535,21 +538,21 @@ test.describe("Snímky", () => {
     {
       slug: "equipment-pozadavky",
       vlna: 1,
-      url: "/equipment?tab=requests",
+      url: REQUESTS_HREF,
       // Navigace modulu označí Požadavky (Pohyby) jen uživateli, který záložku Požadavky opravdu vidí.
       stav: {
         popis: "aktivní odkaz Požadavky v navigaci modulu",
-        locator: (page) => page.locator('[data-module="majetek"] nav a[aria-current="page"][href="/equipment?tab=requests"]'),
+        locator: (page) => page.locator(`[data-module="majetek"] nav a[aria-current="page"][href="${REQUESTS_HREF}"]`),
       },
     },
     {
       slug: "equipment-skladem",
       vlna: 1,
-      url: "/equipment?scope=all&no_holder=1",
+      url: SKLADEM_HREF,
       stav: {
         popis: "aktivní odkaz Skladem v podnavigaci Evidence",
         locator: (page) =>
-          page.locator('[data-module="majetek"] nav a[aria-current="page"][href="/equipment?scope=all&no_holder=1"]'),
+          page.locator(`[data-module="majetek"] nav a[aria-current="page"][href="${SKLADEM_HREF}"]`),
       },
     },
     { slug: "equipment-id", vlna: 1, url: (ids) => (ids.itemId ? `/equipment/${ids.itemId}` : null), chybi: "žádná položka v seznamu" },
@@ -644,36 +647,8 @@ test.describe("Snímky", () => {
 
   const log = (msg: string) => console.log(`[snímky] ${msg}`);
 
-  /**
-   * Leží `file` v `root` (nebo je to přímo `root`)? Symlinky se rozbalí přes `fs.realpathSync.native`
-   * (nejbližší existující předek, zbytek cesty se připojí) a porovnává se bez ohledu na velikost písmen:
-   * APFS na macu velikost písmen nerozlišuje, takže `…/desktop/ig/appintegraf/…` je táž složka.
-   * (Na systému, který velikost rozlišuje, je to jen přísnější — odmítne i jinou složku lišící se velikostí.)
-   */
-  function lieInside(file: string, root: string): boolean {
-    const real = (p: string) => {
-      let head = path.resolve(p);
-      const tail: string[] = [];
-      while (!fs.existsSync(head) && path.dirname(head) !== head) {
-        tail.unshift(path.basename(head));
-        head = path.dirname(head);
-      }
-      return path.join(fs.existsSync(head) ? fs.realpathSync.native(head) : head, ...tail).toLowerCase();
-    };
-    const f = real(file);
-    const r = real(root);
-    return f === r || f.startsWith(r + path.sep);
-  }
-
-  /** Složka snímků z MAJETEK_SNIMKY_DIR; odmítne cestu v repozitáři (worktree) i v hlavní složce aplikace. */
-  function snimkyDir(): string {
-    const dir = path.resolve(process.env.MAJETEK_SNIMKY_DIR ?? "");
-    const zakazane = [path.resolve(__dirname, ".."), path.join(os.homedir(), "Desktop", "IG", "appintegraf")];
-    for (const root of zakazane) {
-      if (lieInside(dir, root)) throw new Error(`MAJETEK_SNIMKY_DIR nesmí ležet v repozitáři (${root}).`);
-    }
-    return dir;
-  }
+  /** Zakázané kořeny pro složku snímků: tento repozitář (worktree) a hlavní složka aplikace. */
+  const ZAKAZANE_KORENY = [path.resolve(__dirname, ".."), path.join(os.homedir(), "Desktop", "IG", "appintegraf")];
 
   /** MAJETEK_SNIMKY_VLNA: celé číslo 0–3, výchozí 0. */
   function snimkyVlna(): number {
@@ -788,19 +763,11 @@ test.describe("Snímky", () => {
 
   test("snímky modulu", async ({ browser, majetekSession }, testInfo) => {
     test.setTimeout(45 * 60_000);
-    const dir = snimkyDir();
     const vlna = snimkyVlna();
-    const outDir = path.join(dir, String(vlna));
-    fs.mkdirSync(outDir, { recursive: true });
-    // Až po kontrole cesty (snimkyDir): smazat staré PNG jen v podsložce vlny (ne podsložky, ne jiné soubory),
-    // aby přeskočená trasa nenechala starý snímek, který by vypadal jako aktuální.
-    let smazano = 0;
-    for (const entry of fs.readdirSync(outDir, { withFileTypes: true })) {
-      if (entry.isFile() && entry.name.toLowerCase().endsWith(".png")) {
-        fs.unlinkSync(path.join(outDir, entry.name));
-        smazano++;
-      }
-    }
+    // Kontrola MAJETEK_SNIMKY_DIR, založení a ověření podsložky vlny (ne symlink, skutečná cesta = <dir>/<vlna>,
+    // mimo repozitář) a teprve pak smazání starých PNG jen v ní, aby přeskočená trasa nenechala starý snímek.
+    // Při jakékoli neshodě vyhodí chybu a nic nesmaže (lib/e2e/snimky-cesta.ts, test vedle).
+    const { outDir, smazano } = vycistitSlozkuVlny(process.env.MAJETEK_SNIMKY_DIR ?? "", vlna, ZAKAZANE_KORENY);
     if (smazano > 0) log(`smazáno ${smazano} starých snímků v ${outDir}`);
     const baseURL = testInfo.project.use.baseURL ?? "http://localhost:3000";
     const trasy = vybratTrasy(vlna);
