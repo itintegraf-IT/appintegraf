@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type ComponentProps,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -106,7 +107,15 @@ export type DayPickerConfig = {
   selected: Date | undefined;
   defaultMonth: Date;
   disabled: Matcher[];
+  labels: { labelWeekday: (date: Date) => string };
 };
+
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat("cs-CZ", { weekday: "long" });
+
+/** Celý český název dne v týdnu („pondělí“): popisek záhlaví sloupce kalendáře pro čtečky. */
+export function czWeekdayName(date: Date): string {
+  return WEEKDAY_FORMAT.format(date);
+}
 
 /**
  * Nastavení react-day-picker: česky (`locale` cs včetně popisků pro čtečky), týden od pondělí, vybraný
@@ -124,7 +133,14 @@ export function dayPickerConfig(input: { value: string; min?: string; max?: stri
   const disabled: Matcher[] = [];
   if (minDate) disabled.push({ before: minDate });
   if (maxDate) disabled.push({ after: maxDate });
-  return { locale: cs, weekStartsOn: 1, selected, defaultMonth: selected ?? fallback, disabled };
+  return {
+    locale: cs,
+    weekStartsOn: 1,
+    selected,
+    defaultMonth: selected ?? fallback,
+    disabled,
+    labels: { labelWeekday: czWeekdayName },
+  };
 }
 
 /**
@@ -194,6 +210,41 @@ const DAY_PICKER_CLASSES = {
   disabled: "[&>button]:opacity-40 [&>button:hover]:bg-transparent",
   hidden: "invisible",
 };
+
+/**
+ * Záhlaví dnů v týdnu. Výchozí `Weekdays` react-day-picker má `<thead aria-hidden>`, takže čtečka sloupce
+ * nepojmenuje; tady zůstává přístupné: viditelná zkratka „po“, `aria-label` s celým názvem („pondělí“).
+ */
+function WeekdaysHeader(props: ComponentProps<"tr">) {
+  return (
+    <thead>
+      <tr {...props} />
+    </thead>
+  );
+}
+
+const DAY_PICKER_COMPONENTS = { Weekdays: WeekdaysHeader };
+
+/** Kalendář (react-day-picker) v plovoucí vrstvě DateInput: česky, od pondělí, přístupné záhlaví dnů. */
+export function DateCalendar({ config, onSelect }: { config: DayPickerConfig; onSelect: (date: Date) => void }) {
+  return (
+    <DayPicker
+      mode="single"
+      required
+      autoFocus
+      showOutsideDays
+      locale={config.locale}
+      labels={config.labels}
+      weekStartsOn={config.weekStartsOn}
+      selected={config.selected}
+      defaultMonth={config.defaultMonth}
+      disabled={config.disabled}
+      onSelect={onSelect}
+      classNames={DAY_PICKER_CLASSES}
+      components={DAY_PICKER_COMPONENTS}
+    />
+  );
+}
 
 export function DateInput({
   value,
@@ -361,19 +412,7 @@ export function DateInput({
               inputRef.current?.focus();
             }}
           >
-            <DayPicker
-              mode="single"
-              required
-              autoFocus
-              showOutsideDays
-              locale={config.locale}
-              weekStartsOn={config.weekStartsOn}
-              selected={config.selected}
-              defaultMonth={config.defaultMonth}
-              disabled={config.disabled}
-              onSelect={pick}
-              classNames={DAY_PICKER_CLASSES}
-            />
+            <DateCalendar config={config} onSelect={pick} />
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>

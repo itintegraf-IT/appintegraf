@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { dateToIso, formatCzDate, isoToDate, parseCzDate } from "./date-cz";
 import {
   commitDateText,
+  czWeekdayName,
+  DateCalendar,
   DateInput,
   DateMessage,
   dateMessage,
@@ -190,6 +192,32 @@ describe("dayPickerConfig (nastavení react-day-picker)", () => {
 
   it("bez min a max žádný den zakázaný není", () => {
     expect(dayPickerConfig({ value: "", today }).disabled).toEqual([]);
+  });
+
+  it("popisek dne v týdnu pro čtečky je celý český název (labelWeekday)", () => {
+    // 5. 10. 2026 je pondělí
+    const names = Array.from({ length: 7 }, (_, i) => czWeekdayName(new Date(2026, 9, 5 + i)));
+    expect(names).toEqual(["pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota", "neděle"]);
+    expect(dayPickerConfig({ value: "", today }).labels.labelWeekday(new Date(2026, 9, 5))).toBe("pondělí");
+  });
+});
+
+describe("DateCalendar (kalendář v plovoucí vrstvě)", () => {
+  const html = renderToStaticMarkup(
+    <DateCalendar config={dayPickerConfig({ value: "2026-10-05", today: new Date(2026, 11, 12) })} onSelect={() => {}} />,
+  );
+  const headers = [...html.matchAll(/<th\b([^>]*)>([^<]*)<\/th>/g)].map((m) => ({ attrs: m[1], text: m[2] }));
+
+  it("záhlaví dnů je přístupné (thead bez aria-hidden), takže čtečka i getByRole(columnheader) ho najdou", () => {
+    expect(html).toMatch(/<thead><tr[^>]*><th /);
+  });
+
+  it("sloupce začínají pondělím: viditelná zkratka „po“ a aria-label s celým názvem", () => {
+    expect(headers).toHaveLength(7);
+    expect(headers[0].text).toBe("po");
+    expect(headers[0].attrs).toContain('aria-label="pondělí"');
+    expect(headers[6].text).toBe("ne");
+    expect(headers[6].attrs).toContain('aria-label="neděle"');
   });
 });
 
