@@ -126,11 +126,11 @@ export async function DELETE(
     return NextResponse.json({ error: "Účet nenalezen" }, { status: 404 });
   }
 
-  // Soft-delete preference: deactivate instead of hard delete
-  await prisma.iml_portal_users.update({
+  // Hard delete — tokens cascade; e-mail se uvolní pro nový účet.
+  // Objednávky zůstávají (portal_user_id jen v custom_data JSON).
+  await prisma.iml_portal_users.delete({
     where: { id: portalUserId },
-    data: { is_active: false },
   });
 
-  return NextResponse.json({ success: true, deactivated: true });
+  return NextResponse.json({ success: true, deleted: true });
 }
