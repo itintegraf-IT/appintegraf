@@ -136,29 +136,41 @@
   --mj-field-action: #0054B3;
 }
 
-/* ---------- Základní pravidla v rozsahu modulu ---------- */
+/*
+ * ---------- Základní pravidla v rozsahu modulu ----------
+ * Tištěné protokoly (.equipment-protocol-print, protokol/protocol-print.css) leží pod layoutem modulu,
+ * ale jejich vzhled se nesmí změnit (na obrazovce ani v tisku). Proto:
+ * - pravidla pro potomky mají :not(.equipment-protocol-print *),
+ * - pozadí obalu se vynechá na stránce, která list obsahuje (:has; prohlížeč bez :has pravidlo zahodí,
+ *   obal pak zůstane bez pozadí jako dřív),
+ * - na obalu zůstávají jen dědičné color a font-family; list si obě vlastnosti nastavuje sám
+ *   (font-family "DejaVu Sans", color #111), takže do něj nepropadnou.
+ * Bloky tokenů výše nastavují jen vlastní proměnné a color-scheme (ten je shodný s <html> od next-themes),
+ * samy o sobě nic nevykreslí. Kontrolu dělá _theme/theme.test.ts.
+ */
 [data-module="majetek"] {
   color: var(--mj-ink);
-  background-color: var(--mj-surface);
   font-family: var(--mj-font-body);
 }
 
+[data-module="majetek"]:not(:has(.equipment-protocol-print)) {
+  background-color: var(--mj-surface);
+}
+
 /* Barva textu se dědí jako hotová hodnota z obalu, terénní prvek ji proto musí nastavit znovu. */
-[data-module-variant="teren"] {
+[data-module-variant="teren"]:not(.equipment-protocol-print *) {
   color: var(--mj-ink);
   background-color: var(--mj-surface);
 }
 
 /* Raleway kreslí ve výchozím stavu skákavé (old-style) číslice, nadpisy proto zapínají lining-nums. */
-[data-module="majetek"] h1,
-[data-module="majetek"] h2,
-[data-module="majetek"] h3 {
+[data-module="majetek"] :is(h1, h2, h3):not(.equipment-protocol-print *) {
   font-family: var(--mj-font-heading);
   font-variant-numeric: lining-nums;
 }
 
 /* Fokus z klávesnice: 2px linka s odsazením, barva --mj-focus (nikdy červená). */
-[data-module="majetek"] :focus-visible {
+[data-module="majetek"] :focus-visible:not(.equipment-protocol-print, .equipment-protocol-print *) {
   outline: 2px solid var(--mj-focus);
   outline-offset: 2px;
 }

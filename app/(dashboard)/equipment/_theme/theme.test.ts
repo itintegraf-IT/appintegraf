@@ -16,10 +16,15 @@ const THEME_DIR = __dirname;
 const CSS_PATH = path.join(THEME_DIR, "majetek-theme.css");
 const FONTS_TS_PATH = path.join(THEME_DIR, "fonts.ts");
 const LAYOUT_PATH = path.join(THEME_DIR, "..", "layout.tsx");
+const PRINT_CSS_PATH = path.join(THEME_DIR, "..", "protokol", "protocol-print.css");
 
 const LIGHT = '[data-module="majetek"]';
 const DARK = '.dark [data-module="majetek"]';
 const TEREN = '[data-module-variant="teren"]';
+/** Tištěný protokol (protokol/protocol-print.css): téma ho nesmí měnit na obrazovce ani v tisku. */
+const PRINT = ".equipment-protocol-print";
+const NOT_IN_PRINT = /:not\((\.equipment-protocol-print, )?\.equipment-protocol-print \*\)/;
+const NOT_HAS_PRINT = ":not(:has(.equipment-protocol-print))";
 
 /** Hodnoty z `project/tokens.json` design systému Integraf: [světlá, tmavá]. */
 const COLOR_TOKENS: Record<string, [string, string]> = {
@@ -67,6 +72,36 @@ function stripComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
+/** Rozdělí seznam selektorů podle čárek mimo závorky (`:is(h1, h2)` zůstane celý). */
+function splitSelectors(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of list) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) {
+      out.push(current);
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  out.push(current);
+  return out;
+}
+
+/** Selektor bez obsahu závorek a hranatých závorek: zůstanou jen kombinátory nejvyšší úrovně. */
+function topLevel(selector: string): string {
+  let out = selector.replace(/\[[^\]]*\]/g, "[]");
+  let prev = "";
+  while (prev !== out) {
+    prev = out;
+    out = out.replace(/\([^()]*\)/g, "");
+  }
+  return out;
+}
+
 /** Jednoduchý parser plochého CSS (soubor tématu nepoužívá vnořené at-rules). */
 function parseRules(css: string): Rule[] {
   const rules: Rule[] = [];
@@ -75,8 +110,7 @@ function parseRules(css: string): Rule[] {
   let index = 0;
   while ((m = re.exec(stripComments(css))) !== null) {
     rules.push({
-      selectors: m[1]
-        .split(",")
+      selectors: splitSelectors(m[1])
         .map((s) => s.replace(/\s+/g, " ").trim())
         .filter(Boolean),
       body: m[2],
@@ -114,10 +148,23 @@ function compareSpecificity(a: [number, number, number], b: [number, number, num
   return 0;
 }
 
-function findRule(rules: Rule[], selector: string): Rule {
-  const rule = rules.find((r) => r.selectors.length === 1 && r.selectors[0] === selector);
-  if (!rule) throw new Error(`Chybí blok se selektorem ${selector}`);
+/** Blok tokenů se pozná podle obsahu (definuje --mj-surface), ne podle pořadí v souboru. */
+function findTokenBlock(rules: Rule[], selector: string): Rule {
+  const rule = rules.find(
+    (r) => r.selectors.length === 1 && r.selectors[0] === selector && declarations(r.body).has("--mj-surface"),
+  );
+  if (!rule) throw new Error(`Chybí blok tokenů se selektorem ${selector}`);
   return rule;
+}
+
+/** Pravidlo jen s vlastními proměnnými (a color-scheme) samo nic nevykreslí. */
+function isTokenOnly(rule: Rule): boolean {
+  return [...declarations(rule.body).keys()].every((p) => p.startsWith("--") || p === "color-scheme");
+}
+
+/** Pravidlo pro samotný obal modulu (ne pro potomky). */
+function isWrapperLevel(selector: string): boolean {
+  return /^(\.dark )?\[data-module="majetek"\](:not\(:has\(\.equipment-protocol-print\)\))?$/.test(selector);
 }
 
 function listFiles(dir: string): string[] {
@@ -144,6 +191,8 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
           allowed.some((prefix) => sel.startsWith(prefix)),
           `selektor mimo rozsah modulu: ${sel}`,
         ).toBe(true);
+        // sourozenecké kombinátory by mohly zasáhnout prvky vedle obalu, tedy mimo modul
+        expect(topLevel(sel), `selektor se sourozeneckým kombinátorem: ${sel}`).not.toMatch(/[~+]/);
       }
     }
   });
@@ -157,7 +206,7 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
   });
 
   it("světlý blok definuje všechny tokeny s hodnotami z design systému", () => {
-    const light = declarations(findRule(rules, LIGHT).body);
+    const light = declarations(findTokenBlock(rules, LIGHT).body);
     for (const token of ALL_TOKENS) {
       expect(light.has(token), `světlý blok: chybí ${token}`).toBe(true);
     }
@@ -171,7 +220,7 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
   });
 
   it("tmavý blok definuje všechny tokeny s tmavými hodnotami z design systému", () => {
-    const dark = declarations(findRule(rules, DARK).body);
+    const dark = declarations(findTokenBlock(rules, DARK).body);
     for (const token of ALL_TOKENS) {
       expect(dark.has(token), `tmavý blok: chybí ${token}`).toBe(true);
     }
@@ -185,7 +234,7 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
 
   it("písma se berou z proměnných next/font/local s náhradními rodinami z design systému", () => {
     for (const block of [LIGHT, DARK]) {
-      const decl = declarations(findRule(rules, block).body);
+      const decl = declarations(findTokenBlock(rules, block).body);
       expect(decl.get("--mj-font-heading")).toMatch(/^var\(--mj-font-raleway\), var\(--mj-font-raleway-ext\), /);
       expect(decl.get("--mj-font-body")).toMatch(/^var\(--mj-font-lato\), var\(--mj-font-lato-ext\), /);
     }
@@ -199,14 +248,16 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
       // /q/[code] nese data-module i data-module-variant na stejném prvku
       `${DARK}${TEREN}`,
     ];
-    const terenRule = rules.find((r) => requiredSelectors.every((s) => r.selectors.includes(s)));
+    const terenRule = rules.find(
+      (r) => requiredSelectors.every((s) => r.selectors.includes(s)) && declarations(r.body).has("--mj-surface"),
+    );
 
     it("má blok se selektory pro vnořenou i samostatnou variantu", () => {
       expect(terenRule, `chybí blok se selektory: ${requiredSelectors.join(", ")}`).toBeDefined();
     });
 
     it("v tmavém režimu přebije tmavý blok (vyšší specificita a pozdější pořadí)", () => {
-      const darkRule = findRule(rules, DARK);
+      const darkRule = findTokenBlock(rules, DARK);
       const darkSpec = specificity(DARK);
       for (const sel of [`${DARK} ${TEREN}`, `${DARK}${TEREN}`]) {
         expect(compareSpecificity(specificity(sel), darkSpec), sel).toBeGreaterThan(0);
@@ -231,7 +282,7 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
       expect(decl.get("color-scheme")).toBe("light");
       const base = rules.find(
         (r) =>
-          r.selectors.includes(TEREN) &&
+          r.selectors.some((sel) => sel.startsWith(TEREN) && NOT_IN_PRINT.test(sel)) &&
           declarations(r.body).get("color") === "var(--mj-ink)" &&
           declarations(r.body).get("background-color") === "var(--mj-surface)",
       );
@@ -244,23 +295,64 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
       (r) => r.selectors.includes(LIGHT) && declarations(r.body).get("font-family") === "var(--mj-font-body)",
     );
     expect(wrapper, "obal: chybí font-family var(--mj-font-body)").toBeDefined();
-    const wrapperDecl = declarations(wrapper!.body);
-    expect(wrapperDecl.get("color")).toBe("var(--mj-ink)");
-    expect(wrapperDecl.get("background-color")).toBe("var(--mj-surface)");
+    expect(declarations(wrapper!.body).get("color")).toBe("var(--mj-ink)");
+
+    const background = rules.find((r) => r.selectors.includes(`${LIGHT}${NOT_HAS_PRINT}`));
+    expect(background, "obal: chybí pozadí (mimo stránky s tištěným protokolem)").toBeDefined();
+    expect(declarations(background!.body).get("background-color")).toBe("var(--mj-surface)");
 
     const headings = rules.find((r) =>
-      [`${LIGHT} h1`, `${LIGHT} h2`, `${LIGHT} h3`].every((s) => r.selectors.includes(s)),
+      r.selectors.some((sel) => sel.startsWith(`${LIGHT} :is(h1, h2, h3)`)),
     );
     expect(headings, "nadpisy h1–h3: chybí pravidlo").toBeDefined();
     const headingDecl = declarations(headings!.body);
     expect(headingDecl.get("font-family")).toBe("var(--mj-font-heading)");
     expect(headingDecl.get("font-variant-numeric")).toContain("lining-nums");
 
-    const focus = rules.find((r) => r.selectors.includes(`${LIGHT} :focus-visible`));
+    const focus = rules.find((r) => r.selectors.some((sel) => sel.startsWith(`${LIGHT} :focus-visible`)));
     expect(focus, "fokus: chybí pravidlo :focus-visible").toBeDefined();
     const focusDecl = declarations(focus!.body);
     expect(focusDecl.get("outline")).toBe("2px solid var(--mj-focus)");
     expect(focusDecl.get("outline-offset")).toBe("2px");
+  });
+});
+
+describe("tištěný protokol — téma do listu .equipment-protocol-print nezasahuje", () => {
+  const rules = parseRules(existsSync(CSS_PATH) ? readFileSync(CSS_PATH, "utf8") : "");
+  const visualRules = rules.filter((r) => !isTokenOnly(r));
+
+  it("téma obsahuje pravidla, která něco vykreslují (kontrola není prázdná)", () => {
+    expect(visualRules.length).toBeGreaterThan(0);
+  });
+
+  it("každé pravidlo pro potomky nebo terénní prvky vynechává tištěný list", () => {
+    for (const rule of visualRules) {
+      for (const sel of rule.selectors) {
+        if (isWrapperLevel(sel)) continue;
+        expect(NOT_IN_PRINT.test(sel), `selektor nevynechává ${PRINT}: ${sel}`).toBe(true);
+      }
+    }
+  });
+
+  it("obal nastavuje jen dědičné color a font-family; ostatní vlastnosti vynechá na stránce s listem", () => {
+    for (const rule of visualRules) {
+      for (const sel of rule.selectors.filter(isWrapperLevel)) {
+        if (sel.endsWith(NOT_HAS_PRINT)) continue;
+        for (const prop of declarations(rule.body).keys()) {
+          if (prop.startsWith("--") || prop === "color-scheme") continue;
+          expect(["color", "font-family"], `${sel} { ${prop} } by se propsalo do listu`).toContain(prop);
+        }
+      }
+    }
+  });
+
+  it("list si color a font-family nastavuje sám, takže dědičné hodnoty z obalu do něj nepropadnou", () => {
+    const printRules = parseRules(readFileSync(PRINT_CSS_PATH, "utf8"));
+    const sheet = printRules.find((r) => r.selectors.length === 1 && r.selectors[0] === PRINT);
+    expect(sheet, `${PRINT} { … } v protocol-print.css`).toBeDefined();
+    const decl = declarations(sheet!.body);
+    expect(decl.get("font-family")).toContain("DejaVu Sans");
+    expect(decl.has("color")).toBe(true);
   });
 });
 
