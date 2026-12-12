@@ -451,3 +451,378 @@ test.describe("DateInput", () => {
     expectFocusRing(await outlineOf(field(page)));
   });
 });
+
+test.describe("Snímky", () => {
+  /**
+   * Snímkovací běh pro vizuální ověření redesignu (po každé vlně ho controller ukáže Vojtovi).
+   *
+   *   MAJETEK_SNIMKY_DIR=/cesta/mimo/repozitar MAJETEK_SNIMKY_VLNA=0 PLAYWRIGHT_BASE_URL=… \
+   *     MAJETEK_E2E_USER=… MAJETEK_E2E_PASS=… npx playwright test e2e/majetek-ui.spec.ts -g "snímky modulu"
+   *
+   * - `MAJETEK_SNIMKY_DIR` je povinný; bez něj se blok přeskočí (běžný e2e běh zůstane rychlý). Složka musí
+   *   ležet mimo repozitář: snímky ukazují data z kopie DB a repozitář je veřejný.
+   * - `MAJETEK_SNIMKY_VLNA` (0–3, výchozí 0) vybere trasy s vlnou ≤ N podle mapy stránek; `0` = všechny trasy
+   *   (ve vlně 0 má nové téma už každá stránka modulu).
+   * - Výstup: `<dir>/<vlna>/<trasa>-<svetly|tmavy>-<1366|1920|390>.png`, celé stránky (`fullPage`).
+   *   Každá trasa světle i tmavě na 1366 a 1920; terénní trasy navíc na 390, jen světle.
+   * - Kontrolní snímek `/vyroba` (světle i tmavě) ukazuje, že se jiný modul nezměnil.
+   * - Ověří, že `[data-module="majetek"]` je na každé trase modulu a na `/vyroba` není (měkké ověření,
+   *   aby vznikly všechny snímky; test pak selže souhrnně).
+   * - Id do dynamických tras se berou za běhu z aplikace (první odkaz seznamu, detail, API pro čtení).
+   *   Když data chybí, trasa se přeskočí s důvodem v logu. Test nic nezakládá ani nemění.
+   * - Režim přes uložené téma next-themes (klíč `integraf-theme`) a `colorScheme` kontextu; `window.print`
+   *   je v testu vypnutý (protokoly se po načtení samy tisknou).
+   */
+  test.skip(!process.env.MAJETEK_SNIMKY_DIR, "Snímky jen s MAJETEK_SNIMKY_DIR (složka mimo repozitář).");
+
+  type Tema = "light" | "dark";
+  const TEMA_NAZEV: Record<Tema, string> = { light: "svetly", dark: "tmavy" };
+  const SIRKY = [
+    { width: 1366, height: 768 },
+    { width: 1920, height: 1080 },
+  ] as const;
+  const SIRKA_TEREN = { width: 390, height: 844 } as const;
+
+  /** Id pro dynamické trasy, zjištěná za běhu z aplikace. */
+  type Ids = {
+    itemId?: number;
+    /** QR kód položky `qrItemId` (/q/<kód> přesměruje na její kartu). */
+    qrCode?: string;
+    qrItemId?: number;
+    roomId?: number;
+    campaignId?: number;
+    /** Inventura skupiny z inventarizace (jen takovou stránka inventura/[id] zobrazí). */
+    inventoryId?: number;
+    predaniHref?: string;
+    vraceniHref?: string;
+    presunMistnostiHref?: string;
+  };
+
+  type Trasa = {
+    /** Název souboru snímku. */
+    slug: string;
+    /** Vlna redesignu podle mapy stránek. */
+    vlna: 1 | 2 | 3;
+    /** Terénní obrazovka: navíc snímek na 390 px, jen světle. */
+    teren?: boolean;
+    /** Adresa; `null` = data chybí a trasa se přeskočí s důvodem `chybi`. */
+    url: string | ((ids: Ids) => string | null);
+    chybi?: string;
+    /** Očekávaná cesta po načtení (výchozí = cesta z `url`); jiná cesta = přesměrování, trasa se přeskočí. */
+    cesta?: (ids: Ids) => string;
+  };
+
+  const SETTINGS_SUB = ["numbering", "categories", "labels", "notifications", "access", "ceny", "prevzeti", "data-prep", "qr-pool"];
+
+  /** Trasy modulu podle mapy stránek (common-context.md, „Mapa stránek“). */
+  const ROUTES: Trasa[] = [
+    // Vlna 1 — denní práce
+    { slug: "equipment", vlna: 1, url: "/equipment" },
+    { slug: "equipment-vse", vlna: 1, url: "/equipment?scope=all" },
+    { slug: "equipment-pozadavky", vlna: 1, url: "/equipment?tab=requests" },
+    { slug: "equipment-skladem", vlna: 1, url: "/equipment?scope=all&no_holder=1" },
+    { slug: "equipment-id", vlna: 1, url: (ids) => (ids.itemId ? `/equipment/${ids.itemId}` : null), chybi: "žádná položka v seznamu" },
+    { slug: "equipment-add", vlna: 1, url: "/equipment/add" },
+    {
+      slug: "equipment-id-edit",
+      vlna: 1,
+      url: (ids) => (ids.itemId ? `/equipment/${ids.itemId}/edit` : null),
+      chybi: "žádná položka v seznamu",
+    },
+    { slug: "equipment-rooms", vlna: 1, url: "/equipment/rooms" },
+    {
+      slug: "equipment-rooms-id",
+      vlna: 1,
+      url: (ids) => (ids.roomId ? `/equipment/rooms/${ids.roomId}` : null),
+      chybi: "žádná místnost v seznamu místností",
+    },
+    { slug: "equipment-plan", vlna: 1, url: "/equipment/plan" },
+    // Vlna 2 — pohyby a inventura
+    { slug: "equipment-prirazeni", vlna: 2, url: "/equipment/prirazeni" },
+    { slug: "equipment-presun", vlna: 2, teren: true, url: "/equipment/presun" },
+    { slug: "equipment-scan", vlna: 2, teren: true, url: "/equipment/scan" },
+    {
+      slug: "q-code",
+      vlna: 2,
+      teren: true,
+      url: (ids) => (ids.qrCode ? `/q/${encodeURIComponent(ids.qrCode)}` : null),
+      chybi: "žádná položka s QR kódem",
+      // QR kód položky otevře její kartu (decideQrLanding → redirect na /equipment/<id>).
+      cesta: (ids) => `/equipment/${ids.qrItemId}`,
+    },
+    {
+      slug: "equipment-protokol-predani",
+      vlna: 2,
+      url: (ids) => ids.predaniHref ?? null,
+      chybi: "na stránce Přiřazení není žádný předávací protokol",
+    },
+    {
+      slug: "equipment-protokol-vraceni",
+      vlna: 2,
+      url: (ids) => ids.vraceniHref ?? null,
+      chybi: "na stránce Přiřazení není žádný protokol o vrácení",
+    },
+    {
+      slug: "equipment-protokol-presun-mistnosti",
+      vlna: 2,
+      url: (ids) => ids.presunMistnostiHref ?? null,
+      chybi: "žádná z prvních položek nemá přesun s protokolem",
+    },
+    { slug: "equipment-inventura", vlna: 2, url: "/equipment/inventura" },
+    {
+      slug: "equipment-inventura-id",
+      vlna: 2,
+      // Terénní jsou jen panely InventoryFieldClient a RoomsPanel; ty tvoří celou stránku inventury skupiny.
+      teren: true,
+      url: (ids) => (ids.inventoryId ? `/equipment/inventura/${ids.inventoryId}` : null),
+      chybi: "žádná inventura skupiny z inventarizace",
+    },
+    { slug: "equipment-inventarizace", vlna: 2, url: "/equipment/inventarizace" },
+    {
+      slug: "equipment-inventarizace-id",
+      vlna: 2,
+      url: (ids) => (ids.campaignId ? `/equipment/inventarizace/${ids.campaignId}` : null),
+      chybi: "žádná inventarizace v seznamu",
+    },
+    // Vlna 3 — nastavení, import, reporty, veřejná stránka
+    { slug: "equipment-settings", vlna: 3, url: "/equipment/settings" },
+    ...SETTINGS_SUB.map((sub): Trasa => ({ slug: `equipment-settings-${sub}`, vlna: 3, url: `/equipment/settings/${sub}` })),
+    { slug: "equipment-import", vlna: 3, url: "/equipment/import" },
+    { slug: "equipment-reporty", vlna: 3, url: "/equipment/reporty" },
+    { slug: "public-equipment-request", vlna: 3, url: "/public/equipment-request" },
+  ];
+
+  /** Kontrolní trasa jiného modulu: nesmí nést obal Majetku. */
+  const KONTROLA = { slug: "kontrola-vyroba", url: "/vyroba" } as const;
+
+  const log = (msg: string) => console.log(`[snímky] ${msg}`);
+
+  /** Leží `file` v `root` (nebo je to přímo `root`)? Symlinky se rozbalí, pokud cesta už existuje. */
+  function lieInside(file: string, root: string): boolean {
+    const real = (p: string) => {
+      // Nejbližší existující předek přes realpath, zbytek cesty se připojí.
+      let head = path.resolve(p);
+      const tail: string[] = [];
+      while (!fs.existsSync(head) && path.dirname(head) !== head) {
+        tail.unshift(path.basename(head));
+        head = path.dirname(head);
+      }
+      return path.join(fs.existsSync(head) ? fs.realpathSync(head) : head, ...tail);
+    };
+    const f = real(file);
+    const r = real(root);
+    return f === r || f.startsWith(r + path.sep);
+  }
+
+  /** Složka snímků z MAJETEK_SNIMKY_DIR; odmítne cestu v repozitáři (worktree) i v hlavní složce aplikace. */
+  function snimkyDir(): string {
+    const dir = path.resolve(process.env.MAJETEK_SNIMKY_DIR ?? "");
+    const zakazane = [path.resolve(__dirname, ".."), path.join(os.homedir(), "Desktop", "IG", "appintegraf")];
+    for (const root of zakazane) {
+      if (lieInside(dir, root)) throw new Error(`MAJETEK_SNIMKY_DIR nesmí ležet v repozitáři (${root}).`);
+    }
+    return dir;
+  }
+
+  /** MAJETEK_SNIMKY_VLNA: celé číslo 0–3, výchozí 0. */
+  function snimkyVlna(): number {
+    const raw = process.env.MAJETEK_SNIMKY_VLNA ?? "0";
+    const n = Number(raw);
+    if (!/^[0-3]$/.test(raw.trim()) || !Number.isInteger(n)) {
+      throw new Error(`MAJETEK_SNIMKY_VLNA musí být 0–3 (je „${raw}“).`);
+    }
+    return n;
+  }
+
+  /** Trasy s vlnou ≤ N; N = 0 znamená všechny trasy. */
+  const vybratTrasy = (n: number) => (n === 0 ? ROUTES : ROUTES.filter((r) => r.vlna <= n));
+
+  /** Počká na klid sítě, písma a dva snímky vykreslení (po načtení i po změně šířky). */
+  async function ustalit(page: Page): Promise<void> {
+    try {
+      await page.waitForLoadState("networkidle", { timeout: 15_000 });
+    } catch {
+      log(`${new URL(page.url()).pathname}: síť se do 15 s neuklidnila, snímek se pořídí i tak`);
+    }
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+  }
+
+  /** Kontext s uloženou session a daným režimem. */
+  async function kontextSTematem(browser: Browser, baseURL: string, storageState: string, tema: Tema) {
+    const context = await browser.newContext({ baseURL, storageState, colorScheme: tema, viewport: SIRKY[0] });
+    await context.addInitScript((t) => {
+      try {
+        window.localStorage.setItem("integraf-theme", t);
+      } catch {
+        // about:blank a podobné stránky localStorage nemají.
+      }
+      // Protokoly volají po načtení window.print(); v testu se nic netiskne.
+      window.print = () => {};
+    }, tema);
+    return context;
+  }
+
+  /** Odkazy (cesta + query) na stránce `url`, které odpovídají vzoru; bez duplicit, v pořadí na stránce. */
+  async function odkazy(page: Page, url: string, vzor: RegExp): Promise<string[]> {
+    await page.goto(url);
+    await ustalit(page);
+    const hrefs = await page.locator("a[href]").evaluateAll((links) =>
+      links.map((a) => {
+        const u = new URL((a as HTMLAnchorElement).href, window.location.href);
+        return u.origin === window.location.origin ? u.pathname + u.search : "";
+      }),
+    );
+    return Array.from(new Set(hrefs.filter((h) => vzor.test(h))));
+  }
+
+  const idZ = (href: string | undefined) => (href ? Number(href.match(/(\d+)$/)?.[1]) : undefined);
+
+  /** Zjistí id pro dynamické trasy jen čtením (seznamy, detail, GET API). */
+  async function zjistitIds(page: Page, potreba: Set<string>): Promise<Ids> {
+    const ids: Ids = {};
+    const chce = (...slugs: string[]) => slugs.some((s) => potreba.has(s));
+
+    if (chce("equipment-id", "equipment-id-edit", "q-code", "equipment-protokol-presun-mistnosti")) {
+      let polozky = await odkazy(page, "/equipment?scope=all", /^\/equipment\/\d+$/);
+      if (polozky.length === 0) polozky = await odkazy(page, "/equipment", /^\/equipment\/\d+$/);
+      ids.itemId = idZ(polozky[0]);
+      // QR kód a přesun s protokolem: projít prvních pár položek přes GET /api/equipment/<id>.
+      for (const href of polozky.slice(0, 15)) {
+        if (ids.qrCode && ids.presunMistnostiHref) break;
+        const id = idZ(href)!;
+        const res = await page.request.get(`/api/equipment/${id}`);
+        if (!res.ok()) continue;
+        const item = (await res.json()) as { qr_code?: string | null; location_history?: unknown[] };
+        if (!ids.qrCode && item.qr_code) {
+          ids.qrCode = item.qr_code;
+          ids.qrItemId = id;
+        }
+        if (!ids.presunMistnostiHref && chce("equipment-protokol-presun-mistnosti") && (item.location_history?.length ?? 0) > 0) {
+          const protokoly = await odkazy(page, href, /^\/equipment\/protokol\/presun-mistnosti\?historyId=\d+$/);
+          ids.presunMistnostiHref = protokoly[0];
+        }
+      }
+    }
+
+    if (chce("equipment-rooms-id")) {
+      ids.roomId = idZ((await odkazy(page, "/equipment/rooms", /^\/equipment\/rooms\/\d+$/))[0]);
+    }
+
+    if (chce("equipment-protokol-predani", "equipment-protokol-vraceni")) {
+      const protokoly = await odkazy(page, "/equipment/prirazeni", /^\/equipment\/protokol\/(predani|vraceni)\?assignmentId=\d+$/);
+      ids.predaniHref = protokoly.find((h) => h.includes("/predani?"));
+      ids.vraceniHref = protokoly.find((h) => h.includes("/vraceni?"));
+    }
+
+    if (chce("equipment-inventarizace-id", "equipment-inventura-id")) {
+      const kampane = await odkazy(page, "/equipment/inventarizace", /^\/equipment\/inventarizace\/\d+$/);
+      ids.campaignId = idZ(kampane[0]);
+      if (chce("equipment-inventura-id")) {
+        // Nejdřív „Moje inventury“, pak inventury skupin v prvních inventarizacích (nejnovější první).
+        let inventury = await odkazy(page, "/equipment/inventura", /^\/equipment\/inventura\/\d+$/);
+        for (const kampan of kampane.slice(0, 5)) {
+          if (inventury.length > 0) break;
+          inventury = await odkazy(page, kampan, /^\/equipment\/inventura\/\d+$/);
+        }
+        ids.inventoryId = idZ(inventury[0]);
+      }
+    }
+
+    log(`zjištěná id: ${JSON.stringify(ids)}`);
+    return ids;
+  }
+
+  test("snímky modulu", async ({ browser, majetekSession }, testInfo) => {
+    test.setTimeout(45 * 60_000);
+    const dir = snimkyDir();
+    const vlna = snimkyVlna();
+    const outDir = path.join(dir, String(vlna));
+    fs.mkdirSync(outDir, { recursive: true });
+    const baseURL = testInfo.project.use.baseURL ?? "http://localhost:3000";
+    const trasy = vybratTrasy(vlna);
+    log(`vlna ${vlna}: ${trasy.length} tras + kontrola /vyroba → ${outDir}`);
+
+    let ids: Ids = {};
+    const preskocene: string[] = [];
+    let pocet = 0;
+
+    /** Načte trasu; vrátí false, když stránka přesměrovala jinam (trasa se přeskočí). */
+    const nacist = async (page: Page, slug: string, url: string, cesta: string): Promise<boolean> => {
+      // Načíst vždy na první šířce (po terénním snímku na 390 by se stránka vykreslila úzká a pak roztahovala).
+      await page.setViewportSize(SIRKY[0]);
+      const response = await page.goto(url);
+      await ustalit(page);
+      const konec = new URL(page.url()).pathname;
+      if (konec.startsWith("/login")) throw new Error(`${slug}: session propadla (přesměrování na /login).`);
+      if (konec !== cesta) {
+        log(`${slug}: přeskočeno, ${url} přesměrovalo na ${konec} (čekáno ${cesta}; oprávnění nebo data)`);
+        preskocene.push(`${slug} (přesměrování na ${konec})`);
+        return false;
+      }
+      expect.soft(response?.status() ?? 0, `${slug}: HTTP stav ${url}`).toBeLessThan(400);
+      return true;
+    };
+
+    const vyfotit = async (page: Page, slug: string, tema: Tema, sirka: { width: number; height: number }) => {
+      await page.setViewportSize(sirka);
+      await ustalit(page);
+      await page.screenshot({
+        path: path.join(outDir, `${slug}-${TEMA_NAZEV[tema]}-${sirka.width}.png`),
+        fullPage: true,
+        animations: "disabled",
+      });
+      pocet++;
+    };
+
+    for (const tema of ["light", "dark"] as const) {
+      const context = await kontextSTematem(browser, baseURL, majetekSession, tema);
+      try {
+        const page = await context.newPage();
+        if (tema === "light") ids = await zjistitIds(page, new Set(trasy.map((t) => t.slug)));
+
+        const overitTema = async () => {
+          if (tema === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+          else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+        };
+
+        for (const trasa of trasy) {
+          const url = typeof trasa.url === "string" ? trasa.url : trasa.url(ids);
+          if (url === null) {
+            if (tema === "light") {
+              log(`${trasa.slug}: přeskočeno, ${trasa.chybi ?? "chybí data"}`);
+              preskocene.push(`${trasa.slug} (${trasa.chybi ?? "chybí data"})`);
+            }
+            continue;
+          }
+          const cesta = trasa.cesta ? trasa.cesta(ids) : new URL(url, baseURL).pathname;
+          await test.step(`${trasa.slug} ${TEMA_NAZEV[tema]}`, async () => {
+            if (!(await nacist(page, trasa.slug, url, cesta))) return;
+            await overitTema();
+            await expect
+              .soft(page.locator('[data-module="majetek"]'), `${trasa.slug}: obal modulu [data-module="majetek"]`)
+              .not.toHaveCount(0);
+            for (const sirka of SIRKY) await vyfotit(page, trasa.slug, tema, sirka);
+            if (trasa.teren && tema === "light") await vyfotit(page, trasa.slug, tema, SIRKA_TEREN);
+          });
+        }
+
+        await test.step(`${KONTROLA.slug} ${TEMA_NAZEV[tema]}`, async () => {
+          if (!(await nacist(page, KONTROLA.slug, KONTROLA.url, KONTROLA.url))) return;
+          await overitTema();
+          await expect
+            .soft(page.locator('[data-module="majetek"]'), `${KONTROLA.slug}: jiný modul nesmí mít obal Majetku`)
+            .toHaveCount(0);
+          for (const sirka of SIRKY) await vyfotit(page, KONTROLA.slug, tema, sirka);
+        });
+      } finally {
+        await context.close();
+      }
+    }
+
+    log(`hotovo: ${pocet} snímků v ${outDir}`);
+    if (preskocene.length > 0) log(`přeskočeno (${preskocene.length}): ${Array.from(new Set(preskocene)).join("; ")}`);
+  });
+});
