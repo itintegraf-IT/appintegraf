@@ -30,8 +30,14 @@ export function lieInside(file: string, root: string): boolean {
   return f === r || f.startsWith(r + path.sep);
 }
 
-/** Složka snímků: vrátí absolutní cestu, nebo vyhodí chybu, když leží v některém zakázaném kořeni. */
+/**
+ * Složka snímků: vrátí absolutní cestu, nebo vyhodí chybu, když je prázdná (jen mezery) nebo leží v některém
+ * zakázaném kořeni. Prázdná cesta by se jinak tiše vzala jako aktuální složka (`path.resolve("")` = cwd).
+ */
 export function overitSnimkyDir(dir: string, zakazane: readonly string[]): string {
+  if (dir.trim() === "") {
+    throw new Error("MAJETEK_SNIMKY_DIR je prázdná; zadejte cestu ke složce snímků mimo repozitář.");
+  }
   const resolved = path.resolve(dir);
   for (const root of zakazane) {
     if (lieInside(resolved, root)) throw new Error(`MAJETEK_SNIMKY_DIR nesmí ležet v repozitáři (${root}).`);
@@ -65,9 +71,9 @@ export function pripravitSlozkuVlny(dir: string, vlna: number, zakazane: readonl
 
 /**
  * Smaže staré snímky: jen běžné soubory `*.png` přímo ve složce (ne podsložky, ne jiné soubory, ne symlinky).
- * Volat jen se složkou z `pripravitSlozkuVlny`. Vrátí počet smazaných.
+ * Interní: volá ji jen `vycistitSlozkuVlny` se složkou z `pripravitSlozkuVlny`. Vrátí počet smazaných.
  */
-export function smazatStarePng(outDir: string): number {
+function smazatStarePng(outDir: string): number {
   let smazano = 0;
   for (const entry of fs.readdirSync(outDir, { withFileTypes: true })) {
     if (entry.isFile() && entry.name.toLowerCase().endsWith(".png")) {

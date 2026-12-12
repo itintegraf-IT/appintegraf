@@ -479,7 +479,8 @@ test.describe("Snímky", () => {
    * - Režim přes uložené téma next-themes (klíč `integraf-theme`) a `colorScheme` kontextu; `window.print`
    *   je v testu vypnutý (protokoly se po načtení samy tisknou).
    */
-  test.skip(!process.env.MAJETEK_SNIMKY_DIR, "Snímky jen s MAJETEK_SNIMKY_DIR (složka mimo repozitář).");
+  // Přeskočí se jen nenastavená proměnná; prázdná nebo jen mezery je chyba (test ji odmítne, nic nesmaže).
+  test.skip(process.env.MAJETEK_SNIMKY_DIR === undefined, "Snímky jen s MAJETEK_SNIMKY_DIR (složka mimo repozitář).");
 
   type Tema = "light" | "dark";
   const TEMA_NAZEV: Record<Tema, string> = { light: "svetly", dark: "tmavy" };
@@ -767,7 +768,11 @@ test.describe("Snímky", () => {
     // Kontrola MAJETEK_SNIMKY_DIR, založení a ověření podsložky vlny (ne symlink, skutečná cesta = <dir>/<vlna>,
     // mimo repozitář) a teprve pak smazání starých PNG jen v ní, aby přeskočená trasa nenechala starý snímek.
     // Při jakékoli neshodě vyhodí chybu a nic nesmaže (lib/e2e/snimky-cesta.ts, test vedle).
-    const { outDir, smazano } = vycistitSlozkuVlny(process.env.MAJETEK_SNIMKY_DIR ?? "", vlna, ZAKAZANE_KORENY);
+    const snimkyDir = process.env.MAJETEK_SNIMKY_DIR ?? "";
+    if (snimkyDir.trim() === "") {
+      throw new Error("MAJETEK_SNIMKY_DIR je prázdná; zadejte cestu ke složce snímků mimo repozitář.");
+    }
+    const { outDir, smazano } = vycistitSlozkuVlny(snimkyDir, vlna, ZAKAZANE_KORENY);
     if (smazano > 0) log(`smazáno ${smazano} starých snímků v ${outDir}`);
     const baseURL = testInfo.project.use.baseURL ?? "http://localhost:3000";
     const trasy = vybratTrasy(vlna);

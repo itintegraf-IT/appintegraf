@@ -100,6 +100,18 @@ describe("pripravitSlozkuVlny a vycistitSlozkuVlny", () => {
     expect(fs.existsSync(path.join(repo, "app", "obrazek.png"))).toBe(true);
   });
 
+  it("prázdná nebo jen mezerová složka snímků se odmítne a nic nezaloží ani nesmaže (ani v aktuální složce)", () => {
+    const cwd = process.cwd();
+    const pred = fs.readdirSync(cwd).sort();
+    for (const dir of ["", "   ", "\t \n"]) {
+      expect(() => vycistitSlozkuVlny(dir, 0, [repo])).toThrow(/MAJETEK_SNIMKY_DIR je prázdná/);
+      expect(() => pripravitSlozkuVlny(dir, 3, [repo])).toThrow(/MAJETEK_SNIMKY_DIR je prázdná/);
+    }
+    expect(fs.readdirSync(cwd).sort()).toEqual(pred);
+    expect(fs.existsSync(path.join(cwd, "0"))).toBe(pred.includes("0"));
+    expect(fs.readdirSync(tmp).sort()).toEqual(["Repo"]);
+  });
+
   it("složka snímků zapsaná jinou velikostí písmen uvnitř kořene se odmítne", () => {
     expect(() => vycistitSlozkuVlny(path.join(tmp, "repo", "snimky"), 0, [repo])).toThrow(/nesmí ležet v repozitáři/);
   });
