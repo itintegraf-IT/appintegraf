@@ -3,7 +3,8 @@ import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Seznam údajů klíč–hodnota (vzor `ig-kv`): vlasové linky mezi řádky, hodnoty s `tabular-nums`,
+ * Seznam údajů klíč–hodnota (vzor `ig-kv`, písmo 14 px jako v artboardu Detail): vlasové linky mezi
+ * řádky, hodnoty s `tabular-nums lining-nums`,
  * dlouhé hodnoty se zalomí kdekoliv (`overflow-wrap: anywhere`), řádek nerozbijí.
  */
 
@@ -22,7 +23,7 @@ export function KeyValue({ rows, className }: KeyValueProps) {
         return (
           <Fragment key={`${row.label}-${i}`}>
             <dt className={cn(line, "pr-4 font-bold")}>{row.label}</dt>
-            <dd className={cn(line, "min-w-0 tabular-nums [overflow-wrap:anywhere]")}>{row.value}</dd>
+            <dd className={cn(line, "min-w-0 tabular-nums lining-nums [overflow-wrap:anywhere]")}>{row.value}</dd>
           </Fragment>
         );
       })}

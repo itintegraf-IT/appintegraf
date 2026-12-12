@@ -40,7 +40,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
 
 const SIZES: Record<ButtonSize, string> = {
   md: "h-9 px-4 text-[14px] leading-5",
-  sm: "h-7 px-3 text-[13px] leading-[18px]",
+  sm: "h-7 px-3 text-[13px] leading-5",
 };
 
 /** Třídy tlačítka; použitelné i pro jiné prvky se vzhledem tlačítka. */

@@ -293,6 +293,21 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
       expect(decl.get("--mj-action-hover")?.toUpperCase()).toBe("#003F87");
     });
 
+    it("--mj-action se v terénu vyhodnotí na #0054B3, mimo terén na #D00016 (světle i tmavě)", () => {
+      /** Dosadí var(--x) z téhož bloku (proměnná je v bloku definovaná, takže se nebere zděděná). */
+      const resolve = (decl: Map<string, string>, name: string, depth = 0): string | undefined => {
+        const value = decl.get(name);
+        const ref = value?.match(/^var\((--[\w-]+)\)$/);
+        if (!ref || depth > 5) return value;
+        return resolve(decl, ref[1], depth + 1);
+      };
+      expect(resolve(declarations(terenRule!.body), "--mj-action")?.toUpperCase()).toBe("#0054B3");
+      for (const block of [LIGHT, DARK]) {
+        const decl = declarations(findTokenBlock(rules, block).body);
+        expect(resolve(decl, "--mj-action")?.toUpperCase(), block).toBe("#D00016");
+      }
+    });
+
     it("sama nastavuje barvu textu a pozadí (dědičná barva z tmavého obalu by zůstala tmavá)", () => {
       const decl = declarations(terenRule!.body);
       expect(decl.get("color-scheme")).toBe("light");

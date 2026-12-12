@@ -75,6 +75,8 @@ describe("Button", () => {
     expect(html(<Button variant="ghost">A</Button>)).toContain("bg-transparent");
     expect(html(<Button variant="danger">A</Button>)).toContain("var(--mj-danger)");
     expect(html(<Button size="sm">A</Button>)).toContain("h-7");
+    // ig-btn--sm mění jen výšku, odsazení a velikost písma; řádkování 20 px zůstává z ig-btn
+    expect(html(<Button size="sm">A</Button>)).toMatch(/\sleading-5(\s|")/);
     expect(html(<Button>A</Button>)).toContain("h-9");
   });
 
@@ -225,6 +227,18 @@ describe("Badge", () => {
     expect(out).toContain("bg-[var(--mj-success)]");
     expect(out).not.toContain("--mj-success-soft");
   });
+
+  it("solid danger („Chybí“ v terénu) je primární červená s bílým textem jako tb-badge--miss", () => {
+    const out = html(
+      <Badge tone="danger" solid>
+        Chybí
+      </Badge>,
+    );
+    expect(out).toContain("bg-[var(--mj-primary)]");
+    expect(out).toContain("text-[var(--mj-on-primary)]");
+    expect(out).not.toContain("--mj-danger");
+    expect(out).toContain("<svg");
+  });
 });
 
 describe("Chip", () => {
@@ -336,6 +350,8 @@ describe("KeyValue", () => {
     expect(out.match(/<dd/g)).toHaveLength(2);
     expect(out.indexOf("Sériové číslo")).toBeLessThan(out.indexOf("Pořizovací cena"));
     expect(out).toContain("tabular-nums");
+    // ig-kv dd: font-variant-numeric tabular-nums lining-nums
+    expect(tagWith(out, "<dd")).toContain("lining-nums");
   });
 });
 
