@@ -1,6 +1,8 @@
 import { auth } from "@/auth";
 import { canAdministerEquipment, canManageRegister } from "@/lib/equipment/access";
 import { EquipmentModuleNav } from "./_components/EquipmentModuleNav";
+import { majetekFontClass } from "./_theme/fonts";
+import "./_theme/majetek-theme.css";
 
 export default async function EquipmentLayout({
   children,
@@ -13,9 +15,9 @@ export default async function EquipmentLayout({
   const canManage = userId > 0 ? await canManageRegister(userId) : false;
 
   return (
-    <>
+    <div data-module="majetek" className={majetekFontClass}>
       <EquipmentModuleNav canAdmin={canAdmin} canManageRegister={canManage} />
       {children}
-    </>
+    </div>
   );
 }

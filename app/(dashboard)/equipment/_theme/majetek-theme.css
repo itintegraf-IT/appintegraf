@@ -1,0 +1,164 @@
+/*
+ * Téma modulu Majetek podle design systému Integraf.
+ *
+ * - Platí jen uvnitř obalu [data-module="majetek"] (app/(dashboard)/equipment/layout.tsx), nic neprosákne
+ *   do jiných modulů. Kontrolu dělá _theme/theme.test.ts.
+ * - Hodnoty jsou z project/tokens.json design systému (světlý a tmavý motiv).
+ * - Tmavý režim se řídí třídou .dark na <html> (next-themes), stejně jako zbytek IGIS.
+ * - Terénní obrazovky (paleta B, data-module-variant="teren") jsou vždy světlé a akce mají modrou #0054B3.
+ * - Písma: proměnné --mj-font-raleway(-ext) a --mj-font-lato(-ext) nastavuje next/font/local (_theme/fonts.ts).
+ */
+
+/* ---------- Světlý motiv (výchozí) ---------- */
+[data-module="majetek"] {
+  color-scheme: light;
+
+  --mj-surface: #FDF9FA;
+  --mj-surface-raised: #FFFFFF;
+  --mj-surface-sunken: #F6F2F3;
+
+  --mj-ink: #231F20;
+  --mj-ink-muted: #666263;
+
+  --mj-line: #E9E5E6;
+  --mj-line-strong: #837F80;
+
+  --mj-primary: #D00016;
+  --mj-primary-hover: #AD0010;
+  --mj-primary-text: #D00016;
+  --mj-on-primary: #FFFFFF;
+  --mj-primary-soft: #FEF4F3;
+
+  --mj-success: #016E30;
+  --mj-success-soft: #EBFAED;
+  --mj-warning: #7E4F04;
+  --mj-warning-soft: #FEF3E7;
+  --mj-danger: #AD0010;
+  --mj-danger-soft: #FEF4F3;
+  --mj-info: #035F97;
+  --mj-info-soft: #EEF6FE;
+
+  --mj-focus: #231F20;
+
+  --mj-radius-sm: 2px;
+  --mj-radius-md: 4px;
+  --mj-radius-lg: 8px;
+
+  --mj-shadow-pop: 0 4px 16px rgba(35, 31, 32, 0.12), 0 1px 3px rgba(35, 31, 32, 0.08);
+
+  --mj-font-heading: var(--mj-font-raleway), var(--mj-font-raleway-ext), "Segoe UI", system-ui, sans-serif;
+  --mj-font-body: var(--mj-font-lato), var(--mj-font-lato-ext), "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* ---------- Tmavý motiv ---------- */
+.dark [data-module="majetek"] {
+  color-scheme: dark;
+
+  --mj-surface: #1A1617;
+  --mj-surface-raised: #231F20;
+  --mj-surface-sunken: #110F0F;
+
+  --mj-ink: #F6F2F3;
+  --mj-ink-muted: #A8A3A4;
+
+  --mj-line: #363233;
+  --mj-line-strong: #837F80;
+
+  --mj-primary: #D00016;
+  --mj-primary-hover: #AD0010;
+  --mj-primary-text: #FE7367;
+  --mj-on-primary: #FFFFFF;
+  --mj-primary-soft: #351C1A;
+
+  --mj-success: #67D283;
+  --mj-success-soft: #15301B;
+  --mj-warning: #EEB154;
+  --mj-warning-soft: #37250E;
+  --mj-danger: #FE8B83;
+  --mj-danger-soft: #431614;
+  --mj-info: #7FBEF3;
+  --mj-info-soft: #112B40;
+
+  --mj-focus: #F6F2F3;
+
+  --mj-radius-sm: 2px;
+  --mj-radius-md: 4px;
+  --mj-radius-lg: 8px;
+
+  --mj-shadow-pop: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
+
+  --mj-font-heading: var(--mj-font-raleway), var(--mj-font-raleway-ext), "Segoe UI", system-ui, sans-serif;
+  --mj-font-body: var(--mj-font-lato), var(--mj-font-lato-ext), "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/*
+ * ---------- Terénní varianta (paleta B), vždy světlá ----------
+ * Selektory s .dark mají vyšší specificitu než tmavý blok a blok je v souboru až za ním, takže
+ * světlé hodnoty vyhrají i v tmavém režimu. Varianta „na stejném prvku“ ([data-module][data-module-variant])
+ * je pro /q/[code], který leží mimo layout modulu a obal si nese sám.
+ */
+.dark [data-module="majetek"] [data-module-variant="teren"],
+.dark [data-module="majetek"][data-module-variant="teren"],
+[data-module="majetek"] [data-module-variant="teren"],
+[data-module-variant="teren"] {
+  color-scheme: light;
+
+  --mj-surface: #FDF9FA;
+  --mj-surface-raised: #FFFFFF;
+  --mj-surface-sunken: #F6F2F3;
+
+  --mj-ink: #231F20;
+  --mj-ink-muted: #666263;
+
+  --mj-line: #E9E5E6;
+  --mj-line-strong: #837F80;
+
+  --mj-primary: #D00016;
+  --mj-primary-hover: #AD0010;
+  --mj-primary-text: #D00016;
+  --mj-on-primary: #FFFFFF;
+  --mj-primary-soft: #FEF4F3;
+
+  --mj-success: #016E30;
+  --mj-success-soft: #EBFAED;
+  --mj-warning: #7E4F04;
+  --mj-warning-soft: #FEF3E7;
+  --mj-danger: #AD0010;
+  --mj-danger-soft: #FEF4F3;
+  --mj-info: #035F97;
+  --mj-info-soft: #EEF6FE;
+
+  --mj-focus: #231F20;
+
+  --mj-shadow-pop: 0 4px 16px rgba(35, 31, 32, 0.12), 0 1px 3px rgba(35, 31, 32, 0.08);
+
+  /* Paleta B: hlavní akce terénu je modrá, červená jen pro „Chybí“. */
+  --mj-field-action: #0054B3;
+}
+
+/* ---------- Základní pravidla v rozsahu modulu ---------- */
+[data-module="majetek"] {
+  color: var(--mj-ink);
+  background-color: var(--mj-surface);
+  font-family: var(--mj-font-body);
+}
+
+/* Barva textu se dědí jako hotová hodnota z obalu, terénní prvek ji proto musí nastavit znovu. */
+[data-module-variant="teren"] {
+  color: var(--mj-ink);
+  background-color: var(--mj-surface);
+}
+
+/* Raleway kreslí ve výchozím stavu skákavé (old-style) číslice, nadpisy proto zapínají lining-nums. */
+[data-module="majetek"] h1,
+[data-module="majetek"] h2,
+[data-module="majetek"] h3 {
+  font-family: var(--mj-font-heading);
+  font-variant-numeric: lining-nums;
+}
+
+/* Fokus z klávesnice: 2px linka s odsazením, barva --mj-focus (nikdy červená). */
+[data-module="majetek"] :focus-visible {
+  outline: 2px solid var(--mj-focus);
+  outline-offset: 2px;
+}

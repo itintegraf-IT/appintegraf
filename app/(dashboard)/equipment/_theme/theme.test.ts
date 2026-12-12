@@ -1,0 +1,340 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
+import path from "path";
+import { describe, expect, it } from "vitest";
+
+/**
+ * Kontrola tématu modulu Majetek (CSS se čte jako text, bez prohlížeče).
+ *
+ * Hlídá:
+ * - že všechna pravidla jsou omezená na modul (nic neprosákne do jiných modulů),
+ * - že světlý i tmavý blok definuje všechny tokeny s hodnotami z design systému Integraf,
+ * - že terénní varianta (paleta B) zůstane světlá i při zapnutém tmavém režimu,
+ * - že téma ani písma nestahují nic z Google Fonts.
+ */
+
+const THEME_DIR = __dirname;
+const CSS_PATH = path.join(THEME_DIR, "majetek-theme.css");
+const FONTS_TS_PATH = path.join(THEME_DIR, "fonts.ts");
+const LAYOUT_PATH = path.join(THEME_DIR, "..", "layout.tsx");
+
+const LIGHT = '[data-module="majetek"]';
+const DARK = '.dark [data-module="majetek"]';
+const TEREN = '[data-module-variant="teren"]';
+
+/** Hodnoty z `project/tokens.json` design systému Integraf: [světlá, tmavá]. */
+const COLOR_TOKENS: Record<string, [string, string]> = {
+  "--mj-surface": ["#FDF9FA", "#1A1617"],
+  "--mj-surface-raised": ["#FFFFFF", "#231F20"],
+  "--mj-surface-sunken": ["#F6F2F3", "#110F0F"],
+  "--mj-ink": ["#231F20", "#F6F2F3"],
+  "--mj-ink-muted": ["#666263", "#A8A3A4"],
+  "--mj-line": ["#E9E5E6", "#363233"],
+  "--mj-line-strong": ["#837F80", "#837F80"],
+  "--mj-primary": ["#D00016", "#D00016"],
+  "--mj-primary-hover": ["#AD0010", "#AD0010"],
+  "--mj-primary-text": ["#D00016", "#FE7367"],
+  "--mj-on-primary": ["#FFFFFF", "#FFFFFF"],
+  "--mj-primary-soft": ["#FEF4F3", "#351C1A"],
+  "--mj-success": ["#016E30", "#67D283"],
+  "--mj-success-soft": ["#EBFAED", "#15301B"],
+  "--mj-warning": ["#7E4F04", "#EEB154"],
+  "--mj-warning-soft": ["#FEF3E7", "#37250E"],
+  "--mj-danger": ["#AD0010", "#FE8B83"],
+  "--mj-danger-soft": ["#FEF4F3", "#431614"],
+  "--mj-info": ["#035F97", "#7FBEF3"],
+  "--mj-info-soft": ["#EEF6FE", "#112B40"],
+  "--mj-focus": ["#231F20", "#F6F2F3"],
+  "--mj-shadow-pop": [
+    "0 4px 16px rgba(35, 31, 32, 0.12), 0 1px 3px rgba(35, 31, 32, 0.08)",
+    "0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35)",
+  ],
+};
+
+/** Tokeny nezávislé na režimu (definované v obou blocích se stejnou hodnotou). */
+const STATIC_TOKENS: Record<string, string> = {
+  "--mj-radius-sm": "2px",
+  "--mj-radius-md": "4px",
+  "--mj-radius-lg": "8px",
+};
+
+const FONT_TOKENS = ["--mj-font-heading", "--mj-font-body"];
+
+const ALL_TOKENS = [...Object.keys(COLOR_TOKENS), ...Object.keys(STATIC_TOKENS), ...FONT_TOKENS];
+
+type Rule = { selectors: string[]; body: string; index: number };
+
+function stripComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+/** Jednoduchý parser plochého CSS (soubor tématu nepoužívá vnořené at-rules). */
+function parseRules(css: string): Rule[] {
+  const rules: Rule[] = [];
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  let m: RegExpExecArray | null;
+  let index = 0;
+  while ((m = re.exec(stripComments(css))) !== null) {
+    rules.push({
+      selectors: m[1]
+        .split(",")
+        .map((s) => s.replace(/\s+/g, " ").trim())
+        .filter(Boolean),
+      body: m[2],
+      index: index++,
+    });
+  }
+  return rules;
+}
+
+function declarations(body: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const part of body.split(";")) {
+    const i = part.indexOf(":");
+    if (i < 0) continue;
+    const prop = part.slice(0, i).trim();
+    const value = part.slice(i + 1).replace(/\s+/g, " ").trim();
+    if (prop) map.set(prop, value);
+  }
+  return map;
+}
+
+/** Specificita selektoru bez pseudo-elementů: [id, třídy/atributy/pseudotřídy, typy]. */
+function specificity(selector: string): [number, number, number] {
+  const ids = (selector.match(/#[\w-]+/g) ?? []).length;
+  const classes =
+    (selector.match(/\.[\w-]+/g) ?? []).length +
+    (selector.match(/\[[^\]]+\]/g) ?? []).length +
+    (selector.match(/:(?!:)[\w-]+/g) ?? []).length;
+  const types = (selector.replace(/\[[^\]]+\]/g, "").match(/(^|[\s>+~])[a-z][\w-]*/gi) ?? []).length;
+  return [ids, classes, types];
+}
+
+function compareSpecificity(a: [number, number, number], b: [number, number, number]): number {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+
+function findRule(rules: Rule[], selector: string): Rule {
+  const rule = rules.find((r) => r.selectors.length === 1 && r.selectors[0] === selector);
+  if (!rule) throw new Error(`Chybí blok se selektorem ${selector}`);
+  return rule;
+}
+
+function listFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    return statSync(full).isDirectory() ? listFiles(full) : [full];
+  });
+}
+
+describe("téma modulu Majetek — majetek-theme.css", () => {
+  const css = existsSync(CSS_PATH) ? readFileSync(CSS_PATH, "utf8") : "";
+  const rules = parseRules(css);
+
+  it("soubor tématu existuje a obsahuje pravidla", () => {
+    expect(existsSync(CSS_PATH)).toBe(true);
+    expect(rules.length).toBeGreaterThan(0);
+  });
+
+  it("každé pravidlo je omezené na modul (žádné globální selektory)", () => {
+    const allowed = [LIGHT, DARK, TEREN];
+    for (const rule of rules) {
+      for (const sel of rule.selectors) {
+        expect(
+          allowed.some((prefix) => sel.startsWith(prefix)),
+          `selektor mimo rozsah modulu: ${sel}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("neobsahuje at-rules s globálním dopadem ani vzdálené importy", () => {
+    const noComments = stripComments(css);
+    expect(noComments).not.toContain("@import url(");
+    expect(noComments).not.toMatch(/@import\b/);
+    expect(noComments).not.toMatch(/@font-face\b/);
+    expect(css).not.toContain("fonts.googleapis");
+  });
+
+  it("světlý blok definuje všechny tokeny s hodnotami z design systému", () => {
+    const light = declarations(findRule(rules, LIGHT).body);
+    for (const token of ALL_TOKENS) {
+      expect(light.has(token), `světlý blok: chybí ${token}`).toBe(true);
+    }
+    for (const [token, [lightValue]] of Object.entries(COLOR_TOKENS)) {
+      expect(light.get(token)?.toUpperCase(), token).toBe(lightValue.toUpperCase());
+    }
+    for (const [token, value] of Object.entries(STATIC_TOKENS)) {
+      expect(light.get(token), token).toBe(value);
+    }
+    expect(light.get("--mj-primary")).toBe("#D00016");
+  });
+
+  it("tmavý blok definuje všechny tokeny s tmavými hodnotami z design systému", () => {
+    const dark = declarations(findRule(rules, DARK).body);
+    for (const token of ALL_TOKENS) {
+      expect(dark.has(token), `tmavý blok: chybí ${token}`).toBe(true);
+    }
+    for (const [token, [, darkValue]] of Object.entries(COLOR_TOKENS)) {
+      expect(dark.get(token)?.toUpperCase(), token).toBe(darkValue.toUpperCase());
+    }
+    for (const [token, value] of Object.entries(STATIC_TOKENS)) {
+      expect(dark.get(token), token).toBe(value);
+    }
+  });
+
+  it("písma se berou z proměnných next/font/local s náhradními rodinami z design systému", () => {
+    for (const block of [LIGHT, DARK]) {
+      const decl = declarations(findRule(rules, block).body);
+      expect(decl.get("--mj-font-heading")).toMatch(/^var\(--mj-font-raleway\), var\(--mj-font-raleway-ext\), /);
+      expect(decl.get("--mj-font-body")).toMatch(/^var\(--mj-font-lato\), var\(--mj-font-lato-ext\), /);
+    }
+  });
+
+  describe("terénní varianta (paleta B)", () => {
+    const requiredSelectors = [
+      `${DARK} ${TEREN}`,
+      `${LIGHT} ${TEREN}`,
+      TEREN,
+      // /q/[code] nese data-module i data-module-variant na stejném prvku
+      `${DARK}${TEREN}`,
+    ];
+    const terenRule = rules.find((r) => requiredSelectors.every((s) => r.selectors.includes(s)));
+
+    it("má blok se selektory pro vnořenou i samostatnou variantu", () => {
+      expect(terenRule, `chybí blok se selektory: ${requiredSelectors.join(", ")}`).toBeDefined();
+    });
+
+    it("v tmavém režimu přebije tmavý blok (vyšší specificita a pozdější pořadí)", () => {
+      const darkRule = findRule(rules, DARK);
+      const darkSpec = specificity(DARK);
+      for (const sel of [`${DARK} ${TEREN}`, `${DARK}${TEREN}`]) {
+        expect(compareSpecificity(specificity(sel), darkSpec), sel).toBeGreaterThan(0);
+      }
+      expect(terenRule!.index).toBeGreaterThan(darkRule.index);
+    });
+
+    it("znovu nastavuje všechny barevné tokeny na světlé hodnoty", () => {
+      const decl = declarations(terenRule!.body);
+      for (const [token, [lightValue]] of Object.entries(COLOR_TOKENS)) {
+        expect(decl.get(token)?.toUpperCase(), token).toBe(lightValue.toUpperCase());
+      }
+    });
+
+    it("přidává modrou akci terénu #0054B3", () => {
+      const decl = declarations(terenRule!.body);
+      expect(decl.get("--mj-field-action")?.toUpperCase()).toBe("#0054B3");
+    });
+
+    it("sama nastavuje barvu textu a pozadí (dědičná barva z tmavého obalu by zůstala tmavá)", () => {
+      const decl = declarations(terenRule!.body);
+      expect(decl.get("color-scheme")).toBe("light");
+      const base = rules.find(
+        (r) =>
+          r.selectors.includes(TEREN) &&
+          declarations(r.body).get("color") === "var(--mj-ink)" &&
+          declarations(r.body).get("background-color") === "var(--mj-surface)",
+      );
+      expect(base, "terén: chybí color/background-color z tokenů").toBeDefined();
+    });
+  });
+
+  it("obsahuje základní pravidla: obal, písmo těla, nadpisy h1–h3 a ne-červený fokus", () => {
+    const wrapper = rules.find(
+      (r) => r.selectors.includes(LIGHT) && declarations(r.body).get("font-family") === "var(--mj-font-body)",
+    );
+    expect(wrapper, "obal: chybí font-family var(--mj-font-body)").toBeDefined();
+    const wrapperDecl = declarations(wrapper!.body);
+    expect(wrapperDecl.get("color")).toBe("var(--mj-ink)");
+    expect(wrapperDecl.get("background-color")).toBe("var(--mj-surface)");
+
+    const headings = rules.find((r) =>
+      [`${LIGHT} h1`, `${LIGHT} h2`, `${LIGHT} h3`].every((s) => r.selectors.includes(s)),
+    );
+    expect(headings, "nadpisy h1–h3: chybí pravidlo").toBeDefined();
+    const headingDecl = declarations(headings!.body);
+    expect(headingDecl.get("font-family")).toBe("var(--mj-font-heading)");
+    expect(headingDecl.get("font-variant-numeric")).toContain("lining-nums");
+
+    const focus = rules.find((r) => r.selectors.includes(`${LIGHT} :focus-visible`));
+    expect(focus, "fokus: chybí pravidlo :focus-visible").toBeDefined();
+    const focusDecl = declarations(focus!.body);
+    expect(focusDecl.get("outline")).toBe("2px solid var(--mj-focus)");
+    expect(focusDecl.get("outline-offset")).toBe("2px");
+  });
+});
+
+describe("písma modulu — fonts.ts a soubory woff2", () => {
+  const FONT_FILES = [
+    "Raleway-700-latin.woff2",
+    "Raleway-700-latin-ext.woff2",
+    "Raleway-800-latin.woff2",
+    "Raleway-800-latin-ext.woff2",
+    "Lato-400-latin.woff2",
+    "Lato-400-latin-ext.woff2",
+    "Lato-700-latin.woff2",
+    "Lato-700-latin-ext.woff2",
+    "Lato-900-latin.woff2",
+    "Lato-900-latin-ext.woff2",
+  ];
+
+  it("všechny soubory woff2 jsou v repozitáři a jsou to skutečné woff2", () => {
+    for (const file of FONT_FILES) {
+      const full = path.join(THEME_DIR, "fonts", file);
+      expect(existsSync(full), file).toBe(true);
+      expect(readFileSync(full).subarray(0, 4).toString("latin1"), file).toBe("wOF2");
+    }
+  });
+
+  it("u písem je licence OFL", () => {
+    const licence = readFileSync(path.join(THEME_DIR, "fonts", "OFL.txt"), "utf8");
+    expect(licence).toContain("SIL OPEN FONT LICENSE Version 1.1");
+    expect(licence).toContain("Raleway");
+    expect(licence).toContain("Lato");
+  });
+
+  it("fonts.ts načítá všechny soubory přes next/font/local a exportuje majetekFontClass", () => {
+    const src = existsSync(FONTS_TS_PATH) ? readFileSync(FONTS_TS_PATH, "utf8") : "";
+    expect(src).toContain('from "next/font/local"');
+    for (const file of FONT_FILES) expect(src, file).toContain(`./fonts/${file}`);
+    for (const v of ["--mj-font-raleway", "--mj-font-raleway-ext", "--mj-font-lato", "--mj-font-lato-ext"]) {
+      expect(src).toContain(`variable: "${v}"`);
+    }
+    // každá podmnožina má svůj unicode-range (latin + latin-ext pro obě rodiny)
+    expect(src.match(/prop: "unicode-range"/g)?.length).toBe(4);
+    expect(src).toMatch(/export const majetekFontClass\s*(:\s*string)?\s*=/);
+  });
+
+  it("téma ani písma modulu nestahují nic z Google Fonts", () => {
+    const self = path.join(THEME_DIR, "theme.test.ts");
+    const textFiles = listFiles(THEME_DIR).filter((f) => f !== self && !f.endsWith(".woff2"));
+    expect(textFiles.length).toBeGreaterThan(0);
+    for (const file of textFiles) {
+      const text = readFileSync(file, "utf8");
+      expect(text, path.relative(THEME_DIR, file)).not.toContain("next/font/google");
+      expect(text, path.relative(THEME_DIR, file)).not.toContain("fonts.googleapis");
+    }
+  });
+});
+
+describe("layout modulu — obal tématu", () => {
+  const src = readFileSync(LAYOUT_PATH, "utf8");
+
+  it("importuje CSS tématu a třídu písem", () => {
+    expect(src).toMatch(/import\s+["']\.\/_theme\/majetek-theme\.css["']/);
+    expect(src).toMatch(/import\s*\{\s*majetekFontClass\s*\}\s*from\s*["']\.\/_theme\/fonts["']/);
+  });
+
+  it("obal data-module=\"majetek\" obsahuje navigaci modulu i obsah stránky", () => {
+    const m = src.match(/<div data-module="majetek" className=\{majetekFontClass\}>([\s\S]*?)<\/div>/);
+    expect(m, "chybí <div data-module=\"majetek\" className={majetekFontClass}>").not.toBeNull();
+    expect(m![1]).toContain("<EquipmentModuleNav");
+    expect(m![1]).toContain("{children}");
+  });
+
+  it("logika oprávnění zůstává beze změny", () => {
+    expect(src).toContain("canAdministerEquipment(userId)");
+    expect(src).toContain("canManageRegister(userId)");
+    expect(src).toContain("canAdmin={canAdmin} canManageRegister={canManage}");
+  });
+});
