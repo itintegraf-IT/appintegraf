@@ -199,11 +199,12 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (loading) return;
-    // Formulář má noValidate: neplatné ručně zapsané datum (DateInput) by se jinak odeslal jako prázdné pole.
-    // checkValidity vyvolá u pole událost invalid → DateInput ukáže hlášku a vezme si fokus.
-    if (!e.currentTarget.checkValidity()) return;
     setBanner("");
     setFieldError(null);
+    // Formulář má noValidate: neplatné ručně zapsané datum (DateInput) by se jinak odeslalo jako prázdné pole.
+    // checkValidity vyvolá u pole událost invalid → DateInput ukáže svou hlášku (stará chyba pole je pryč)
+    // a vezme si fokus.
+    if (!e.currentTarget.checkValidity()) return;
 
     const payload = buildPayload();
     const check = validateNewItemInput(payload, { canSetManualTag: true, today: new Date() });
