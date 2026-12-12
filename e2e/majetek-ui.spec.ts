@@ -465,9 +465,12 @@ test.describe("Snímky", () => {
    *   (ve vlně 0 má nové téma už každá stránka modulu).
    * - Výstup: `<dir>/<vlna>/<trasa>-<svetly|tmavy>-<1366|1920|390>.png`, celé stránky (`fullPage`).
    *   Každá trasa světle i tmavě na 1366 a 1920; terénní trasy navíc na 390, jen světle.
-   * - Kontrolní snímek `/vyroba` (světle i tmavě) ukazuje, že se jiný modul nezměnil.
-   * - Ověří, že `[data-module="majetek"]` je na každé trase modulu a na `/vyroba` není (měkké ověření,
-   *   aby vznikly všechny snímky; test pak selže souhrnně).
+   *   Na začátku se smažou staré PNG v `<dir>/<vlna>/` (jen tam a jen PNG), aby přeskočená trasa nenechala
+   *   starý snímek.
+   * - Kontrolní snímek `/vyroba` (světle i tmavě) ukazuje, že se jiný modul nezměnil; přesměrování jinam je chyba.
+   * - Ověří, že `[data-module="majetek"]` je na každé trase modulu (kromě tras s `bezObaluModulu`) a na `/vyroba`
+   *   není (měkké ověření, aby vznikly všechny snímky; test pak selže souhrnně). Trasa se `stav` se vyfotí,
+   *   jen když stránka opravdu ukazuje čekaný pohled (např. vybranou záložku).
    * - Id do dynamických tras se berou za běhu z aplikace (první odkaz seznamu, detail, API pro čtení).
    *   Když data chybí, trasa se přeskočí s důvodem v logu. Test nic nezakládá ani nemění.
    * - Režim přes uložené téma next-themes (klíč `integraf-theme`) a `colorScheme` kontextu; `window.print`
@@ -510,6 +513,16 @@ test.describe("Snímky", () => {
     chybi?: string;
     /** Očekávaná cesta po načtení (výchozí = cesta z `url`); jiná cesta = přesměrování, trasa se přeskočí. */
     cesta?: (ids: Ids) => string;
+    /**
+     * Stav, který musí stránka ukázat, než se vyfotí (např. vybraná záložka). Když chybí (oprávnění vrátilo
+     * jiný pohled), test měkce selže a snímek se nepořídí, aby jiný pohled nevznikl pod tímto názvem.
+     */
+    stav?: { popis: string; locator: (page: Page) => Locator };
+    /**
+     * Stránka zatím leží mimo layout modulu a nemá obal `[data-module="majetek"]`: jeho kontrola se vypne.
+     * Jen dočasně pro vlnu 0–1; kdo stránku přestaví do tématu modulu, příznak odstraní.
+     */
+    bezObaluModulu?: boolean;
   };
 
   const SETTINGS_SUB = ["numbering", "categories", "labels", "notifications", "access", "ceny", "prevzeti", "data-prep", "qr-pool"];
@@ -519,8 +532,26 @@ test.describe("Snímky", () => {
     // Vlna 1 — denní práce
     { slug: "equipment", vlna: 1, url: "/equipment" },
     { slug: "equipment-vse", vlna: 1, url: "/equipment?scope=all" },
-    { slug: "equipment-pozadavky", vlna: 1, url: "/equipment?tab=requests" },
-    { slug: "equipment-skladem", vlna: 1, url: "/equipment?scope=all&no_holder=1" },
+    {
+      slug: "equipment-pozadavky",
+      vlna: 1,
+      url: "/equipment?tab=requests",
+      // Navigace modulu označí Požadavky (Pohyby) jen uživateli, který záložku Požadavky opravdu vidí.
+      stav: {
+        popis: "aktivní odkaz Požadavky v navigaci modulu",
+        locator: (page) => page.locator('[data-module="majetek"] nav a[aria-current="page"][href="/equipment?tab=requests"]'),
+      },
+    },
+    {
+      slug: "equipment-skladem",
+      vlna: 1,
+      url: "/equipment?scope=all&no_holder=1",
+      stav: {
+        popis: "aktivní odkaz Skladem v podnavigaci Evidence",
+        locator: (page) =>
+          page.locator('[data-module="majetek"] nav a[aria-current="page"][href="/equipment?scope=all&no_holder=1"]'),
+      },
+    },
     { slug: "equipment-id", vlna: 1, url: (ids) => (ids.itemId ? `/equipment/${ids.itemId}` : null), chybi: "žádná položka v seznamu" },
     { slug: "equipment-add", vlna: 1, url: "/equipment/add" },
     {
@@ -542,13 +573,29 @@ test.describe("Snímky", () => {
     { slug: "equipment-presun", vlna: 2, teren: true, url: "/equipment/presun" },
     { slug: "equipment-scan", vlna: 2, teren: true, url: "/equipment/scan" },
     {
+      // Kontrola přesměrování: QR kód položky otevře její kartu (decideQrLanding → redirect na /equipment/<id>).
+      // Snímek je proto karta položky, ne terénní obrazovka /q (ta je v trase q-neznamy-kod).
       slug: "q-code",
       vlna: 2,
-      teren: true,
       url: (ids) => (ids.qrCode ? `/q/${encodeURIComponent(ids.qrCode)}` : null),
       chybi: "žádná položka s QR kódem",
-      // QR kód položky otevře její kartu (decideQrLanding → redirect na /equipment/<id>).
       cesta: (ids) => `/equipment/${ids.qrItemId}`,
+    },
+    {
+      // Vlastní terénní obrazovka /q: vymyšlený kód, který v evidenci není → hláška „Kód nebyl nalezen“.
+      // Jen čte (resolveScanCode), nic nezakládá.
+      slug: "q-neznamy-kod",
+      vlna: 2,
+      teren: true,
+      url: "/q/SNIMEK-NEEXISTUJE",
+      stav: {
+        popis: "hláška „Kód nebyl nalezen“",
+        locator: (page) => page.getByText("Kód nebyl nalezen", { exact: true }),
+      },
+      // Stránka /q leží mimo layout modulu (app/(dashboard)/q) a obal [data-module="majetek"] zatím nemá.
+      // Task 12 (vlna 2, Sken-teren pro /q) ji obalí tématem modulu a MUSÍ tento příznak odstranit,
+      // aby kontrola obalu platila i tady.
+      bezObaluModulu: true,
     },
     {
       slug: "equipment-protokol-predani",
@@ -597,17 +644,21 @@ test.describe("Snímky", () => {
 
   const log = (msg: string) => console.log(`[snímky] ${msg}`);
 
-  /** Leží `file` v `root` (nebo je to přímo `root`)? Symlinky se rozbalí, pokud cesta už existuje. */
+  /**
+   * Leží `file` v `root` (nebo je to přímo `root`)? Symlinky se rozbalí přes `fs.realpathSync.native`
+   * (nejbližší existující předek, zbytek cesty se připojí) a porovnává se bez ohledu na velikost písmen:
+   * APFS na macu velikost písmen nerozlišuje, takže `…/desktop/ig/appintegraf/…` je táž složka.
+   * (Na systému, který velikost rozlišuje, je to jen přísnější — odmítne i jinou složku lišící se velikostí.)
+   */
   function lieInside(file: string, root: string): boolean {
     const real = (p: string) => {
-      // Nejbližší existující předek přes realpath, zbytek cesty se připojí.
       let head = path.resolve(p);
       const tail: string[] = [];
       while (!fs.existsSync(head) && path.dirname(head) !== head) {
         tail.unshift(path.basename(head));
         head = path.dirname(head);
       }
-      return path.join(fs.existsSync(head) ? fs.realpathSync(head) : head, ...tail);
+      return path.join(fs.existsSync(head) ? fs.realpathSync.native(head) : head, ...tail).toLowerCase();
     };
     const f = real(file);
     const r = real(root);
@@ -741,6 +792,16 @@ test.describe("Snímky", () => {
     const vlna = snimkyVlna();
     const outDir = path.join(dir, String(vlna));
     fs.mkdirSync(outDir, { recursive: true });
+    // Až po kontrole cesty (snimkyDir): smazat staré PNG jen v podsložce vlny (ne podsložky, ne jiné soubory),
+    // aby přeskočená trasa nenechala starý snímek, který by vypadal jako aktuální.
+    let smazano = 0;
+    for (const entry of fs.readdirSync(outDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.toLowerCase().endsWith(".png")) {
+        fs.unlinkSync(path.join(outDir, entry.name));
+        smazano++;
+      }
+    }
+    if (smazano > 0) log(`smazáno ${smazano} starých snímků v ${outDir}`);
     const baseURL = testInfo.project.use.baseURL ?? "http://localhost:3000";
     const trasy = vybratTrasy(vlna);
     log(`vlna ${vlna}: ${trasy.length} tras + kontrola /vyroba → ${outDir}`);
@@ -749,14 +810,20 @@ test.describe("Snímky", () => {
     const preskocene: string[] = [];
     let pocet = 0;
 
-    /** Načte trasu; vrátí false, když stránka přesměrovala jinam (trasa se přeskočí). */
-    const nacist = async (page: Page, slug: string, url: string, cesta: string): Promise<boolean> => {
+    /**
+     * Načte trasu; vrátí false, když stránka přesměrovala jinam (trasa se přeskočí). U kontrolní trasy
+     * (`kontrolni`) je přesměrování jinam chyba: bez ní by kontrola jiného modulu tiše nic neověřila.
+     */
+    const nacist = async (page: Page, slug: string, url: string, cesta: string, kontrolni = false): Promise<boolean> => {
       // Načíst vždy na první šířce (po terénním snímku na 390 by se stránka vykreslila úzká a pak roztahovala).
       await page.setViewportSize(SIRKY[0]);
       const response = await page.goto(url);
       await ustalit(page);
       const konec = new URL(page.url()).pathname;
       if (konec.startsWith("/login")) throw new Error(`${slug}: session propadla (přesměrování na /login).`);
+      if (konec !== cesta && kontrolni) {
+        throw new Error(`${slug}: kontrolní trasa ${url} přesměrovala na ${konec} (čekáno ${cesta}).`);
+      }
       if (konec !== cesta) {
         log(`${slug}: přeskočeno, ${url} přesměrovalo na ${konec} (čekáno ${cesta}; oprávnění nebo data)`);
         preskocene.push(`${slug} (přesměrování na ${konec})`);
@@ -801,16 +868,29 @@ test.describe("Snímky", () => {
           await test.step(`${trasa.slug} ${TEMA_NAZEV[tema]}`, async () => {
             if (!(await nacist(page, trasa.slug, url, cesta))) return;
             await overitTema();
-            await expect
-              .soft(page.locator('[data-module="majetek"]'), `${trasa.slug}: obal modulu [data-module="majetek"]`)
-              .not.toHaveCount(0);
+            if (trasa.stav) {
+              const stav = trasa.stav.locator(page);
+              await expect.soft(stav, `${trasa.slug}: stránka má ukázat ${trasa.stav.popis}`).not.toHaveCount(0);
+              if ((await stav.count()) === 0) {
+                log(`${trasa.slug}: bez snímku, stránka neukazuje ${trasa.stav.popis} (oprávnění nebo data)`);
+                preskocene.push(`${trasa.slug} (chybí ${trasa.stav.popis})`);
+                return;
+              }
+            }
+            if (trasa.bezObaluModulu) {
+              if (tema === "light") log(`${trasa.slug}: kontrola obalu [data-module="majetek"] dočasně vypnutá (mimo layout modulu)`);
+            } else {
+              await expect
+                .soft(page.locator('[data-module="majetek"]'), `${trasa.slug}: obal modulu [data-module="majetek"]`)
+                .not.toHaveCount(0);
+            }
             for (const sirka of SIRKY) await vyfotit(page, trasa.slug, tema, sirka);
             if (trasa.teren && tema === "light") await vyfotit(page, trasa.slug, tema, SIRKA_TEREN);
           });
         }
 
         await test.step(`${KONTROLA.slug} ${TEMA_NAZEV[tema]}`, async () => {
-          if (!(await nacist(page, KONTROLA.slug, KONTROLA.url, KONTROLA.url))) return;
+          await nacist(page, KONTROLA.slug, KONTROLA.url, KONTROLA.url, true);
           await overitTema();
           await expect
             .soft(page.locator('[data-module="majetek"]'), `${KONTROLA.slug}: jiný modul nesmí mít obal Majetku`)
