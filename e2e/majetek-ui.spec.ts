@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { test as base, expect, type Browser, type Page } from "@playwright/test";
+import { test as base, expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 /**
  * Klávesnicové testy prvků sady modulu Majetek (redesign, vlna 0) a později snímky obrazovek.
@@ -212,5 +212,112 @@ test.describe("Select", () => {
     expect(outline.style).toBe("solid");
     expect(outline.width).toBe("2px");
     expect(outline.color).not.toBe(PRIMARY_RED);
+  });
+});
+
+test.describe("DateInput", () => {
+  // Formulář přidání položky má ve vlně 0 ještě nativní <input type="date">; DateInput do něj dá až Task 6.
+  // Interakční logiku zatím kryjí jednotkové testy (date.test.tsx: parsování, formát, klávesy, nastavení kalendáře).
+  test.skip(true, "zapne Task 6 po převodu formuláře");
+
+  /** Formulář přidání položky; pole „Datum pořízení“ (id eq-date, max = dnešek). */
+  const ADD_URL = "/equipment/add";
+  const INVALID_MESSAGE = "Zadejte datum ve tvaru 1. 10. 2026.";
+
+  /** ISO → český zápis (nezávisle na kódu modulu). */
+  const czFromIso = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return `${d}. ${m}. ${y}`;
+  };
+  /** ISO den předem (v UTC, bez posunu přes letní čas). */
+  const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto(ADD_URL);
+  });
+
+  const field = (page: Page) => page.locator("#eq-date");
+  const wrapper = (page: Page) => page.locator("[data-date-input]").filter({ has: page.locator("#eq-date") });
+  const calendarButton = (page: Page) => wrapper(page).getByRole("button", { name: "Otevřít kalendář" });
+  const calendar = (page: Page) => page.getByRole("dialog", { name: "Kalendář" });
+
+  test("zápis „1.10.2026“ a Tab ukáže „1. 10. 2026“", async ({ page }) => {
+    await field(page).fill("1.10.2026");
+    await page.keyboard.press("Tab");
+    await expect(field(page)).toHaveValue("1. 10. 2026");
+    await expect(field(page)).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("kalendář má pondělí jako první sloupec a výběr dne zapíše datum", async ({ page }) => {
+    await calendarButton(page).click();
+    await expect(calendar(page)).toBeVisible();
+    const firstWeekday = calendar(page).getByRole("columnheader").first();
+    await expect(firstWeekday).toHaveAttribute("aria-label", "pondělí");
+    await expect(firstWeekday).toHaveText("po");
+
+    // Dnešek je vždy povolený (max = dnešek).
+    const todayCell = calendar(page).locator("td[data-today]");
+    const iso = await todayCell.getAttribute("data-day");
+    expect(iso).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await todayCell.getByRole("button").click();
+
+    await expect(calendar(page)).toBeHidden();
+    await expect(field(page)).toHaveValue(czFromIso(iso!));
+    await expect(field(page)).toBeFocused();
+  });
+
+  test("z klávesnice: šipka dolů otevře kalendář, šipky a Enter vyberou den, Escape zavře", async ({ page }) => {
+    await field(page).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(calendar(page)).toBeVisible();
+    const todayIso = await calendar(page).locator("td[data-today]").getAttribute("data-day");
+    // Fokus je na dnešku (nic není vybrané); šipka vlevo přejde na včerejšek.
+    await expect(calendar(page).locator("td[data-today] button")).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expect(calendar(page)).toBeHidden();
+    await expect(field(page)).toHaveValue(czFromIso(dayBefore(todayIso!)));
+    await expect(field(page)).toBeFocused();
+
+    await page.keyboard.press("ArrowDown");
+    await expect(calendar(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(calendar(page)).toBeHidden();
+    await expect(field(page)).toBeFocused();
+    await expect(field(page)).toHaveValue(czFromIso(dayBefore(todayIso!)));
+  });
+
+  test("neplatný zápis ukáže chybu u pole a formulář se neodešle", async ({ page }) => {
+    await field(page).fill("31.2.2026");
+    await page.keyboard.press("Tab");
+    await expect(field(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(wrapper(page).getByRole("alert")).toHaveText(INVALID_MESSAGE);
+    await expect(field(page)).toHaveValue("31.2.2026");
+
+    await page.getByRole("button", { name: /^Zařadit/ }).click();
+    await expect(page).toHaveURL(/\/equipment\/add(\?|$)/);
+    await expect(field(page)).toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("fokus z klávesnice na poli a tlačítku kalendáře není červený", async ({ page }) => {
+    const outlineOf = (locator: Locator) =>
+      locator.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return { color: style.outlineColor, style: style.outlineStyle, width: style.outlineWidth };
+      });
+    const expectFocusRing = (outline: { color: string; style: string; width: string }) => {
+      expect(outline.style).toBe("solid");
+      expect(outline.width).toBe("2px");
+      expect(outline.color).not.toBe(PRIMARY_RED);
+    };
+
+    // Fokus z klávesnice (Tab), aby platilo :focus-visible.
+    await field(page).focus();
+    await page.keyboard.press("Tab");
+    await expect(calendarButton(page)).toBeFocused();
+    expectFocusRing(await outlineOf(calendarButton(page)));
+    await page.keyboard.press("Shift+Tab");
+    await expect(field(page)).toBeFocused();
+    expectFocusRing(await outlineOf(field(page)));
   });
 });

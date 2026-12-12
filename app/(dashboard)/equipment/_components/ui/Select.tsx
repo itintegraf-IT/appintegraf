@@ -188,8 +188,11 @@ export function SelectRequiredMessage({ id }: { id: string }) {
   );
 }
 
-/** Formuláře, v nichž si fokus po neplatném odeslání už vzal některý výběr (uvolní se po dokončení události). */
-const invalidFocusClaims = new WeakSet<object>();
+/**
+ * Formuláře, v nichž si fokus po neplatném odeslání už vzal některý prvek sady (uvolní se po dokončení
+ * události). Sdílí ho Select i DateInput, aby fokus dostal jen první neplatný prvek formuláře.
+ */
+export const invalidFocusClaims = new WeakSet<object>();
 
 const TRIGGER =
   "box-border inline-flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-[var(--mj-radius-md)] border " +
