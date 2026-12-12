@@ -21,6 +21,8 @@ const PRINT_CSS_PATH = path.join(THEME_DIR, "..", "protokol", "protocol-print.cs
 const LIGHT = '[data-module="majetek"]';
 const DARK = '.dark [data-module="majetek"]';
 const TEREN = '[data-module-variant="teren"]';
+/** Obal, který má zůstat světlý i v tmavém režimu (veřejná stránka mimo layout modulu). */
+const SCHEME_LIGHT = '[data-module-scheme="light"]';
 /** Tištěný protokol (protokol/protocol-print.css): téma ho nesmí měnit na obrazovce ani v tisku. */
 const PRINT = ".equipment-protocol-print";
 /**
@@ -167,9 +169,11 @@ function isTokenOnly(rule: Rule): boolean {
   return [...declarations(rule.body).keys()].every((p) => p.startsWith("--") || p === "color-scheme");
 }
 
-/** Pravidlo pro samotný obal modulu (ne pro potomky). */
+/** Pravidlo pro samotný obal modulu (ne pro potomky), i s volitelným `[data-module-scheme="light"]`. */
 function isWrapperLevel(selector: string): boolean {
-  return /^(\.dark )?\[data-module="majetek"\](:not\(:has\(\.equipment-protocol-print\)\))?$/.test(selector);
+  return /^(\.dark )?\[data-module="majetek"\](\[data-module-scheme="light"\])?(:not\(:has\(\.equipment-protocol-print\)\))?$/.test(
+    selector,
+  );
 }
 
 function listFiles(dir: string): string[] {
@@ -323,6 +327,47 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
           declarations(r.body).get("background-color") === "var(--mj-surface)",
       );
       expect(base, "terén: chybí color/background-color z tokenů").toBeDefined();
+    });
+  });
+
+  describe("světlé schéma obalu (data-module-scheme=\"light\")", () => {
+    const LIGHT_SCHEME = `${LIGHT}${SCHEME_LIGHT}`;
+    const DARK_SCHEME = `${DARK}${SCHEME_LIGHT}`;
+    const schemeRule = rules.find(
+      (r) =>
+        r.selectors.includes(LIGHT_SCHEME) &&
+        r.selectors.includes(DARK_SCHEME) &&
+        declarations(r.body).has("--mj-surface"),
+    );
+
+    it("má blok tokenů pro obal se světlým schématem ve světlém i tmavém režimu", () => {
+      expect(schemeRule, `chybí blok se selektory ${LIGHT_SCHEME}, ${DARK_SCHEME}`).toBeDefined();
+      expect(isTokenOnly(schemeRule!)).toBe(true);
+    });
+
+    it("v tmavém režimu přebije tmavý blok (vyšší specificita a pozdější pořadí)", () => {
+      const darkRule = findTokenBlock(rules, DARK);
+      expect(compareSpecificity(specificity(DARK_SCHEME), specificity(DARK))).toBeGreaterThan(0);
+      expect(schemeRule!.index).toBeGreaterThan(darkRule.index);
+    });
+
+    it("nastavuje světlé hodnoty všech barevných tokenů a color-scheme light", () => {
+      const decl = declarations(schemeRule!.body);
+      expect(decl.get("color-scheme")).toBe("light");
+      for (const [token, [lightValue]] of Object.entries(COLOR_TOKENS)) {
+        expect(decl.get(token)?.toUpperCase(), token).toBe(lightValue.toUpperCase());
+      }
+    });
+
+    it("obal se světlým schématem má průhledné pozadí (stránka si nechá vlastní) a přebije pozadí obalu", () => {
+      const base = `${LIGHT}${NOT_HAS_PRINT}`;
+      const sel = `${LIGHT_SCHEME}${NOT_HAS_PRINT}`;
+      const baseRule = rules.find((r) => r.selectors.includes(base));
+      const transparent = rules.find((r) => r.selectors.includes(sel));
+      expect(transparent, `chybí ${sel} { background-color: transparent }`).toBeDefined();
+      expect(declarations(transparent!.body).get("background-color")).toBe("transparent");
+      expect(compareSpecificity(specificity(sel), specificity(base))).toBeGreaterThan(0);
+      expect(transparent!.index).toBeGreaterThan(baseRule!.index);
     });
   });
 
@@ -485,5 +530,15 @@ describe("layout modulu — obal tématu", () => {
     expect(src).toContain("canSeeEquipmentRequests(userId)");
     expect(src).toContain("canSeeRequests={canSeeRequests}");
     expect(src).not.toMatch(/\b(hasModuleAccess|isAdmin)\b/);
+  });
+});
+
+describe("veřejná stránka požadavku — obal tématu se světlým schématem", () => {
+  const PUBLIC_PAGE = path.join(THEME_DIR, "..", "..", "..", "public", "equipment-request", "page.tsx");
+  const src = readFileSync(PUBLIC_PAGE, "utf8");
+
+  it("importuje CSS tématu a obalí obsah do data-module=\"majetek\" s data-module-scheme=\"light\"", () => {
+    expect(src).toMatch(/import\s+["']@\/app\/\(dashboard\)\/equipment\/_theme\/majetek-theme\.css["']/);
+    expect(src).toContain('<div data-module="majetek" data-module-scheme="light" className={majetekFontClass}>');
   });
 });

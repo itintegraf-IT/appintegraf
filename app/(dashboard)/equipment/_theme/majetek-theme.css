@@ -6,6 +6,8 @@
  * - Hodnoty jsou z project/tokens.json design systému (světlý a tmavý motiv).
  * - Tmavý režim se řídí třídou .dark na <html> (next-themes), stejně jako zbytek IGIS.
  * - Terénní obrazovky (paleta B, data-module-variant="teren") jsou vždy světlé a akce mají modrou #0054B3.
+ * - Obal s data-module-scheme="light" (veřejná stránka mimo layout modulu) je vždy světlý a nemá vlastní
+ *   pozadí: prvky sady dostanou světlé tokeny, stránka si nechá svůj vzhled.
  * - Písma: proměnné --mj-font-raleway(-ext) a --mj-font-lato(-ext) nastavuje next/font/local (_theme/fonts.ts).
  */
 
@@ -99,6 +101,46 @@
 }
 
 /*
+ * ---------- Obal se světlým schématem (data-module-scheme="light"), vždy světlý ----------
+ * Pro stránky mimo layout modulu, které jsou samy vždy světlé (veřejný formulář požadavku): prvky sady
+ * (Select, DateInput) i jejich plovoucí vrstvy (portál do obalu, tokeny se dědí) zůstanou světlé i v tmavém
+ * režimu. Selektor s .dark má vyšší specificitu než tmavý blok a je v souboru až za ním.
+ */
+.dark [data-module="majetek"][data-module-scheme="light"],
+[data-module="majetek"][data-module-scheme="light"] {
+  color-scheme: light;
+
+  --mj-surface: #FDF9FA;
+  --mj-surface-raised: #FFFFFF;
+  --mj-surface-sunken: #F6F2F3;
+
+  --mj-ink: #231F20;
+  --mj-ink-muted: #666263;
+
+  --mj-line: #E9E5E6;
+  --mj-line-strong: #837F80;
+
+  --mj-primary: #D00016;
+  --mj-primary-hover: #AD0010;
+  --mj-primary-text: #D00016;
+  --mj-on-primary: #FFFFFF;
+  --mj-primary-soft: #FEF4F3;
+
+  --mj-success: #016E30;
+  --mj-success-soft: #EBFAED;
+  --mj-warning: #7E4F04;
+  --mj-warning-soft: #FEF3E7;
+  --mj-danger: #AD0010;
+  --mj-danger-soft: #FEF4F3;
+  --mj-info: #035F97;
+  --mj-info-soft: #EEF6FE;
+
+  --mj-focus: #231F20;
+
+  --mj-shadow-pop: 0 4px 16px rgba(35, 31, 32, 0.12), 0 1px 3px rgba(35, 31, 32, 0.08);
+}
+
+/*
  * ---------- Terénní varianta (paleta B), vždy světlá ----------
  * Selektory s .dark mají vyšší specificitu než tmavý blok a blok je v souboru až za ním, takže
  * světlé hodnoty vyhrají i v tmavém režimu. Varianta „na stejném prvku“ ([data-module][data-module-variant])
@@ -166,6 +208,11 @@
 
 [data-module="majetek"]:not(:has(.equipment-protocol-print)) {
   background-color: var(--mj-surface);
+}
+
+/* Obal se světlým schématem nekreslí vlastní pozadí: stránka mimo modul si nechá svoje. */
+[data-module="majetek"][data-module-scheme="light"]:not(:has(.equipment-protocol-print)) {
+  background-color: transparent;
 }
 
 /* Barva textu se dědí jako hotová hodnota z obalu, terénní prvek ji proto musí nastavit znovu. */

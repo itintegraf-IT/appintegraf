@@ -265,6 +265,42 @@ test.describe("Select – povinný výběr", () => {
   });
 });
 
+test.describe("Veřejná stránka požadavku v tmavém režimu", () => {
+  /**
+   * Stránka je mimo layout modulu a je vždy světlá. Obal tématu má data-module-scheme="light": prvky sady
+   * i plovoucí seznam Selectu zůstanou světlé a obal nekreslí vlastní pozadí. Tmavý režim se zapne
+   * přes uložené téma next-themes (klíč integraf-theme) jen v kontextu tohoto testu.
+   */
+  test("obal drží světlé tokeny, pozadí je průhledné a seznam Selectu je světlý", async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem("integraf-theme", "dark"));
+    await page.goto("/public/equipment-request");
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+    const wrapper = page.locator('[data-module="majetek"][data-module-scheme="light"]');
+    await expect(wrapper).toHaveCount(1);
+    const wrapperStyle = await wrapper.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        surface: style.getPropertyValue("--mj-surface").trim().toUpperCase(),
+        ink: style.getPropertyValue("--mj-ink").trim().toUpperCase(),
+        background: style.backgroundColor,
+      };
+    });
+    expect(wrapperStyle).toEqual({ surface: "#FDF9FA", ink: "#231F20", background: "rgba(0, 0, 0, 0)" });
+
+    const trigger = page.getByRole("combobox", { name: "Priorita" });
+    await expect(trigger).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await trigger.click();
+    const listbox = page.getByRole("listbox");
+    await expect(listbox).toBeVisible();
+    const raised = await listbox.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--mj-surface-raised").trim().toUpperCase(),
+    );
+    expect(raised).toBe("#FFFFFF");
+    await page.keyboard.press("Escape");
+  });
+});
+
 test.describe("DateInput", () => {
   /** Formulář přidání položky; pole „Datum pořízení“ (id eq-date, max = dnešek). */
   const ADD_URL = "/equipment/add";
