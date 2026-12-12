@@ -466,7 +466,8 @@ test.describe("Snímky", () => {
    *   ležet mimo repozitář: snímky ukazují data z kopie DB a repozitář je veřejný.
    * - `MAJETEK_SNIMKY_VLNA` (0–3, výchozí 0) vybere trasy s vlnou ≤ N podle mapy stránek; `0` = všechny trasy
    *   (ve vlně 0 má nové téma už každá stránka modulu).
-   * - Výstup: `<dir>/<vlna>/<trasa>-<svetly|tmavy>-<1366|1920|390>.png`, celé stránky (`fullPage`).
+   * - Výstup: `<dir>/<vlna>/<trasa>-<svetly|tmavy>-<1366|1920|390>.png`, celé stránky (`fullPage`); stránka vyšší
+   *   než `MAX_VYSKA_SNIMKU` (3000 px) se ořízne shora na tuto výšku a log to uvede.
    *   Každá trasa světle i tmavě na 1366 a 1920; terénní trasy navíc na 390, jen světle.
    *   Na začátku se smažou staré PNG v `<dir>/<vlna>/` (jen tam a jen PNG), aby přeskočená trasa nenechala
    *   starý snímek.
@@ -489,6 +490,11 @@ test.describe("Snímky", () => {
     { width: 1920, height: 1080 },
   ] as const;
   const SIRKA_TEREN = { width: 390, height: 844 } as const;
+  /**
+   * Nejvyšší výška snímku v px. Delší stránky (např. seznam s tisíci řádky) se oříznou shora na tuto výšku,
+   * jinak by snímek měl desítky tisíc px a nešel by číst.
+   */
+  const MAX_VYSKA_SNIMKU = 3000;
 
   /** Id pro dynamické trasy, zjištěná za běhu z aplikace. */
   type Ids = {
@@ -808,9 +814,16 @@ test.describe("Snímky", () => {
     const vyfotit = async (page: Page, slug: string, tema: Tema, sirka: { width: number; height: number }) => {
       await page.setViewportSize(sirka);
       await ustalit(page);
+      const vyska = await page.evaluate(() =>
+        Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0),
+      );
+      const oriznout = vyska > MAX_VYSKA_SNIMKU;
+      if (oriznout) log(`${slug}: oříznuto na ${MAX_VYSKA_SNIMKU} px (výška ${vyska} px)`);
       await page.screenshot({
         path: path.join(outDir, `${slug}-${TEMA_NAZEV[tema]}-${sirka.width}.png`),
+        // S výřezem zůstává fullPage: true, aby výřez mohl sahat pod viewport (Playwright ho ořízne na stránku).
         fullPage: true,
+        ...(oriznout ? { clip: { x: 0, y: 0, width: sirka.width, height: MAX_VYSKA_SNIMKU } } : {}),
         animations: "disabled",
       });
       pocet++;
