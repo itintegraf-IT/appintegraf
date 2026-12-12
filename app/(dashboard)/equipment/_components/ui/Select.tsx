@@ -59,6 +59,14 @@ export type SelectProps = {
   "aria-describedby"?: string;
 };
 
+/**
+ * Hodnota, kterou má výběr nahlásit přes `onChange`, nebo `null`. Jako nativní select: opětovný výběr
+ * už vybrané volby změnu nehlásí (volající mají na `onChange` vedlejší efekty, např. uložení nebo navigaci).
+ */
+export function selectChange(next: string, current: string): string | null {
+  return next === current ? null : next;
+}
+
 /** Od kolika voleb je hledání ve výchozím stavu zapnuté (víc než tento počet). */
 export const SELECT_SEARCH_THRESHOLD = 8;
 
@@ -291,9 +299,8 @@ export function Select({
   };
 
   const pick = (next: string) => {
-    // Jako nativní select: opětovný výběr stejné volby změnu nehlásí (volající mají na onChange vedlejší
-    // efekty, např. uložení nebo navigaci).
-    if (next !== value) onChange(next);
+    const change = selectChange(next, value);
+    if (change !== null) onChange(change);
     setOpen(false);
   };
 
@@ -327,7 +334,10 @@ export function Select({
       return;
     }
     typeahead.current = { buffer: action.buffer, at: now };
-    if (action.type === "select" && action.value !== value) onChange(action.value);
+    if (action.type === "select") {
+      const change = selectChange(action.value, value);
+      if (change !== null) onChange(change);
+    }
   };
 
   const onRequiredInvalid = (event: FormEvent<HTMLInputElement>) => {

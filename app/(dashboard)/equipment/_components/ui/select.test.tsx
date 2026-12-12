@@ -13,6 +13,7 @@ import {
   REQUIRED_SELECT_MESSAGE,
   requiredMessageId,
   Select,
+  selectChange,
   SelectRequiredMessage,
   TYPEAHEAD_RESET_MS,
   type SelectOption,
@@ -364,5 +365,18 @@ describe("EquipmentFilterCombobox (obal nad Select)", () => {
     expect(triggerText(picked)).toBe("Nářadí");
     const allCustom = html(<EquipmentFilterCombobox options={opts} value="" onChange={noop} allLabel="Všechny" />);
     expect(triggerText(allCustom)).toBe("Všechny");
+  });
+});
+
+describe("selectChange (hlásit změnu jen při jiné hodnotě, jako nativní select)", () => {
+  it("opětovný výběr stejné hodnoty změnu nehlásí", () => {
+    expect(selectChange("5", "5")).toBeNull();
+    expect(selectChange("", "")).toBeNull();
+  });
+
+  it("jiná hodnota se nahlásí, i prázdná volba „Vše“", () => {
+    expect(selectChange("7", "5")).toBe("7");
+    expect(selectChange("", "5")).toBe("");
+    expect(selectChange("5", "")).toBe("5");
   });
 });
