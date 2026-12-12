@@ -45,8 +45,12 @@ function isCatalogView(v: string | null): v is CatalogView {
   return v === "grid" || v === "list" || v === "list-thumbs";
 }
 
-function isPerPage(v: string | null): v is PerPage {
-  return v === "25" || v === "50" || v === "100" || v === "all";
+function parsePerPage(v: string | null): PerPage | null {
+  if (v === "all") return "all";
+  if (v === "25") return 25;
+  if (v === "50") return 50;
+  if (v === "100") return 100;
+  return null;
 }
 
 function productMeta(p: Product): string {
@@ -90,8 +94,8 @@ function CatalogPager({
           <select
             value={String(perPage)}
             onChange={(e) => {
-              const v = e.target.value;
-              if (isPerPage(v)) onPerPage(v === "all" ? "all" : (Number(v) as 25 | 50 | 100));
+              const parsed = parsePerPage(e.target.value);
+              if (parsed != null) onPerPage(parsed);
             }}
             className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
           >
@@ -191,10 +195,8 @@ export default function ImlEshopCatalogPage() {
     try {
       const storedView = localStorage.getItem(VIEW_STORAGE_KEY);
       if (isCatalogView(storedView)) setView(storedView);
-      const storedPer = localStorage.getItem(PER_PAGE_STORAGE_KEY);
-      if (isPerPage(storedPer)) {
-        setPerPage(storedPer === "all" ? "all" : (Number(storedPer) as 25 | 50 | 100));
-      }
+      const storedPer = parsePerPage(localStorage.getItem(PER_PAGE_STORAGE_KEY));
+      if (storedPer != null) setPerPage(storedPer);
     } catch {
       /* ignore */
     }
