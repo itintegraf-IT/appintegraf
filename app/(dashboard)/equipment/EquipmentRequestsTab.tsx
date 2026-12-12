@@ -643,6 +643,7 @@ export function EquipmentRequestsTab() {
                             )
                           }
                           invalid={itForm.approvalTo === 0}
+                          aria-describedby={itForm.approvalTo === 0 ? `req-approval-${itForm.id}-error` : undefined}
                           placeholder="— Vyberte schvalovatele —"
                           options={vedeniMembers.map((m) => ({
                             value: String(m.id),
@@ -650,7 +651,7 @@ export function EquipmentRequestsTab() {
                           }))}
                         />
                         {itForm.approvalTo === 0 && (
-                          <p className="mt-1 text-xs text-red-600">
+                          <p id={`req-approval-${itForm.id}-error`} className="mt-1 text-xs text-red-600">
                             Vyberte konkrétní osobu z oddělení Vedení.
                           </p>
                         )}

@@ -26,6 +26,8 @@ export function EquipmentResponsibleEditor({
 }) {
   const router = useRouter();
   const [users, setUsers] = useState<UserOpt[]>([]);
+  /** Do načtení uživatelů je výběr neaktivní: aktuální osoba by nebyla mezi volbami a klik by poslal odebrání. */
+  const [usersLoaded, setUsersLoaded] = useState(false);
   const [value, setValue] = useState(currentUserId != null ? String(currentUserId) : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -38,7 +40,10 @@ export function EquipmentResponsibleEditor({
     if (!canEdit) return;
     fetch("/api/equipment/users")
       .then((r) => r.json())
-      .then((d) => setUsers(Array.isArray(d) ? d : []))
+      .then((d) => {
+        setUsers(Array.isArray(d) ? d : []);
+        setUsersLoaded(true);
+      })
       .catch(() => undefined);
   }, [canEdit]);
 
@@ -84,10 +89,18 @@ export function EquipmentResponsibleEditor({
       <Select
         id={`responsible-${categoryId}`}
         value={value}
-        disabled={saving}
+        disabled={saving || !usersLoaded}
         onChange={(next) => void save(next)}
         allLabel="— Bez zodpovědné osoby —"
-        options={users.map((u) => ({ value: String(u.id), label: personLabel(u) }))}
+        options={[
+          // Aktuální osoba mimo načtený seznam (např. neaktivní účet) zůstane vidět jako vybraná. Jinak by
+          // spouštěč ukázal „— Bez zodpovědné osoby —“ a jeho výběr by osobu odebral (nativní select by
+          // v tu chvíli změnu nehlásil).
+          ...(value && !users.some((u) => String(u.id) === value)
+            ? [{ value, label: personLabel(currentPerson) || `#${value}` }]
+            : []),
+          ...users.map((u) => ({ value: String(u.id), label: personLabel(u) })),
+        ]}
       />
       <p className="mt-1 text-xs text-gray-500">
         Platí pro celou skupinu {categoryName} (není to totéž co držitel položky).

@@ -509,6 +509,10 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
           <button
             type="submit"
             disabled={loading}
+            // Stará chyba ze serveru se smaže už při kliknutí, ještě před nativní kontrolou formuláře:
+            // jinak by Field se starou chybou zakryl hlášku DateInput o neplatném ručním zápisu.
+            // (Enter v poli formulář odešle také přes klik na toto výchozí tlačítko.)
+            onClick={() => setFieldError(null)}
             className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
             {loading ? "Ukládám…" : "Uložit"}

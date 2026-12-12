@@ -136,7 +136,9 @@ export function CampaignCreateForm({
           <FieldError id="campaign-notes-error" text={fieldErrors.notes} />
         </div>
         <div className="space-y-2 md:col-span-2">
-          <button type="submit" disabled={busy} className={primaryButton}>
+          {/* Stará chyba ze serveru se smaže už při kliknutí, před nativní kontrolou formuláře, aby nezakryla
+              hlášku DateInput o neplatném ručním zápisu (Enter v poli odešle formulář také přes toto tlačítko). */}
+          <button type="submit" disabled={busy} className={primaryButton} onClick={() => setFieldErrors({})}>
             {busy ? "Zakládám…" : "Založit inventarizaci"}
           </button>
           <p className="text-xs text-muted-foreground">
