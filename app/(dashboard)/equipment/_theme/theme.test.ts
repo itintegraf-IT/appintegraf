@@ -240,6 +240,16 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
     }
   });
 
+  it("barva hlavní akce (--mj-action) je mimo terén primární červená ve světlém i tmavém bloku", () => {
+    // Tlačítko `primary` ze sady (_components/ui/Button.tsx) bere barvu z --mj-action; v terénu ji
+    // terénní blok přepne na --mj-field-action, bez dark: utilit a bez JS.
+    for (const block of [LIGHT, DARK]) {
+      const decl = declarations(findTokenBlock(rules, block).body);
+      expect(decl.get("--mj-action"), block).toBe("var(--mj-primary)");
+      expect(decl.get("--mj-action-hover"), block).toBe("var(--mj-primary-hover)");
+    }
+  });
+
   describe("terénní varianta (paleta B)", () => {
     const requiredSelectors = [
       `${DARK} ${TEREN}`,
@@ -275,6 +285,12 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
     it("přidává modrou akci terénu #0054B3", () => {
       const decl = declarations(terenRule!.body);
       expect(decl.get("--mj-field-action")?.toUpperCase()).toBe("#0054B3");
+    });
+
+    it("přepíná barvu hlavní akce (--mj-action) na modrou akci terénu", () => {
+      const decl = declarations(terenRule!.body);
+      expect(decl.get("--mj-action")).toBe("var(--mj-field-action)");
+      expect(decl.get("--mj-action-hover")?.toUpperCase()).toBe("#003F87");
     });
 
     it("sama nastavuje barvu textu a pozadí (dědičná barva z tmavého obalu by zůstala tmavá)", () => {

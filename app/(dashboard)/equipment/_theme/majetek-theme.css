@@ -29,6 +29,10 @@
   --mj-on-primary: #FFFFFF;
   --mj-primary-soft: #FEF4F3;
 
+  /* Barva hlavní akce (tlačítko primary, podtržení vybrané záložky). Terénní blok ji přepne na modrou. */
+  --mj-action: var(--mj-primary);
+  --mj-action-hover: var(--mj-primary-hover);
+
   --mj-success: #016E30;
   --mj-success-soft: #EBFAED;
   --mj-warning: #7E4F04;
@@ -69,6 +73,9 @@
   --mj-primary-text: #FE7367;
   --mj-on-primary: #FFFFFF;
   --mj-primary-soft: #351C1A;
+
+  --mj-action: var(--mj-primary);
+  --mj-action-hover: var(--mj-primary-hover);
 
   --mj-success: #67D283;
   --mj-success-soft: #15301B;
@@ -134,6 +141,10 @@
 
   /* Paleta B: hlavní akce terénu je modrá, červená jen pro „Chybí“. */
   --mj-field-action: #0054B3;
+  /* Hlavní akce terénu: tlačítko primary ze sady je modré, ne červené. Hodnota se musí nastavit zde,
+     zděděná --mj-action z obalu by byla už vyhodnocená červená. */
+  --mj-action: var(--mj-field-action);
+  --mj-action-hover: #003F87;
 }
 
 /*

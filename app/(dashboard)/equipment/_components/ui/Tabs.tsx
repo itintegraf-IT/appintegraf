@@ -1,0 +1,159 @@
+"use client";
+
+import Link from "next/link";
+import type { KeyboardEvent } from "react";
+
+import { cn } from "@/lib/utils";
+
+/**
+ * Záložky (`Tabs`, vzor `ig-tabs`) a podnavigace (`SubNav`, vzor `mj-subnav` z artboardů).
+ *
+ * Obě berou stejná data:
+ * - položky s `href` jsou odkazy (`<nav>` + `aria-current="page"` u aktivní),
+ * - položky bez `href` jsou hodnoty: `Tabs` je kreslí jako `role="tablist"` s `aria-selected`
+ *   a roving tabindex (šipky, Home, End přesouvají fokus; Enter/mezerník vyberou), `SubNav`
+ *   jako tlačítka s `aria-pressed`. Výběr hlásí `onSelect(value)`.
+ *
+ * Vybraná záložka je podtržená barvou hlavní akce (`--mj-action`: červená, v terénu modrá).
+ */
+
+export type TabItem = {
+  href?: string;
+  value?: string;
+  label: string;
+  active: boolean;
+  count?: number;
+};
+
+export type TabsProps = {
+  items: TabItem[];
+  ariaLabel: string;
+  onSelect?: (value: string) => void;
+  className?: string;
+};
+
+const itemKey = (item: TabItem, i: number) => item.href ?? item.value ?? `${item.label}-${i}`;
+
+function Count({ value }: { value: number }) {
+  return (
+    <span className="ml-1.5 rounded-[var(--mj-radius-sm)] bg-[var(--mj-surface-sunken)] px-1.5 text-[12px] leading-4 font-bold tabular-nums text-[var(--mj-ink-muted)]">
+      {value}
+    </span>
+  );
+}
+
+/**
+ * Spodní linka řady záložek je pozadí (gradient 1 px), ne okraj ani stín: podtržení vybrané záložky
+ * (border-b 3 px) ji překryje a v kontejneru s overflow se nic neořízne.
+ */
+const TABS_ROW =
+  "flex gap-6 overflow-x-auto overflow-y-hidden " +
+  "bg-[linear-gradient(var(--mj-line),var(--mj-line))] bg-[length:100%_1px] bg-bottom bg-no-repeat";
+
+function tabClasses(active: boolean) {
+  return cn(
+    "inline-flex cursor-pointer items-center whitespace-nowrap border-0 border-b-[3px] border-solid bg-transparent px-0 py-3",
+    "text-[14px] leading-5 font-bold no-underline hover:text-[var(--mj-ink)]",
+    active
+      ? "border-[color:var(--mj-action,var(--mj-primary))] text-[var(--mj-ink)]"
+      : "border-transparent text-[var(--mj-ink-muted)]",
+  );
+}
+
+/** Šipky / Home / End přesouvají fokus mezi záložkami (manuální aktivace). */
+function onTablistKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'));
+  const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+  if (current < 0 || tabs.length === 0) return;
+  let next = current;
+  if (event.key === "ArrowRight") next = (current + 1) % tabs.length;
+  else if (event.key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = tabs.length - 1;
+  else return;
+  event.preventDefault();
+  tabs.forEach((tab, i) => (tab.tabIndex = i === next ? 0 : -1));
+  tabs[next].focus();
+}
+
+export function Tabs({ items, ariaLabel, onSelect, className }: TabsProps) {
+  const asLinks = items.some((item) => item.href !== undefined);
+
+  if (asLinks) {
+    return (
+      <nav aria-label={ariaLabel} className={cn(TABS_ROW, className)}>
+        {items.map((item, i) => (
+          <Link
+            key={itemKey(item, i)}
+            href={item.href ?? "#"}
+            aria-current={item.active ? "page" : undefined}
+            className={tabClasses(item.active)}
+          >
+            {item.label}
+            {item.count !== undefined ? <Count value={item.count} /> : null}
+          </Link>
+        ))}
+      </nav>
+    );
+  }
+
+  const hasActive = items.some((item) => item.active);
+  return (
+    <div role="tablist" aria-label={ariaLabel} onKeyDown={onTablistKeyDown} className={cn(TABS_ROW, className)}>
+      {items.map((item, i) => (
+        <button
+          key={itemKey(item, i)}
+          type="button"
+          role="tab"
+          aria-selected={item.active}
+          tabIndex={item.active || (!hasActive && i === 0) ? 0 : -1}
+          onClick={() => item.value !== undefined && onSelect?.(item.value)}
+          className={tabClasses(item.active)}
+        >
+          {item.label}
+          {item.count !== undefined ? <Count value={item.count} /> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function subNavClasses(active: boolean) {
+  return cn(
+    "inline-flex h-8 cursor-pointer items-center whitespace-nowrap rounded-[var(--mj-radius-md)] border-0 px-3",
+    "text-[13px] leading-[18px] font-bold no-underline hover:bg-[var(--mj-surface-sunken)] hover:text-[var(--mj-ink)]",
+    active ? "bg-[var(--mj-surface-sunken)] text-[var(--mj-ink)]" : "bg-transparent text-[var(--mj-ink-muted)]",
+  );
+}
+
+/** Podnavigace sekce (např. Evidence: Přehled, Skladem, Místnosti…), stejná data jako `Tabs`. */
+export function SubNav({ items, ariaLabel, onSelect, className }: TabsProps) {
+  return (
+    <nav aria-label={ariaLabel} className={cn("flex flex-wrap gap-1", className)}>
+      {items.map((item, i) =>
+        item.href !== undefined ? (
+          <Link
+            key={itemKey(item, i)}
+            href={item.href}
+            aria-current={item.active ? "page" : undefined}
+            className={subNavClasses(item.active)}
+          >
+            {item.label}
+            {item.count !== undefined ? <Count value={item.count} /> : null}
+          </Link>
+        ) : (
+          <button
+            key={itemKey(item, i)}
+            type="button"
+            aria-pressed={item.active}
+            onClick={() => item.value !== undefined && onSelect?.(item.value)}
+            className={subNavClasses(item.active)}
+          >
+            {item.label}
+            {item.count !== undefined ? <Count value={item.count} /> : null}
+          </button>
+        ),
+      )}
+    </nav>
+  );
+}
