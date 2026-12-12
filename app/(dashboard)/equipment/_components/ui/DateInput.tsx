@@ -107,15 +107,7 @@ export type DayPickerConfig = {
   selected: Date | undefined;
   defaultMonth: Date;
   disabled: Matcher[];
-  labels: { labelWeekday: (date: Date) => string };
 };
-
-const WEEKDAY_FORMAT = new Intl.DateTimeFormat("cs-CZ", { weekday: "long" });
-
-/** Celý český název dne v týdnu („pondělí“): popisek záhlaví sloupce kalendáře pro čtečky. */
-export function czWeekdayName(date: Date): string {
-  return WEEKDAY_FORMAT.format(date);
-}
 
 /**
  * Nastavení react-day-picker: česky (`locale` cs včetně popisků pro čtečky), týden od pondělí, vybraný
@@ -133,14 +125,7 @@ export function dayPickerConfig(input: { value: string; min?: string; max?: stri
   const disabled: Matcher[] = [];
   if (minDate) disabled.push({ before: minDate });
   if (maxDate) disabled.push({ after: maxDate });
-  return {
-    locale: cs,
-    weekStartsOn: 1,
-    selected,
-    defaultMonth: selected ?? fallback,
-    disabled,
-    labels: { labelWeekday: czWeekdayName },
-  };
+  return { locale: cs, weekStartsOn: 1, selected, defaultMonth: selected ?? fallback, disabled };
 }
 
 /**
@@ -213,7 +198,8 @@ const DAY_PICKER_CLASSES = {
 
 /**
  * Záhlaví dnů v týdnu. Výchozí `Weekdays` react-day-picker má `<thead aria-hidden>`, takže čtečka sloupce
- * nepojmenuje; tady zůstává přístupné: viditelná zkratka „po“, `aria-label` s celým názvem („pondělí“).
+ * nepojmenuje; tady zůstává přístupné: viditelná zkratka „po“, `aria-label` s celým názvem („pondělí“,
+ * `labelWeekday` z locale cs react-day-picker).
  */
 function WeekdaysHeader(props: ComponentProps<"tr">) {
   return (
@@ -234,7 +220,6 @@ export function DateCalendar({ config, onSelect }: { config: DayPickerConfig; on
       autoFocus
       showOutsideDays
       locale={config.locale}
-      labels={config.labels}
       weekStartsOn={config.weekStartsOn}
       selected={config.selected}
       defaultMonth={config.defaultMonth}
