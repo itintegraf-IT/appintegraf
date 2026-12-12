@@ -204,7 +204,8 @@ export function Select({
           >
             <Command
               ref={commandRef}
-              label={listLabel}
+              // Popisek pole hledání (cmdk ho dá na vstup přes aria-labelledby); odlišný od spouštěče.
+              label={`${listLabel} – hledat`}
               shouldFilter={false}
               vimBindings={false}
               value={active}
