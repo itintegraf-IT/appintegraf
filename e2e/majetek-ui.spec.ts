@@ -1,4 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { test as base, expect, type Browser, type Page } from "@playwright/test";
 
 /**
  * Klávesnicové testy prvků sady modulu Majetek (redesign, vlna 0) a později snímky obrazovek.
@@ -7,6 +12,13 @@ import { expect, test, type Page } from "@playwright/test";
  *   PLAYWRIGHT_BASE_URL=http://127.0.0.1:3100 MAJETEK_E2E_USER=… MAJETEK_E2E_PASS=… \
  *     npx playwright test e2e/majetek-ui.spec.ts
  * Přihlašovací údaje jsou jen v proměnných prostředí, nikdy v repozitáři.
+ *
+ * Přihlášení proběhne jednou za běh (aplikace opakovaná přihlášení brzdí): fixture `majetekSession`
+ * (rozsah worker) přihlásí účet a uloží session (`storageState`) do dočasného souboru mimo repozitář
+ * (`MAJETEK_E2E_STATE`, jinak `os.tmpdir()`), testy ji pak používají přes `storageState`. Platná session
+ * z dřívějšího běhu se použije znovu, propadlá se nahradí novým přihlášením. Celý soubor běží v jednom
+ * workeru (`mode: "default"`), takže se nepřihlašuje paralelně. Další bloky (Tasky 4 a 7) používají
+ * `test` z tohoto souboru a jsou přihlášené automaticky.
  */
 
 /** Červená design systému (#D00016): fokus jí nikdy nesmí být. */
@@ -21,17 +33,21 @@ function fold(s: string): string {
     .trim();
 }
 
-/**
- * Přihlášení přes /login (pole #username a #password z app/login/page.tsx) účtem z proměnných
- * MAJETEK_E2E_USER / MAJETEK_E2E_PASS. Účet nesmí mít zapnuté dvoufázové ověření.
- * Sdílený pomocník pro všechny bloky tohoto souboru (Select, DateInput, snímky).
- */
-async function prihlasit(page: Page): Promise<void> {
+function e2eCredentials(): { user: string; pass: string } {
   const user = process.env.MAJETEK_E2E_USER;
   const pass = process.env.MAJETEK_E2E_PASS;
   if (!user || !pass) {
     throw new Error("Chybí proměnné MAJETEK_E2E_USER a MAJETEK_E2E_PASS (účet pro e2e na kopii DB).");
   }
+  return { user, pass };
+}
+
+/**
+ * Přihlášení přes /login (pole #username a #password z app/login/page.tsx) účtem z proměnných
+ * MAJETEK_E2E_USER / MAJETEK_E2E_PASS. Účet nesmí mít zapnuté dvoufázové ověření.
+ */
+async function prihlasit(page: Page): Promise<void> {
+  const { user, pass } = e2eCredentials();
   await page.goto("/login");
   await page.locator("#username").fill(user);
   await page.locator("#password").fill(pass);
@@ -39,12 +55,75 @@ async function prihlasit(page: Page): Promise<void> {
   await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 30_000 });
 }
 
+/**
+ * Soubor se session: z `MAJETEK_E2E_STATE`, jinak v `os.tmpdir()` s názvem podle adresy a účtu.
+ * Nikdy uvnitř repozitáře (obsahuje přihlašovací cookie).
+ */
+function sessionFile(baseURL: string, user: string): string {
+  const file = process.env.MAJETEK_E2E_STATE
+    ? path.resolve(process.env.MAJETEK_E2E_STATE)
+    : path.join(os.tmpdir(), `majetek-e2e-session-${createHash("sha256").update(`${baseURL}|${user}`).digest("hex").slice(0, 16)}.json`);
+  const repo = path.resolve(__dirname, "..");
+  if (file === repo || file.startsWith(repo + path.sep)) {
+    throw new Error("MAJETEK_E2E_STATE nesmí ležet v repozitáři (soubor obsahuje přihlašovací cookie).");
+  }
+  return file;
+}
+
+/** Je uložená session pořád přihlášená (stránka modulu nepřesměruje na /login)? */
+async function sessionIsValid(browser: Browser, baseURL: string, file: string): Promise<boolean> {
+  if (!fs.existsSync(file)) return false;
+  const context = await browser.newContext({ baseURL, storageState: file });
+  try {
+    const page = await context.newPage();
+    await page.goto("/equipment");
+    return !new URL(page.url()).pathname.startsWith("/login");
+  } catch {
+    return false;
+  } finally {
+    await context.close();
+  }
+}
+
+/** Vrátí soubor s platnou session; přihlásí se jen tehdy, když uložená chybí nebo propadla. */
+async function ensureSession(browser: Browser, baseURL: string): Promise<string> {
+  const { user } = e2eCredentials();
+  const file = sessionFile(baseURL, user);
+  if (await sessionIsValid(browser, baseURL, file)) return file;
+  const context = await browser.newContext({ baseURL });
+  try {
+    const page = await context.newPage();
+    await prihlasit(page);
+    await context.storageState({ path: file });
+    fs.chmodSync(file, 0o600);
+  } finally {
+    await context.close();
+  }
+  return file;
+}
+
+const test = base.extend<object, { majetekSession: string }>({
+  majetekSession: [
+    async ({ browser }, provide, workerInfo) => {
+      const baseURL = workerInfo.project.use.baseURL ?? "http://localhost:3000";
+      await provide(await ensureSession(browser, baseURL));
+    },
+    { scope: "worker" },
+  ],
+  // Druhý parametr fixture se jmenuje `provide` (ne `use`), aby ho eslint nepovažoval za React hook.
+  storageState: async ({ majetekSession }, provide) => {
+    await provide(majetekSession);
+  },
+});
+
+// Celý soubor v jednom workeru (přebije fullyParallel z konfigurace): jedno přihlášení za běh.
+test.describe.configure({ mode: "default" });
+
 test.describe("Select", () => {
   /** Admin seznam vybavení se sloupcovými filtry (Kategorie → filtr „Skupina…“). */
   const LIST_URL = "/equipment?scope=all";
 
   test.beforeEach(async ({ page }) => {
-    await prihlasit(page);
     await page.goto(LIST_URL);
   });
 

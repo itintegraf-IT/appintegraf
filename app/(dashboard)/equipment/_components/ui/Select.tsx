@@ -3,12 +3,12 @@
 import * as Popover from "@radix-ui/react-popover";
 import { Command } from "cmdk";
 import { Check, ChevronDown, Search } from "lucide-react";
-import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { normalizeEquipmentSearch } from "../equipment-search";
-import { useFieldControl } from "./Field";
+import { FieldError, useFieldControl, useFieldHasError } from "./Field";
 
 /**
  * Výběr jedné hodnoty s vyhledáváním (náhrada nativního `<select>` a dřívějšího `EquipmentFilterCombobox`).
@@ -19,6 +19,8 @@ import { useFieldControl } from "./Field";
  * - `required` přidá nepojmenované kontrolní pole s nativním `required`, takže prázdný výběr zastaví
  *   odeslání formuláře jako dřív `<select required>`; do FormData nic nepřidá. Při neplatném odeslání
  *   přejde fokus na spouštěč (první neplatný výběr formuláře) a ten je neplatný, dokud se nevybere hodnota.
+ *   Pod spouštěčem se ukáže hláška „Vyberte položku ze seznamu.“ (`FieldError`, `role="alert"`, odkaz
+ *   z `aria-describedby`), pokud obalující `Field` nemá vlastní chybu.
  * - Hodnota mimo volby ukáže `allLabel`, je-li zadané (jako dřívější `EquipmentFilterCombobox`), jinak `placeholder`.
  * - `searchable` je výchozí `true`, když je voleb (bez `allLabel`) víc než 8. Hledá se bez diakritiky
  *   a bez ohledu na velikost písmen (`filterSelectOptions`, „mistnost“ najde „Místnost“).
@@ -122,9 +124,10 @@ function isPrintableKey(key: string): boolean {
  * Co udělá klávesa na **zavřeném** spouštěči (čistá funkce, testovaná zvlášť):
  * - Ctrl/Meta/Alt kombinace nic (globální Ctrl+K), mezera, Enter a ostatní nechá výchozímu chování tlačítka;
  * - šipka dolů/nahoru seznam otevře;
- * - tisknutelný znak: s hledáním otevře seznam se znakem v hledání, bez hledání vybere první dostupnou volbu,
- *   jejíž popisek (bez diakritiky) začíná napsanou předponou (předpona se nuluje po `TYPEAHEAD_RESET_MS`);
- *   opakovaný stejný znak přechází mezi volbami na to písmeno, jako nativní select.
+ * - tisknutelný znak: s hledáním otevře seznam se znakem v hledání, bez hledání vybere dostupnou volbu,
+ *   jejíž popisek (bez diakritiky) začíná napsanou předponou (předpona se nuluje po `TYPEAHEAD_RESET_MS`).
+ *   Jeden znak nebo opakovaný stejný znak hledá od volby za aktuální a pokračuje od začátku (přepíná mezi
+ *   volbami na to písmeno), delší předpona hledá od začátku seznamu — jako nativní select.
  */
 export function decideTriggerKey(input: TriggerKeyInput): TriggerKeyAction {
   const { key } = input;
@@ -139,11 +142,15 @@ export function decideTriggerKey(input: TriggerKeyInput): TriggerKeyAction {
   const startsWith = (option: SelectOption, p: string) => normalizeEquipmentSearch(option.label).startsWith(p);
 
   const chars = [...prefix];
-  if (chars.length > 1 && chars.every((c) => c === chars[0])) {
-    const candidates = enabled.filter((option) => startsWith(option, chars[0]));
-    if (candidates.length === 0) return { type: "typeahead", buffer };
-    const current = candidates.findIndex((option) => option.value === input.value);
-    return { type: "select", value: candidates[(current + 1) % candidates.length].value, buffer };
+  if (chars.length >= 1 && chars.every((c) => c === chars[0])) {
+    // Jeden znak (i po prodlevě) nebo opakovaný stejný znak: hledá se od volby za aktuálně vybranou
+    // a na konci seznamu se pokračuje od začátku, jako u nativního selectu.
+    const current = enabled.findIndex((option) => option.value === input.value);
+    for (let step = 1; step <= enabled.length; step++) {
+      const option = enabled[(current + step + enabled.length) % enabled.length];
+      if (startsWith(option, chars[0])) return { type: "select", value: option.value, buffer };
+    }
+    return { type: "typeahead", buffer };
   }
 
   const match = prefix ? enabled.find((option) => startsWith(option, prefix)) : undefined;
@@ -159,6 +166,26 @@ export function claimInvalidFocus(claimed: WeakSet<object>, form: object | null)
   if (claimed.has(form)) return false;
   claimed.add(form);
   return true;
+}
+
+/** Hláška prázdného povinného výběru (místo bubliny prohlížeče u nativního `<select required>`). */
+export const REQUIRED_SELECT_MESSAGE = "Vyberte položku ze seznamu.";
+
+/**
+ * Id vlastní hlášky prázdného povinného výběru, nebo `null`, když se nekreslí: výběr nechybí, nebo
+ * obalující `Field` už ukazuje svou chybu (druhá hláška by se jen opakovala).
+ */
+export function requiredMessageId(input: { missing: boolean; fieldHasError: boolean; baseId: string }): string | null {
+  return input.missing && !input.fieldHasError ? `${input.baseId}-required` : null;
+}
+
+/** Hláška pod spouštěčem: `FieldError` sady (ikona, barva chyby, `role="alert"`). */
+export function SelectRequiredMessage({ id }: { id: string }) {
+  return (
+    <FieldError id={id} className="mt-1.5">
+      {REQUIRED_SELECT_MESSAGE}
+    </FieldError>
+  );
 }
 
 /** Formuláře, v nichž si fokus po neplatném odeslání už vzal některý výběr (uvolní se po dokončení události). */
@@ -215,10 +242,16 @@ export function Select({
     if (value !== "") setRequiredMissing(false);
   }
   const showRequiredMissing = required && requiredMissing && value === "";
+  const fieldHasError = useFieldHasError(id);
+  const autoId = useId();
+  // Jen id spouštěče (vlastní nebo htmlFor z Field), než se sestaví aria-describedby s id hlášky.
+  const fieldControlId = useFieldControl({ id }).id;
+  // Vlastní hláška jen bez chyby z Field; spouštěč na ni odkazuje přes aria-describedby.
+  const messageId = requiredMessageId({ missing: showRequiredMissing, fieldHasError, baseId: fieldControlId ?? autoId });
   const { invalid: isInvalid, ...aria } = useFieldControl({
     id,
     invalid: Boolean(invalid) || showRequiredMissing,
-    "aria-describedby": ariaDescribedBy,
+    "aria-describedby": [ariaDescribedBy, messageId].filter(Boolean).join(" ") || undefined,
     "aria-required": required ? true : undefined,
   });
   const [open, setOpen] = useState(false);
@@ -396,6 +429,7 @@ export function Select({
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      {messageId ? <SelectRequiredMessage id={messageId} /> : null}
       {name !== undefined ? <input type="hidden" name={name} value={value} disabled={disabled} /> : null}
       {required ? (
         // Kontrolní pole pro nativní validaci (prázdný výběr zastaví odeslání), bez name: do FormData nic nepřidá.

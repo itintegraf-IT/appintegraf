@@ -38,10 +38,23 @@ type FieldControlInput = {
   "aria-required"?: ComponentProps<"input">["aria-required"];
 };
 
+/** Obalující `Field`, pokud se vstup s tímto `id` (nebo bez id) má s ním propojit, jinak `null`. */
+function useMatchingField(id: string | undefined): FieldContextValue | null {
+  const ctx = useContext(FieldContext);
+  return ctx !== null && (id === undefined || id === ctx.controlId) ? ctx : null;
+}
+
+/**
+ * Má obalující (propojený) `Field` vlastní chybu (`error`)? Vstup pak nemá kreslit druhou hlášku
+ * (Select u prázdného povinného výběru).
+ */
+export function useFieldHasError(id?: string): boolean {
+  return useMatchingField(id)?.invalid ?? false;
+}
+
 /** Atributy, které má vstup dostat podle obalujícího `Field` (a vlastních props). */
 export function useFieldControl(input: FieldControlInput) {
-  const ctx = useContext(FieldContext);
-  const field = ctx !== null && (input.id === undefined || input.id === ctx.controlId) ? ctx : null;
+  const field = useMatchingField(input.id);
   const invalid = Boolean(input.invalid) || Boolean(field?.invalid);
   const describedBy = [input["aria-describedby"], field?.describedBy].filter(Boolean).join(" ");
   return {

@@ -3,14 +3,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { EquipmentFilterCombobox, normalizeEquipmentSearch } from "../EquipmentFilterCombobox";
-import { Field } from "./Field";
+import { Field, FieldError } from "./Field";
 import {
   claimInvalidFocus,
   decideTriggerKey,
   filterSelectOptions,
   findThemeContainer,
   groupSelectOptions,
+  REQUIRED_SELECT_MESSAGE,
+  requiredMessageId,
   Select,
+  SelectRequiredMessage,
   TYPEAHEAD_RESET_MS,
   type SelectOption,
 } from "./Select";
@@ -209,6 +212,24 @@ describe("decideTriggerKey (klávesy na zavřeném spouštěči)", () => {
     expect(decideTriggerKey({ ...wrap, key: "k", searchable: false })).toEqual({ type: "select", value: "k", buffer: "kkk" });
   });
 
+  it("jeden znak po prodlevě hledá od volby za aktuální a na konci pokračuje od začátku (jako nativní select)", () => {
+    const later = { ...base, buffer: "k", lastTypedAt: base.now - TYPEAHEAD_RESET_MS - 1 };
+    expect(decideTriggerKey({ ...later, value: "k", key: "k", searchable: false })).toEqual({ type: "select", value: "k2", buffer: "k" });
+    expect(decideTriggerKey({ ...later, value: "k2", key: "k", searchable: false })).toEqual({ type: "select", value: "k", buffer: "k" });
+    // hledá se od pozice aktuální volby v celém seznamu, ne od první shody
+    expect(decideTriggerKey({ ...later, value: "n", key: "k", searchable: false })).toEqual({ type: "select", value: "k", buffer: "k" });
+    const mixed = [
+      { value: "a", label: "Kancelář" },
+      { value: "b", label: "Nářadí" },
+      { value: "c", label: "Kuchyňka" },
+    ];
+    expect(decideTriggerKey({ ...later, options: mixed, value: "b", key: "k", searchable: false })).toEqual({
+      type: "select",
+      value: "c",
+      buffer: "k",
+    });
+  });
+
   it("nepřístupné volby přeskočí; bez shody nic nevybere, jen si zapamatuje předponu", () => {
     expect(decideTriggerKey({ ...base, key: "n", searchable: false, buffer: "n", lastTypedAt: base.now - 100 })).toEqual({
       type: "select",
@@ -216,6 +237,33 @@ describe("decideTriggerKey (klávesy na zavřeném spouštěči)", () => {
       buffer: "nn",
     });
     expect(decideTriggerKey({ ...base, key: "z", searchable: false })).toEqual({ type: "typeahead", buffer: "z" });
+  });
+});
+
+describe("hláška prázdného povinného výběru (kolo oprav 2)", () => {
+  it("text je „Vyberte položku ze seznamu.“", () => {
+    expect(REQUIRED_SELECT_MESSAGE).toBe("Vyberte položku ze seznamu.");
+  });
+
+  it("vykreslí se, jen když výběr chybí a Field nemá vlastní chybu", () => {
+    expect(requiredMessageId({ missing: true, fieldHasError: false, baseId: "f-room" })).toBe("f-room-required");
+    expect(requiredMessageId({ missing: true, fieldHasError: true, baseId: "f-room" })).toBeNull();
+    expect(requiredMessageId({ missing: false, fieldHasError: false, baseId: "f-room" })).toBeNull();
+  });
+
+  it("SelectRequiredMessage je FieldError: role=alert, id, text a vzhled chyby u pole", () => {
+    const markup = html(<SelectRequiredMessage id="f-room-required" />);
+    const p = tagWith(markup, "<p");
+    expect(attrOf(p, "role")).toBe("alert");
+    expect(attrOf(p, "id")).toBe("f-room-required");
+    expect(markup).toContain("Vyberte položku ze seznamu.");
+    expect(markup).toBe(html(<FieldError id="f-room-required" className="mt-1.5">{REQUIRED_SELECT_MESSAGE}</FieldError>));
+  });
+
+  it("ve výchozím (neodeslaném) stavu se hláška nevykreslí a spouštěč na ni neodkazuje", () => {
+    const markup = html(<Select options={ROOMS} value="" onChange={noop} name="room_id" required id="room" />);
+    expect(markup).not.toContain("Vyberte položku ze seznamu.");
+    expect(attrOf(tagWith(markup, "<button"), "aria-describedby")).toBeUndefined();
   });
 });
 
