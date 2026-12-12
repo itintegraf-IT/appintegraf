@@ -291,7 +291,9 @@ export function Select({
   };
 
   const pick = (next: string) => {
-    onChange(next);
+    // Jako nativní select: opětovný výběr stejné volby změnu nehlásí (volající mají na onChange vedlejší
+    // efekty, např. uložení nebo navigaci).
+    if (next !== value) onChange(next);
     setOpen(false);
   };
 
