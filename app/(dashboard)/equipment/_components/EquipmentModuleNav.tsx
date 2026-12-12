@@ -129,10 +129,17 @@ export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false
 
 /**
  * Posune aktivní odkazy navigace (sekce i podnavigace) do viditelné oblasti jejich posuvného řádku.
- * `nearest` nehýbe ničím, co už je vidět (od `sm` výše se nic neposune), ani stránkou svisle.
+ * Volá se jen pro odkaz vodorovně oříznutý řádkem (pod `sm`). Celý viditelný odkaz (od `sm` výše vždy)
+ * se nechá být: `scrollIntoView` by jinak mohlo posunout stránku svisle, kdyby navigace při načtení
+ * nebyla vidět (např. obnovená pozice posunu po reloadu).
  */
 export function scrollActiveNavIntoView(root: ParentNode | null) {
   root?.querySelectorAll<HTMLElement>('nav a[aria-current="page"]').forEach((el) => {
+    const row = el.parentElement;
+    if (!row) return;
+    const item = el.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    if (item.left >= box.left && item.right <= box.right) return;
     el.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 }

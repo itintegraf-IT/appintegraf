@@ -208,23 +208,35 @@ describe("EquipmentModuleNav", () => {
   });
 
   describe("aktivní odkaz se při načtení posune do viditelné oblasti", () => {
-    it("scrollActiveNavIntoView posune aktivní odkazy v <nav> s block/inline nearest", () => {
+    /** Falešný prvek: vodorovná poloha odkazu a jeho posuvného řádku (getBoundingClientRect). */
+    const fakeLink = (left: number, right: number, calls: unknown[]) => ({
+      parentElement: { getBoundingClientRect: () => ({ left: 0, right: 100 }) },
+      getBoundingClientRect: () => ({ left, right }),
+      scrollIntoView: (opts: unknown) => calls.push(opts),
+    });
+
+    it("scrollActiveNavIntoView posune jen oříznutý aktivní odkaz v <nav>, s block/inline nearest", () => {
       const calls: unknown[] = [];
       const selectors: string[] = [];
-      const el = { scrollIntoView: (opts: unknown) => calls.push(opts) };
+      const visible = fakeLink(10, 90, calls);
+      const clipped = fakeLink(80, 140, calls);
       const root = {
         querySelectorAll: (sel: string) => {
           selectors.push(sel);
-          return [el, el];
+          return [visible, clipped];
         },
       };
       scrollActiveNavIntoView(root as unknown as ParentNode);
       expect(selectors).toEqual(['nav a[aria-current="page"]']);
-      expect(calls).toEqual([
-        { block: "nearest", inline: "nearest" },
-        { block: "nearest", inline: "nearest" },
-      ]);
+      expect(calls).toEqual([{ block: "nearest", inline: "nearest" }]);
       expect(() => scrollActiveNavIntoView(null)).not.toThrow();
+    });
+
+    it("celý viditelný odkaz (od sm výše vždy) se neposouvá, takže se nehne ani stránka svisle", () => {
+      const calls: unknown[] = [];
+      const root = { querySelectorAll: () => [fakeLink(0, 100, calls), fakeLink(20, 60, calls)] };
+      scrollActiveNavIntoView(root as unknown as ParentNode);
+      expect(calls).toEqual([]);
     });
 
     it("volá se jen při mountu (useEffect s prázdnými závislostmi), ne při každém renderu", () => {
