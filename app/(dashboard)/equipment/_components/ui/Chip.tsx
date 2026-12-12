@@ -6,8 +6,9 @@ import { cn } from "@/lib/utils";
  * Filtrovací čip (vzor `mj-chip` z artboardu Main): čárkovaný okraj, aktivní plný okraj v barvě textu.
  *
  * - Výchozí `type="button"`.
- * - Aktivní stav nese `aria-pressed`. Když je čip spouštěčem nabídky (předáte `aria-haspopup`),
- *   `aria-pressed` se vynechá a stav nabídky nese `aria-expanded` od volajícího.
+ * - `aria-pressed` se vyrenderuje jen při explicitním `active` (true/false); bez `active` je čip
+ *   obyčejné tlačítko. Když je čip spouštěčem nabídky (předáte `aria-haspopup`), `aria-pressed`
+ *   se vynechá a stav nabídky nese `aria-expanded` od volajícího.
  * - Zvolenou hodnotu filtru ukažte přes `ChipValue`.
  */
 
@@ -16,12 +17,12 @@ export type ChipProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode;
 };
 
-export function Chip({ active = false, children, className, type = "button", ...rest }: ChipProps) {
+export function Chip({ active, children, className, type = "button", ...rest }: ChipProps) {
   const isMenuTrigger = rest["aria-haspopup"] !== undefined && rest["aria-haspopup"] !== false;
   return (
     <button
       type={type}
-      aria-pressed={isMenuTrigger ? undefined : active}
+      aria-pressed={isMenuTrigger || typeof active !== "boolean" ? undefined : active}
       data-active={active ? "true" : undefined}
       className={cn(
         "inline-flex h-[30px] max-w-full cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[var(--mj-radius-md)] border px-2.5",

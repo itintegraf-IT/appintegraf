@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
-import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -10,17 +10,40 @@ import { cn } from "@/lib/utils";
  *
  * `Field` obalí popisek, vstup, nápovědu a chybu a přes kontext propojí vstup s id `htmlFor`
  * (`aria-describedby` na nápovědu a chybu, `aria-invalid` při chybě, `aria-required` u povinného pole).
- * Vstup se propojí, když má `id` rovné `htmlFor`, nebo když `id` nemá (pak ho dostane).
- * Nativní `required` se nepřidává: validace formuláře se tím nemění.
+ * - Propojí se vstup s `id` rovným `htmlFor`, nebo **jeden** vstup bez `id` (dostane `id={htmlFor}`).
+ *   Propojení si vstup „zabere“ při renderu (první v pořadí); další vstup bez `id` zůstane nepropojený
+ *   a bez `id` (žádné duplicitní id) a ve vývoji se vypíše `console.warn`.
+ * - Nativní `required` se nepřidává: validace formuláře se tím nemění.
+ * - Chyba (`FieldError`) má výchozí `role="alert"`, čtečka ji ohlásí jako dnes.
  *
  * Další vstupy sady (Select, DateInput) se napojí přes `useFieldControl`.
  */
+
+/**
+ * Kdo z potomků drží propojení s popiskem (token z useId vstupu), sdílené přes kontext.
+ * `claim` zabere volné místo a vrátí, zda ho token drží; `release` ho uvolní, jen pokud ho token drží.
+ */
+type FieldSlot = { claim: (token: string) => boolean; release: (token: string) => void };
+
+function createFieldSlot(): FieldSlot {
+  let owner: string | null = null;
+  return {
+    claim(token) {
+      if (owner === null) owner = token;
+      return owner === token;
+    },
+    release(token) {
+      if (owner === token) owner = null;
+    },
+  };
+}
 
 type FieldContextValue = {
   controlId: string;
   describedBy?: string;
   invalid: boolean;
   required: boolean;
+  slot: FieldSlot;
 };
 
 const FieldContext = createContext<FieldContextValue | null>(null);
@@ -36,16 +59,45 @@ type FieldControlInput = {
 /** Atributy, které má vstup dostat podle obalujícího `Field` (a vlastních props). */
 export function useFieldControl(input: FieldControlInput) {
   const ctx = useContext(FieldContext);
-  const linked = ctx !== null && (input.id === undefined || input.id === ctx.controlId);
-  const invalid = Boolean(input.invalid) || (linked && ctx.invalid);
-  const describedBy = [input["aria-describedby"], linked ? ctx.describedBy : undefined].filter(Boolean).join(" ");
+  const token = useId();
+  const field = claimFieldSlot(ctx, input.id, token) ? ctx : null;
+  const slot = field?.slot;
+  useEffect(() => {
+    if (!slot) return;
+    // Po StrictMode (mount → unmount → mount) si vstup propojení vezme zpět; při odpojení ho uvolní.
+    slot.claim(token);
+    return () => slot.release(token);
+  }, [slot, token]);
+  const invalid = Boolean(input.invalid) || Boolean(field?.invalid);
+  const describedBy = [input["aria-describedby"], field?.describedBy].filter(Boolean).join(" ");
   return {
-    id: input.id ?? (linked ? ctx.controlId : undefined),
+    id: input.id ?? field?.controlId,
     invalid,
     "aria-describedby": describedBy || undefined,
     "aria-invalid": invalid ? (true as const) : input["aria-invalid"],
-    "aria-required": linked && ctx.required ? (true as const) : input["aria-required"],
+    "aria-required": field?.required ? (true as const) : input["aria-required"],
   };
+}
+
+/**
+ * Rozhodne, zda se vstup propojí s `Field`:
+ * - `id === htmlFor` → ano (a zabere volné místo),
+ * - bez `id` → jen když je místo volné nebo už jeho; jinak ne (bez id, aby nevzniklo duplicitní id),
+ * - jiné `id` → ne (např. druhý vstup ve skupině s vlastním popiskem).
+ */
+function claimFieldSlot(ctx: FieldContextValue | null, id: string | undefined, token: string): boolean {
+  if (!ctx) return false;
+  const { slot, controlId } = ctx;
+  if (id !== undefined && id !== controlId) return false;
+  if (slot.claim(token)) return true;
+  if (process.env.NODE_ENV !== "production") {
+    console.warn(
+      id === undefined
+        ? `Field "${controlId}": další vstup bez id se nepropojí (popisek patří prvnímu vstupu). Dejte mu vlastní id a popisek.`
+        : `Field "${controlId}": id "${id}" už nese jiný vstup v tomto poli (duplicitní id).`,
+    );
+  }
+  return id !== undefined;
 }
 
 const CONTROL =
@@ -106,12 +158,15 @@ export function Textarea({ invalid, className, id, ...rest }: TextareaProps) {
   );
 }
 
-export type FieldErrorProps = { id: string; children: ReactNode; className?: string };
+export type FieldErrorProps = Omit<ComponentProps<"p">, "id" | "children"> & { id: string; children: ReactNode };
 
-/** Chyba u pole: ikona + text v barvě --mj-danger (barva není jediný nositel významu). */
-export function FieldError({ id, children, className }: FieldErrorProps) {
+/**
+ * Chyba u pole: ikona + text v barvě --mj-danger (barva není jediný nositel významu).
+ * Výchozí `role="alert"` (jako dnešní chyby v modulu), jde přepsat; ostatní atributy se předají.
+ */
+export function FieldError({ id, children, className, role = "alert", ...rest }: FieldErrorProps) {
   return (
-    <p id={id} className={cn("m-0 flex items-start gap-1 text-[12px] leading-4 text-[var(--mj-danger)]", className)}>
+    <p {...rest} id={id} role={role} className={cn("m-0 flex items-start gap-1 text-[12px] leading-4 text-[var(--mj-danger)]", className)}>
       <CircleAlert size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
       <span className="min-w-0">{children}</span>
     </p>
@@ -129,6 +184,7 @@ export type FieldProps = {
 };
 
 export function Field({ label, htmlFor, error, hint, required = false, children, className }: FieldProps) {
+  const [slot] = useState(createFieldSlot);
   const hasError = error !== undefined && error !== null && error !== false && error !== "";
   const hasHint = hint !== undefined && hint !== null && hint !== false && hint !== "";
   const hintId = `${htmlFor}-hint`;
@@ -140,7 +196,7 @@ export function Field({ label, htmlFor, error, hint, required = false, children,
       <Label htmlFor={htmlFor} required={required}>
         {label}
       </Label>
-      <FieldContext.Provider value={{ controlId: htmlFor, describedBy, invalid: hasError, required }}>
+      <FieldContext.Provider value={{ controlId: htmlFor, describedBy, invalid: hasError, required, slot }}>
         {children}
       </FieldContext.Provider>
       {hasHint ? (

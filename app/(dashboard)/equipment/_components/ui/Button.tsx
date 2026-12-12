@@ -10,11 +10,12 @@ import { cn } from "@/lib/utils";
  *   `--mj-primary` (červená) a v terénu (`data-module-variant="teren"`) `--mj-field-action` (modrá).
  *   Náhrada `var(--mj-primary)` platí, kdyby tlačítko stálo mimo obal modulu.
  * - Tmavý vzhled jen přes proměnné `--mj-*`, žádné `dark:` (terén musí zůstat světlý).
+ * - Velikosti: `md` 36 px, `sm` 28 px, `lg` 48 px (terén). `aria-busy="true"` ztlumí tlačítko a dá kurzor progress.
  * - Fokus kreslí téma (`:focus-visible` v majetek-theme.css), tlačítko vlastní fokus nemá.
  */
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-export type ButtonSize = "md" | "sm";
+export type ButtonSize = "md" | "sm" | "lg";
 
 type ButtonStyleProps = {
   variant?: ButtonVariant;
@@ -25,6 +26,8 @@ const BASE =
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--mj-radius-md)] border font-bold no-underline " +
   "cursor-pointer transition-colors duration-[120ms] motion-reduce:transition-none " +
   "disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 " +
+  // ig-btn[aria-busy="true"]: probíhající akce (odesílání)
+  "aria-busy:cursor-progress aria-busy:opacity-70 " +
   "[&_svg]:shrink-0";
 
 const VARIANTS: Record<ButtonVariant, string> = {
@@ -41,6 +44,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
 const SIZES: Record<ButtonSize, string> = {
   md: "h-9 px-4 text-[14px] leading-5",
   sm: "h-7 px-3 text-[13px] leading-5",
+  // Terénní obrazovky (vlna 2, vzor tb-btn): 48 px, 16/20, odsazení 18 px.
+  lg: "h-12 px-[18px] text-[16px] leading-5",
 };
 
 /** Třídy tlačítka; použitelné i pro jiné prvky se vzhledem tlačítka. */

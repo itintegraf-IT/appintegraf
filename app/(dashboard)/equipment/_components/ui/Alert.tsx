@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, Info, TriangleAlert, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -7,7 +7,10 @@ import { cn } from "@/lib/utils";
  * Hlášení (vzor `ig-alert`): okraj a ikona ve stavové barvě, text v `--mj-ink`.
  *
  * - Každý tón má ikonu. U `danger` je ikona i slovo povinné: bez `title` se doplní „Chyba“.
- * - `danger` má `role="alert"`, ostatní `role="status"`.
+ * - Výchozí role: `danger` má `role="alert"`, ostatní `role="status"`; `role` jde přepsat
+ *   (např. chyba ohlašovaná jako `role="status"`).
+ * - Ostatní atributy divu (`ref`, `tabIndex`, `id`, `aria-*`, `data-*`) se předají, takže na hlášení
+ *   jde přesunout fokus po neúspěšném odeslání (`ref` + `tabIndex={-1}`).
  */
 
 export type AlertTone = "info" | "success" | "warning" | "danger";
@@ -19,19 +22,19 @@ const TONES: Record<AlertTone, { box: string; icon: LucideIcon }> = {
   danger: { box: "bg-[var(--mj-danger-soft)] text-[var(--mj-danger)]", icon: CircleAlert },
 };
 
-export type AlertProps = {
+export type AlertProps = Omit<ComponentProps<"div">, "title"> & {
   tone: AlertTone;
   title?: string;
   children?: ReactNode;
-  className?: string;
 };
 
-export function Alert({ tone, title, children, className }: AlertProps) {
+export function Alert({ tone, title, children, className, role, ...rest }: AlertProps) {
   const { box, icon: Icon } = TONES[tone];
   const heading = title ?? (tone === "danger" ? "Chyba" : undefined);
   return (
     <div
-      role={tone === "danger" ? "alert" : "status"}
+      {...rest}
+      role={role ?? (tone === "danger" ? "alert" : "status")}
       className={cn(
         "flex gap-3 rounded-[var(--mj-radius-md)] border border-current px-4 py-3 text-[14px] leading-5",
         box,

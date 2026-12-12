@@ -43,12 +43,17 @@ function Count({ value }: { value: number }) {
 }
 
 /**
- * Spodní linka řady záložek je pozadí (gradient 1 px), ne okraj ani stín: podtržení vybrané záložky
- * (border-b 3 px) ji překryje a v kontejneru s overflow se nic neořízne.
+ * Řada záložek:
+ * - Spodní linka je pozadí (gradient 1 px), ne okraj ani stín: podtržení vybrané záložky (border-b 3 px)
+ *   ji překryje.
+ * - Řada má `overflow-x-auto` (úzké obrazovky), které ořezává na hraně paddingu. Fokus tématu (2 px linka
+ *   s odsazením 2 px) proto potřebuje 4 px místa: `p-1`, vyrovnané `-m-1`, takže rozvržení zůstane
+ *   stejné. Linka se kreslí jen v obsahové oblasti (`bg-origin-content bg-clip-content`), sedí tedy
+ *   pod záložkami a má šířku jako dřív.
  */
 const TABS_ROW =
-  "flex gap-6 overflow-x-auto overflow-y-hidden " +
-  "bg-[linear-gradient(var(--mj-line),var(--mj-line))] bg-[length:100%_1px] bg-bottom bg-no-repeat";
+  "-m-1 flex gap-6 overflow-x-auto overflow-y-hidden p-1 " +
+  "bg-[linear-gradient(var(--mj-line),var(--mj-line))] bg-[length:100%_1px] bg-bottom bg-no-repeat bg-origin-content bg-clip-content";
 
 function tabClasses(active: boolean) {
   return cn(
@@ -60,17 +65,30 @@ function tabClasses(active: boolean) {
   );
 }
 
-/** Šipky / Home / End přesouvají fokus mezi záložkami (manuální aktivace). */
-function onTablistKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+/**
+ * Index záložky, na kterou má přejít fokus po klávese (`null` = klávesa se nezpracuje).
+ * Šipky vlevo/vpravo s přetečením, Home na první, End na poslední.
+ */
+export function nextTabIndex(key: string, current: number, count: number): number | null {
+  if (count <= 0 || current < 0 || current >= count) return null;
+  if (key === "ArrowRight") return (current + 1) % count;
+  if (key === "ArrowLeft") return (current - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
+type TablistKeyEvent = Pick<KeyboardEvent<HTMLElement>, "key" | "target" | "currentTarget" | "preventDefault">;
+
+/**
+ * Šipky / Home / End přesouvají fokus a roving tabindex mezi záložkami (manuální aktivace:
+ * vybírá se až Enterem nebo mezerníkem, tj. kliknutím na tlačítko). Ostatní klávesy (Tab, Enter)
+ * nechá prohlížeči.
+ */
+export function handleTablistKeyDown(event: TablistKeyEvent) {
   const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'));
-  const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-  if (current < 0 || tabs.length === 0) return;
-  let next = current;
-  if (event.key === "ArrowRight") next = (current + 1) % tabs.length;
-  else if (event.key === "ArrowLeft") next = (current - 1 + tabs.length) % tabs.length;
-  else if (event.key === "Home") next = 0;
-  else if (event.key === "End") next = tabs.length - 1;
-  else return;
+  const next = nextTabIndex(event.key, tabs.indexOf(event.target as HTMLButtonElement), tabs.length);
+  if (next === null) return;
   event.preventDefault();
   tabs.forEach((tab, i) => (tab.tabIndex = i === next ? 0 : -1));
   tabs[next].focus();
@@ -99,7 +117,7 @@ export function Tabs({ items, ariaLabel, onSelect, className }: TabsProps) {
 
   const hasActive = items.some((item) => item.active);
   return (
-    <div role="tablist" aria-label={ariaLabel} onKeyDown={onTablistKeyDown} className={cn(TABS_ROW, className)}>
+    <div role="tablist" aria-label={ariaLabel} onKeyDown={handleTablistKeyDown} className={cn(TABS_ROW, className)}>
       {items.map((item, i) => (
         <button
           key={itemKey(item, i)}

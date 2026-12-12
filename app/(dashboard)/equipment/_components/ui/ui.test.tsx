@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
+import { createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Alert } from "./Alert";
 import { Badge } from "./Badge";
@@ -9,7 +10,7 @@ import { Card } from "./Card";
 import { Chip, ChipValue } from "./Chip";
 import { Field, FieldError, Input, Label, Textarea } from "./Field";
 import { KeyValue } from "./KeyValue";
-import { SubNav, Tabs } from "./Tabs";
+import { handleTablistKeyDown, nextTabIndex, SubNav, Tabs } from "./Tabs";
 
 /**
  * Základní prvky sady modulu Majetek (vlna 0 redesignu).
@@ -246,7 +247,8 @@ describe("Chip", () => {
     const tag = tagWith(html(<Chip active>Skupina</Chip>), "<button");
     expect(attrOf(tag, "type")).toBe("button");
     expect(attrOf(tag, "aria-pressed")).toBe("true");
-    expect(attrOf(tagWith(html(<Chip>Skupina</Chip>), "<button"), "aria-pressed")).toBe("false");
+    // R11: aria-pressed jen při explicitním active (bez active viz „Chip: aria-pressed jen při explicitním active“)
+    expect(attrOf(tagWith(html(<Chip active={false}>Skupina</Chip>), "<button"), "aria-pressed")).toBe("false");
   });
 
   it("jako spouštěč nabídky (aria-haspopup) aria-pressed nemá", () => {
@@ -474,5 +476,268 @@ describe("pravidla vzhledu celé sady", () => {
       expect(attrOf(svg, "stroke-width"), svg).toBe("2");
       expect(attrOf(svg, "aria-hidden"), svg).toBe("true");
     }
+  });
+});
+
+/* ---------- Kolo oprav 1 (review Tasku 2) ---------- */
+
+describe("FieldError a chyba ve Field se ohlásí čtečce (role=alert jako dnes v modulu)", () => {
+  it("FieldError má výchozí role=alert", () => {
+    expect(attrOf(tagWith(html(<FieldError id="e1">Povinné pole</FieldError>), "<p"), "role")).toBe("alert");
+  });
+
+  it("role jde přepsat a ostatní atributy se předají", () => {
+    const tag = tagWith(
+      html(
+        <FieldError id="e2" role="status" data-testid="err" aria-live="polite">
+          Chyba
+        </FieldError>,
+      ),
+      "<p",
+    );
+    expect(attrOf(tag, "role")).toBe("status");
+    expect(attrOf(tag, "data-testid")).toBe("err");
+    expect(attrOf(tag, "aria-live")).toBe("polite");
+    expect(attrOf(tag, "id")).toBe("e2");
+  });
+
+  it("chyba vykreslená přes Field má role=alert", () => {
+    const out = html(
+      <Field label="Název" htmlFor="f-a" error="Povinné pole">
+        <Input id="f-a" />
+      </Field>,
+    );
+    expect(attrOf(tagWith(out, 'id="f-a-error"'), "role")).toBe("alert");
+  });
+});
+
+describe("Alert předává ref, tabIndex, id a atributy; role jde přepsat", () => {
+  it("tabIndex, id a data-* se předají na kořenový div", () => {
+    const tag = tagWith(
+      html(
+        <Alert tone="danger" tabIndex={-1} id="banner" data-testid="b">
+          Uložení se nezdařilo.
+        </Alert>,
+      ),
+      "<div",
+    );
+    expect(attrOf(tag, "tabindex")).toBe("-1");
+    expect(attrOf(tag, "id")).toBe("banner");
+    expect(attrOf(tag, "data-testid")).toBe("b");
+    expect(attrOf(tag, "role")).toBe("alert");
+  });
+
+  it("role je přepsatelná výchozí hodnota (chyba jako role=status)", () => {
+    const tag = tagWith(
+      html(
+        <Alert tone="danger" role="status">
+          Číslo je obsazené.
+        </Alert>,
+      ),
+      "<div",
+    );
+    expect(attrOf(tag, "role")).toBe("status");
+  });
+
+  it("přijímá ref (React 19 ref jako prop) — typově i za běhu bez chyby", () => {
+    const ref = createRef<HTMLDivElement>();
+    expect(() => html(<Alert tone="info" ref={ref}>x</Alert>)).not.toThrow();
+  });
+});
+
+describe("Field propojí jen jeden vstup bez id (žádné duplicitní id)", () => {
+  it("druhý vstup bez id nedostane id ani aria z Field a ve vývoji se vypíše varování", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const out = html(
+        <Field label="Cena" htmlFor="f-dup" error="Chyba">
+          <Input name="a" />
+          <Input name="b" />
+        </Field>,
+      );
+      const inputs = [...out.matchAll(/<input[^>]*>/g)].map((m) => m[0]);
+      expect(inputs).toHaveLength(2);
+      expect(attrOf(inputs[0], "id")).toBe("f-dup");
+      expect(attrOf(inputs[0], "aria-invalid")).toBe("true");
+      expect(attrOf(inputs[1], "id")).toBeUndefined();
+      expect(attrOf(inputs[1], "aria-invalid")).toBeUndefined();
+      expect(attrOf(inputs[1], "aria-describedby")).toBeUndefined();
+      expect(out.match(/\sid="f-dup"/g)).toHaveLength(1);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("vstup s id=htmlFor zabere propojení; další vstup bez id už id nedostane", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const out = html(
+        <Field label="Cena" htmlFor="f-x">
+          <Input id="f-x" />
+          <Textarea name="pozn" />
+        </Field>,
+      );
+      expect(out.match(/\sid="f-x"/g)).toHaveLength(1);
+      expect(attrOf(tagWith(out, "<textarea"), "id")).toBeUndefined();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("jediný vstup bez id se propojí a nevaruje", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const out = html(
+        <Field label="Dodavatel" htmlFor="f-one">
+          <Input />
+        </Field>,
+      );
+      expect(attrOf(tagWith(out, "<input"), "id")).toBe("f-one");
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe("Tabs: fokus z klávesnice se v řadě s overflow neořízne", () => {
+  it("řada má odsazení pro fokus (p-1) vyrovnané záporným okrajem (-m-1) a linku v obsahové oblasti", () => {
+    for (const out of [
+      html(<Tabs ariaLabel="A" items={[{ href: "/a", label: "A", active: true }]} />),
+      html(<Tabs ariaLabel="B" items={[{ value: "b", label: "B", active: true }]} onSelect={() => {}} />),
+    ]) {
+      const row = tagWith(out, 'aria-label="');
+      const cls = attrOf(row, "class")!.split(" ");
+      expect(cls).toContain("overflow-x-auto");
+      expect(cls).toContain("p-1");
+      expect(cls).toContain("-m-1");
+      expect(cls).toContain("bg-origin-content");
+      expect(cls).toContain("bg-clip-content");
+    }
+  });
+});
+
+describe("Tabs: klávesnice v režimu hodnot (šipky, Home, End přesouvají fokus)", () => {
+  it("nextTabIndex: šipky s přetečením, Home, End, jiné klávesy nic", () => {
+    expect(nextTabIndex("ArrowRight", 0, 3)).toBe(1);
+    expect(nextTabIndex("ArrowRight", 2, 3)).toBe(0);
+    expect(nextTabIndex("ArrowLeft", 0, 3)).toBe(2);
+    expect(nextTabIndex("ArrowLeft", 2, 3)).toBe(1);
+    expect(nextTabIndex("Home", 2, 3)).toBe(0);
+    expect(nextTabIndex("End", 0, 3)).toBe(2);
+    expect(nextTabIndex("Enter", 1, 3)).toBeNull();
+    expect(nextTabIndex("a", 1, 3)).toBeNull();
+    expect(nextTabIndex("ArrowRight", -1, 3)).toBeNull();
+    expect(nextTabIndex("ArrowRight", 0, 0)).toBeNull();
+  });
+
+  function fakeTablist(count: number) {
+    const tabs = Array.from({ length: count }, (_, i) => ({
+      tabIndex: i === 0 ? 0 : -1,
+      focus: vi.fn(),
+    }));
+    const currentTarget = { querySelectorAll: () => tabs };
+    return { tabs, currentTarget };
+  }
+
+  it("handler přesune fokus a roving tabindex a zruší výchozí akci", () => {
+    const { tabs, currentTarget } = fakeTablist(3);
+    const preventDefault = vi.fn();
+    handleTablistKeyDown({ key: "ArrowRight", target: tabs[0], currentTarget, preventDefault } as never);
+    expect(tabs[1].focus).toHaveBeenCalled();
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
+    expect(preventDefault).toHaveBeenCalled();
+
+    handleTablistKeyDown({ key: "End", target: tabs[1], currentTarget, preventDefault } as never);
+    expect(tabs[2].focus).toHaveBeenCalled();
+    expect(tabs.map((t) => t.tabIndex)).toEqual([-1, -1, 0]);
+
+    handleTablistKeyDown({ key: "Home", target: tabs[2], currentTarget, preventDefault } as never);
+    expect(tabs[0].focus).toHaveBeenCalled();
+
+    handleTablistKeyDown({ key: "ArrowLeft", target: tabs[0], currentTarget, preventDefault } as never);
+    expect(tabs[2].focus).toHaveBeenCalledTimes(2);
+  });
+
+  it("jiná klávesa (Enter, Tab) nic nepřesouvá a výchozí akci nechá", () => {
+    const { tabs, currentTarget } = fakeTablist(2);
+    const preventDefault = vi.fn();
+    handleTablistKeyDown({ key: "Tab", target: tabs[0], currentTarget, preventDefault } as never);
+    handleTablistKeyDown({ key: "Enter", target: tabs[0], currentTarget, preventDefault } as never);
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(tabs[1].focus).not.toHaveBeenCalled();
+  });
+});
+
+describe("Button: aria-busy a velikost lg (terén)", () => {
+  it("aria-busy=true má styl jako ig-btn[aria-busy] (průhlednost .7, kurzor progress)", () => {
+    const out = html(<Button aria-busy>Ukládám…</Button>);
+    expect(attrOf(tagWith(out, "<button"), "aria-busy")).toBe("true");
+    expect(out).toContain("aria-busy:opacity-70");
+    expect(out).toContain("aria-busy:cursor-progress");
+  });
+
+  it("size=lg má výšku 48 px, písmo 16 px a řádkování 20 px", () => {
+    const cls = attrOf(tagWith(html(<Button size="lg">Potvrdit</Button>), "<button"), "class")!.split(" ");
+    expect(cls).toContain("h-12");
+    expect(cls).toContain("text-[16px]");
+    expect(cls).toContain("leading-5");
+    expect(cls).not.toContain("h-9");
+  });
+});
+
+describe("Chip: aria-pressed jen při explicitním active", () => {
+  it("bez active se aria-pressed nevyrenderuje", () => {
+    expect(attrOf(tagWith(html(<Chip>Skupina</Chip>), "<button"), "aria-pressed")).toBeUndefined();
+  });
+
+  it("active={false} i active={true} se vyrenderují", () => {
+    expect(attrOf(tagWith(html(<Chip active={false}>S</Chip>), "<button"), "aria-pressed")).toBe("false");
+    expect(attrOf(tagWith(html(<Chip active>S</Chip>), "<button"), "aria-pressed")).toBe("true");
+  });
+});
+
+describe("Card a Badge předávají id a atributy; Card má headingLevel", () => {
+  it("Card předá id, aria-* a data-*", () => {
+    const tag = tagWith(
+      html(
+        <Card id="c1" aria-labelledby="h" data-testid="card">
+          x
+        </Card>,
+      ),
+      "<section",
+    );
+    expect(attrOf(tag, "id")).toBe("c1");
+    expect(attrOf(tag, "aria-labelledby")).toBe("h");
+    expect(attrOf(tag, "data-testid")).toBe("card");
+  });
+
+  it("Card headingLevel 3 a 4 vyrenderuje h3/h4 s písmem nadpisů; výchozí je h2", () => {
+    expect(html(<Card title="A">x</Card>)).toMatch(/<h2[^>]*>A<\/h2>/);
+    expect(html(<Card title="B" headingLevel={3}>x</Card>)).toMatch(/<h3[^>]*>B<\/h3>/);
+    const h4 = html(
+      <Card title="C" headingLevel={4}>
+        x
+      </Card>,
+    );
+    expect(h4).toMatch(/<h4[^>]*>C<\/h4>/);
+    // h4 nepokrývá pravidlo tématu pro h1–h3, písmo a lining-nums nese nadpis sám
+    expect(tagWith(h4, "<h4")).toContain("[font-family:var(--mj-font-heading)]");
+    expect(tagWith(h4, "<h4")).toContain("lining-nums");
+  });
+
+  it("Badge předá id, aria-* a data-*", () => {
+    const tag = tagWith(
+      html(
+        <Badge tone="info" id="b1" aria-label="Stav: Přiřazeno" data-testid="badge">
+          Přiřazeno
+        </Badge>,
+      ),
+      "<span",
+    );
+    expect(attrOf(tag, "id")).toBe("b1");
+    expect(attrOf(tag, "aria-label")).toBe("Stav: Přiřazeno");
+    expect(attrOf(tag, "data-testid")).toBe("badge");
   });
 });

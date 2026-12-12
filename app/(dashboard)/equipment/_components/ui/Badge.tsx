@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -32,18 +32,17 @@ const SOLID: Record<BadgeTone, string> = {
   info: "bg-[var(--mj-info)] text-[var(--mj-surface-raised)]",
 };
 
-export type BadgeProps = {
+/** Ostatní atributy spanu (`id`, `title`, `aria-*`, `data-*`) se předají. */
+export type BadgeProps = Omit<ComponentProps<"span">, "children"> & {
   tone: BadgeTone;
   solid?: boolean;
   children: ReactNode;
-  className?: string;
-  title?: string;
 };
 
-export function Badge({ tone, solid = false, children, className, title }: BadgeProps) {
+export function Badge({ tone, solid = false, children, className, ...rest }: BadgeProps) {
   return (
     <span
-      title={title}
+      {...rest}
       className={cn(
         "inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-[var(--mj-radius-sm)] px-2 font-bold",
         solid
