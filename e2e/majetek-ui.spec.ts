@@ -16,7 +16,7 @@ const PRIMARY_RED = "rgb(208, 0, 22)";
 function fold(s: string): string {
   return s
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
 }
@@ -69,6 +69,21 @@ test.describe("Select", () => {
     expect(labels.length).toBeGreaterThan(0);
     for (const label of labels) expect(fold(label)).toContain("nara");
     expect(labels.some((label) => fold(label).includes("naradi"))).toBe(true);
+  });
+
+  test("psaní na zavřeném spouštěči otevře seznam a filtruje (jako dřív pole filtru)", async ({ page }) => {
+    const button = trigger(page);
+    await button.focus();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.type("nara");
+    await expect(listbox(page)).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("combobox", { name: "Skupina… – hledat" })).toHaveValue("nara");
+    const options = listbox(page).getByRole("option");
+    await expect(options.first()).toBeVisible();
+    const labels = await options.allInnerTexts();
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) expect(fold(label)).toContain("nara");
   });
 
   test("ArrowDown a Enter vybere volbu, URL zůstane jako dnes (filtr skupiny URL nemění)", async ({ page }) => {

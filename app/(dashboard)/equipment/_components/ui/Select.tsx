@@ -3,7 +3,7 @@
 import * as Popover from "@radix-ui/react-popover";
 import { Command } from "cmdk";
 import { Check, ChevronDown, Search } from "lucide-react";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -17,12 +17,16 @@ import { useFieldControl } from "./Field";
  * - S `name` vyrenderuje `<input type="hidden" name value>`: FormData i stávající čtení formulářů beze změny
  *   (u `disabled` je skryté pole také `disabled`, jako u nativního selectu se neodešle).
  * - `required` přidá nepojmenované kontrolní pole s nativním `required`, takže prázdný výběr zastaví
- *   odeslání formuláře jako dřív `<select required>`; do FormData nic nepřidá.
+ *   odeslání formuláře jako dřív `<select required>`; do FormData nic nepřidá. Při neplatném odeslání
+ *   přejde fokus na spouštěč (první neplatný výběr formuláře) a ten je neplatný, dokud se nevybere hodnota.
+ * - Hodnota mimo volby ukáže `allLabel`, je-li zadané (jako dřívější `EquipmentFilterCombobox`), jinak `placeholder`.
  * - `searchable` je výchozí `true`, když je voleb (bez `allLabel`) víc než 8. Hledá se bez diakritiky
  *   a bez ohledu na velikost písmen (`filterSelectOptions`, „mistnost“ najde „Místnost“).
  * - Klávesnice (cmdk): šipky, Home/End, Enter vybere, Escape zavře a vrátí fokus na spouštěč (Radix).
- *   Šipka dolů/nahoru na spouštěči seznam otevře. Vim zkratky cmdk (Ctrl+K/J/N/P) jsou vypnuté,
- *   Ctrl+K patří globálnímu hledání aplikace.
+ *   Šipka dolů/nahoru na spouštěči seznam otevře. Psaní na zavřeném spouštěči (`decideTriggerKey`):
+ *   s hledáním otevře seznam se znakem v hledání, bez hledání vybírá podle předpony jako nativní select.
+ *   Ctrl/Meta/Alt kombinace se ignorují a vim zkratky cmdk (Ctrl+K/J/N/P) jsou vypnuté: Ctrl+K patří
+ *   globálnímu hledání aplikace.
  * - Ve `Field` se napojí přes `useFieldControl` stejně jako `Input` (id, aria-describedby, aria-invalid).
  * - Vzhled jen z proměnných `--mj-*` (žádné `dark:`), fokus kreslí téma (`:focus-visible`).
  *
@@ -85,6 +89,81 @@ export function findThemeContainer(el: Pick<Element, "closest"> | null): HTMLEle
   return (el?.closest(SELECT_PORTAL_SCOPE) as HTMLElement | null) ?? null;
 }
 
+/** Po jaké prodlevě (ms) se předpona psaní na zavřeném výběru bez hledání vynuluje (jako nativní select). */
+export const TYPEAHEAD_RESET_MS = 700;
+
+export type TriggerKeyInput = {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  searchable: boolean;
+  /** Všechny volby včetně `allLabel`, v pořadí seznamu. */
+  options: readonly SelectOption[];
+  value: string;
+  /** Dosud napsaná předpona a čas posledního znaku (výběr bez hledání). */
+  buffer: string;
+  lastTypedAt: number;
+  now: number;
+};
+
+export type TriggerKeyAction =
+  | { type: "none" }
+  | { type: "open"; query: string }
+  | { type: "select"; value: string; buffer: string }
+  | { type: "typeahead"; buffer: string };
+
+/** Tisknutelný znak bez modifikátoru (mezera ne: ta tlačítko otevírá a zavírá). */
+function isPrintableKey(key: string): boolean {
+  return [...key].length === 1 && key !== " ";
+}
+
+/**
+ * Co udělá klávesa na **zavřeném** spouštěči (čistá funkce, testovaná zvlášť):
+ * - Ctrl/Meta/Alt kombinace nic (globální Ctrl+K), mezera, Enter a ostatní nechá výchozímu chování tlačítka;
+ * - šipka dolů/nahoru seznam otevře;
+ * - tisknutelný znak: s hledáním otevře seznam se znakem v hledání, bez hledání vybere první dostupnou volbu,
+ *   jejíž popisek (bez diakritiky) začíná napsanou předponou (předpona se nuluje po `TYPEAHEAD_RESET_MS`);
+ *   opakovaný stejný znak přechází mezi volbami na to písmeno, jako nativní select.
+ */
+export function decideTriggerKey(input: TriggerKeyInput): TriggerKeyAction {
+  const { key } = input;
+  if (input.ctrlKey || input.metaKey || input.altKey) return { type: "none" };
+  if (key === "ArrowDown" || key === "ArrowUp") return { type: "open", query: "" };
+  if (!isPrintableKey(key)) return { type: "none" };
+  if (input.searchable) return { type: "open", query: key };
+
+  const buffer = (input.now - input.lastTypedAt <= TYPEAHEAD_RESET_MS ? input.buffer : "") + key;
+  const prefix = normalizeEquipmentSearch(buffer);
+  const enabled = input.options.filter((option) => !option.disabled);
+  const startsWith = (option: SelectOption, p: string) => normalizeEquipmentSearch(option.label).startsWith(p);
+
+  const chars = [...prefix];
+  if (chars.length > 1 && chars.every((c) => c === chars[0])) {
+    const candidates = enabled.filter((option) => startsWith(option, chars[0]));
+    if (candidates.length === 0) return { type: "typeahead", buffer };
+    const current = candidates.findIndex((option) => option.value === input.value);
+    return { type: "select", value: candidates[(current + 1) % candidates.length].value, buffer };
+  }
+
+  const match = prefix ? enabled.find((option) => startsWith(option, prefix)) : undefined;
+  return match ? { type: "select", value: match.value, buffer } : { type: "typeahead", buffer };
+}
+
+/**
+ * Po neplatném odeslání formuláře si fokus vezme jen první neplatný výběr daného formuláře
+ * (prohlížeč pošle `invalid` všem neplatným polím najednou). Pole mimo formulář si fokus vezme vždy.
+ */
+export function claimInvalidFocus(claimed: WeakSet<object>, form: object | null): boolean {
+  if (form === null) return true;
+  if (claimed.has(form)) return false;
+  claimed.add(form);
+  return true;
+}
+
+/** Formuláře, v nichž si fokus po neplatném odeslání už vzal některý výběr (uvolní se po dokončení události). */
+const invalidFocusClaims = new WeakSet<object>();
+
 const TRIGGER =
   "box-border inline-flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-[var(--mj-radius-md)] border " +
   "bg-[var(--mj-surface-raised)] px-3 text-left text-[15px] leading-[22px] text-[var(--mj-ink)] cursor-pointer " +
@@ -124,9 +203,21 @@ export function Select({
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
 }: SelectProps) {
+  /**
+   * Prázdný povinný výběr při pokusu o odeslání (událost `invalid` kontrolního pole): spouštěč je
+   * neplatný (aria-invalid, červený okraj), dokud se nevybere hodnota.
+   */
+  const [requiredMissing, setRequiredMissing] = useState(false);
+  const [seenValue, setSeenValue] = useState(value);
+  if (seenValue !== value) {
+    // Úprava stavu při renderu (vzor Reactu „adjusting state on prop change“): vybraná hodnota chybu zruší.
+    setSeenValue(value);
+    if (value !== "") setRequiredMissing(false);
+  }
+  const showRequiredMissing = required && requiredMissing && value === "";
   const { invalid: isInvalid, ...aria } = useFieldControl({
     id,
-    invalid,
+    invalid: Boolean(invalid) || showRequiredMissing,
     "aria-describedby": ariaDescribedBy,
     "aria-required": required ? true : undefined,
   });
@@ -136,6 +227,8 @@ export function Select({
   const [active, setActive] = useState("");
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  /** Předpona psaní na zavřeném výběru bez hledání (type-ahead) a čas posledního znaku. */
+  const typeahead = useRef({ buffer: "", at: 0 });
   const searchRef = useRef<HTMLInputElement>(null);
   const commandRef = useRef<HTMLDivElement>(null);
 
@@ -147,13 +240,15 @@ export function Select({
   const selected = keyed.find((option) => option.value === value) ?? null;
   const isSearchable = searchable ?? options.length > SELECT_SEARCH_THRESHOLD;
   const visible = isSearchable ? filterSelectOptions(keyed, query) : keyed;
-  const display = selected?.label ?? placeholder ?? "";
+  // Hodnota mimo volby: se `allLabel` ukáže „Vše“ (jako dřívější EquipmentFilterCombobox), jinak placeholder.
+  const showsPlaceholder = !selected && allLabel === undefined;
+  const display = selected?.label ?? allLabel ?? placeholder ?? "";
   const listLabel = ariaLabel ?? placeholder ?? "Výběr";
 
-  const changeOpen = (next: boolean) => {
+  const changeOpen = (next: boolean, initialQuery = "") => {
     if (next) {
       setContainer(findThemeContainer(triggerRef.current));
-      setQuery("");
+      setQuery(initialQuery);
       setActive(selected && !selected.disabled ? selected.key : "");
     }
     setOpen(next);
@@ -165,10 +260,46 @@ export function Select({
   };
 
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (open || disabled) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      changeOpen(true);
+    if (disabled) return;
+    if (open) {
+      // Seznam se právě otevřel psaním, ale fokus ještě nepřešel do hledání: znak nepropadne.
+      if (isSearchable && !event.ctrlKey && !event.metaKey && !event.altKey && isPrintableKey(event.key)) {
+        event.preventDefault();
+        setQuery((q) => q + event.key);
+      }
+      return;
+    }
+    const now = Date.now();
+    const action = decideTriggerKey({
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+      searchable: isSearchable,
+      options: keyed,
+      value,
+      buffer: typeahead.current.buffer,
+      lastTypedAt: typeahead.current.at,
+      now,
+    });
+    if (action.type === "none") return;
+    event.preventDefault();
+    if (action.type === "open") {
+      changeOpen(true, action.query);
+      return;
+    }
+    typeahead.current = { buffer: action.buffer, at: now };
+    if (action.type === "select" && action.value !== value) onChange(action.value);
+  };
+
+  const onRequiredInvalid = (event: FormEvent<HTMLInputElement>) => {
+    // Bez bubliny prohlížeče u neviditelného pole: fokus na spouštěč a neplatný stav, dokud se nevybere.
+    event.preventDefault();
+    setRequiredMissing(true);
+    const form = event.currentTarget.form;
+    if (claimInvalidFocus(invalidFocusClaims, form)) {
+      triggerRef.current?.focus();
+      if (form) setTimeout(() => invalidFocusClaims.delete(form), 0);
     }
   };
 
@@ -186,7 +317,7 @@ export function Select({
           onKeyDown={onTriggerKeyDown}
           className={cn(TRIGGER, isInvalid ? TRIGGER_INVALID : TRIGGER_OK)}
         >
-          <span className={cn("min-w-0 truncate", selected ? null : "text-[var(--mj-ink-muted)]")}>{display}</span>
+          <span className={cn("min-w-0 truncate", showsPlaceholder ? "text-[var(--mj-ink-muted)]" : null)}>{display}</span>
           <ChevronDown size={16} strokeWidth={2} aria-hidden="true" className="shrink-0 text-[var(--mj-ink-muted)]" />
         </Popover.Trigger>
         <Popover.Portal container={container ?? undefined}>
@@ -199,7 +330,15 @@ export function Select({
             className={CONTENT}
             onOpenAutoFocus={(event) => {
               event.preventDefault();
-              (isSearchable ? searchRef.current : commandRef.current)?.focus();
+              const search = searchRef.current;
+              if (isSearchable && search) {
+                search.focus();
+                // Kurzor za znak napsaný na spouštěči, další psaní pokračuje za ním.
+                const end = search.value.length;
+                search.setSelectionRange(end, end);
+              } else {
+                commandRef.current?.focus();
+              }
             }}
           >
             <Command
@@ -260,13 +399,14 @@ export function Select({
       {name !== undefined ? <input type="hidden" name={name} value={value} disabled={disabled} /> : null}
       {required ? (
         // Kontrolní pole pro nativní validaci (prázdný výběr zastaví odeslání), bez name: do FormData nic nepřidá.
-        // Leží pod spouštěčem, aby hlášení prohlížeče ukazovalo na výběr.
+        // Při `invalid` se bublina prohlížeče potlačí, fokus jde na spouštěč a ten ukáže neplatný stav.
         <input
           tabIndex={-1}
           aria-hidden="true"
           required
           value={value}
           onChange={noop}
+          onInvalid={onRequiredInvalid}
           disabled={disabled}
           className="pointer-events-none absolute bottom-0 left-0 h-px w-full opacity-0"
         />

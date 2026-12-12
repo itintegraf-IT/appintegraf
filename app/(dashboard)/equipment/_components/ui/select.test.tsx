@@ -4,7 +4,16 @@ import { describe, expect, it } from "vitest";
 
 import { EquipmentFilterCombobox, normalizeEquipmentSearch } from "../EquipmentFilterCombobox";
 import { Field } from "./Field";
-import { filterSelectOptions, findThemeContainer, groupSelectOptions, Select, type SelectOption } from "./Select";
+import {
+  claimInvalidFocus,
+  decideTriggerKey,
+  filterSelectOptions,
+  findThemeContainer,
+  groupSelectOptions,
+  Select,
+  TYPEAHEAD_RESET_MS,
+  type SelectOption,
+} from "./Select";
 
 /**
  * Výběr s vyhledáváním (Select) sady modulu Majetek.
@@ -131,6 +140,98 @@ describe("Select (zavřený stav)", () => {
     expect(markup).not.toMatch(/\bdark:/);
     expect(markup).not.toMatch(/focus:ring/);
     expect(markup).toContain("var(--mj-");
+  });
+});
+
+describe("Select: hodnota mimo volby (kolo oprav 1)", () => {
+  it("s allLabel ukáže allLabel (jako dřívější EquipmentFilterCombobox)", () => {
+    const markup = html(<Select options={ROOMS} value="9999" onChange={noop} allLabel="Vše" placeholder="Vyberte" />);
+    expect(triggerText(markup)).toBe("Vše");
+  });
+
+  it("bez allLabel ukáže placeholder", () => {
+    const markup = html(<Select options={ROOMS} value="9999" onChange={noop} placeholder="Vyberte" />);
+    expect(triggerText(markup)).toBe("Vyberte");
+  });
+});
+
+describe("decideTriggerKey (klávesy na zavřeném spouštěči)", () => {
+  const OPTS = [
+    { value: "", label: "Vše" },
+    { value: "k", label: "Kancelář" },
+    { value: "k2", label: "Kuchyňka" },
+    { value: "n", label: "Nářadí" },
+    { value: "x", label: "Nástroje", disabled: true },
+    { value: "s", label: "Sklad" },
+  ];
+  const base = { ctrlKey: false, metaKey: false, altKey: false, options: OPTS, value: "", buffer: "", lastTypedAt: 0, now: 10_000 };
+
+  it("šipka dolů/nahoru seznam otevře bez dotazu", () => {
+    expect(decideTriggerKey({ ...base, key: "ArrowDown", searchable: true })).toEqual({ type: "open", query: "" });
+    expect(decideTriggerKey({ ...base, key: "ArrowUp", searchable: false })).toEqual({ type: "open", query: "" });
+  });
+
+  it("s Ctrl/Meta/Alt nic nedělá (globální Ctrl+K zůstává)", () => {
+    for (const mod of ["ctrlKey", "metaKey", "altKey"] as const) {
+      expect(decideTriggerKey({ ...base, [mod]: true, key: "k", searchable: true })).toEqual({ type: "none" });
+      expect(decideTriggerKey({ ...base, [mod]: true, key: "k", searchable: false })).toEqual({ type: "none" });
+    }
+  });
+
+  it("mezera, Enter, Tab a jiné netisknutelné klávesy nechá výchozímu chování tlačítka", () => {
+    for (const key of [" ", "Enter", "Tab", "Escape", "Shift", "F5"]) {
+      expect(decideTriggerKey({ ...base, key, searchable: true })).toEqual({ type: "none" });
+    }
+  });
+
+  it("s hledáním tisknutelný znak otevře seznam a vloží znak do hledání", () => {
+    expect(decideTriggerKey({ ...base, key: "n", searchable: true })).toEqual({ type: "open", query: "n" });
+    expect(decideTriggerKey({ ...base, key: "Ř", searchable: true })).toEqual({ type: "open", query: "Ř" });
+  });
+
+  it("bez hledání vybere první volbu, jejíž popisek začíná napsaným (bez diakritiky)", () => {
+    expect(decideTriggerKey({ ...base, key: "n", searchable: false })).toEqual({ type: "select", value: "n", buffer: "n" });
+    expect(decideTriggerKey({ ...base, key: "s", searchable: false })).toEqual({ type: "select", value: "s", buffer: "s" });
+  });
+
+  it("předpona se skládá z rychle za sebou psaných znaků a po prodlevě se vynuluje", () => {
+    const within = { ...base, buffer: "k", lastTypedAt: base.now - 100 };
+    expect(decideTriggerKey({ ...within, key: "u", searchable: false })).toEqual({ type: "select", value: "k2", buffer: "ku" });
+    const after = { ...base, buffer: "k", lastTypedAt: base.now - TYPEAHEAD_RESET_MS - 1 };
+    expect(decideTriggerKey({ ...after, key: "s", searchable: false })).toEqual({ type: "select", value: "s", buffer: "s" });
+    expect(TYPEAHEAD_RESET_MS).toBe(700);
+  });
+
+  it("opakované stisknutí stejného znaku přejde na další volbu s tím písmenem (jako nativní select)", () => {
+    const again = { ...base, value: "k", buffer: "k", lastTypedAt: base.now - 100 };
+    expect(decideTriggerKey({ ...again, key: "k", searchable: false })).toEqual({ type: "select", value: "k2", buffer: "kk" });
+    const wrap = { ...base, value: "k2", buffer: "kk", lastTypedAt: base.now - 100 };
+    expect(decideTriggerKey({ ...wrap, key: "k", searchable: false })).toEqual({ type: "select", value: "k", buffer: "kkk" });
+  });
+
+  it("nepřístupné volby přeskočí; bez shody nic nevybere, jen si zapamatuje předponu", () => {
+    expect(decideTriggerKey({ ...base, key: "n", searchable: false, buffer: "n", lastTypedAt: base.now - 100 })).toEqual({
+      type: "select",
+      value: "n",
+      buffer: "nn",
+    });
+    expect(decideTriggerKey({ ...base, key: "z", searchable: false })).toEqual({ type: "typeahead", buffer: "z" });
+  });
+});
+
+describe("claimInvalidFocus (fokus po neplatném odeslání)", () => {
+  it("fokus si v jednom odeslání vezme jen první neplatný výběr formuláře", () => {
+    const claimed = new WeakSet<object>();
+    const form = {};
+    expect(claimInvalidFocus(claimed, form)).toBe(true);
+    expect(claimInvalidFocus(claimed, form)).toBe(false);
+    expect(claimInvalidFocus(claimed, {})).toBe(true);
+  });
+
+  it("pole mimo formulář si fokus vezme vždy", () => {
+    const claimed = new WeakSet<object>();
+    expect(claimInvalidFocus(claimed, null)).toBe(true);
+    expect(claimInvalidFocus(claimed, null)).toBe(true);
   });
 });
 
