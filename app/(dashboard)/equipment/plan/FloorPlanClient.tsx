@@ -23,6 +23,7 @@ import {
   planMinScale,
 } from "@/lib/equipment/floor-plan";
 import { askSendEquipmentMovementNotify } from "@/lib/equipment/ask-send-notify";
+import { Select } from "../_components/ui/Select";
 
 type PlanSummary = {
   id: number;
@@ -1106,23 +1107,17 @@ export default function FloorPlanClient({
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <select
-                      className="w-full rounded border px-2 py-1.5 text-sm"
+                    <Select
+                      aria-label="Existující místnost"
                       value={linkRoomId}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
+                      onChange={(nextId) => {
                         setLinkRoomId(nextId);
                         const room = linkableRooms.find((r) => String(r.id) === nextId);
                         if (room) applyRoomToForm(room);
                       }}
-                    >
-                      <option value="">— Vyberte místnost —</option>
-                      {linkableRooms.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.code} – {r.name}
-                        </option>
-                      ))}
-                    </select>
+                      allLabel="— Vyberte místnost —"
+                      options={linkableRooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+                    />
                     {linkRoomPreview ? (
                       <div className="rounded-lg border border-green-200 bg-green-50 p-2 text-sm">
                         <p className="font-medium text-green-900">

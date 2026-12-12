@@ -22,6 +22,7 @@ import type {
 import { formatEquipmentPrice } from "@/lib/equipment/format-price";
 import { EquipmentTableActions } from "./EquipmentTableActions";
 import { LabelPrintDialog } from "./_components/LabelPrintDialog";
+import { Select } from "./_components/ui/Select";
 import { labelsCountLabel } from "@/lib/equipment/label-text";
 import { isEquipmentAssignedStatus } from "@/lib/equipment-status";
 import {
@@ -326,24 +327,27 @@ export function EquipmentListClient({
             <QrCode className="h-4 w-4" />
             {unassigned ? "Spárovat s místností" : "Skenovat a spárovat"}
           </Link>
-          <label className="flex items-center gap-2 text-sm text-gray-700">
-            <span className="font-medium">Řadit podle:</span>
-            <select
-              value={sort}
-              onChange={(e) => {
-                const next = e.target.value as EquipmentListSortKey;
-                const defaultDir: EquipmentListSortDir = next === "zapis" ? "desc" : "asc";
-                navigate(next, defaultDir, view);
-              }}
-              className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm"
-            >
-              <option value="zapis">Zápis (ID)</option>
-              <option value="nazev">Název</option>
-              <option value="znacka">Značka / Model</option>
-              <option value="kategorie">Kategorie</option>
-              <option value="uzivatel">Uživatel</option>
-            </select>
-          </label>
+          <div className="flex items-center gap-2 text-sm text-gray-700">
+            <span className="font-medium" aria-hidden="true">Řadit podle:</span>
+            <div className="w-44">
+              <Select
+                aria-label="Řadit podle"
+                value={sort}
+                onChange={(value) => {
+                  const next = value as EquipmentListSortKey;
+                  const defaultDir: EquipmentListSortDir = next === "zapis" ? "desc" : "asc";
+                  navigate(next, defaultDir, view);
+                }}
+                options={[
+                  { value: "zapis", label: "Zápis (ID)" },
+                  { value: "nazev", label: "Název" },
+                  { value: "znacka", label: "Značka / Model" },
+                  { value: "kategorie", label: "Kategorie" },
+                  { value: "uzivatel", label: "Uživatel" },
+                ]}
+              />
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => navigate(sort, dir === "asc" ? "desc" : "asc", view)}
@@ -386,18 +390,15 @@ export function EquipmentListClient({
               Vybrat vše
             </label>
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={toRoom}
-                onChange={(e) => setToRoom(e.target.value)}
-                className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm"
-              >
-                <option value="">Místnost…</option>
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.code} – {r.name}
-                  </option>
-                ))}
-              </select>
+              <div className="w-56">
+                <Select
+                  aria-label="Místnost"
+                  value={toRoom}
+                  onChange={setToRoom}
+                  allLabel="Místnost…"
+                  options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+                />
+              </div>
               <button
                 type="button"
                 disabled={visibleSelected.length === 0 || !toRoom || busy != null}
@@ -410,18 +411,15 @@ export function EquipmentListClient({
             </div>
             {canAssign ? (
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={toUser}
-                  onChange={(e) => setToUser(e.target.value)}
-                  className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm"
-                >
-                  <option value="">Držitel…</option>
-                  {users.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {personLabel(u)}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-56">
+                  <Select
+                    aria-label="Držitel"
+                    value={toUser}
+                    onChange={setToUser}
+                    allLabel="Držitel…"
+                    options={users.map((u) => ({ value: String(u.id), label: personLabel(u) }))}
+                  />
+                </div>
                 <button
                   type="button"
                   disabled={visibleSelected.length === 0 || !toUser || busy != null}

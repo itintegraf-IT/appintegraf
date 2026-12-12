@@ -7,6 +7,7 @@ import { readApiResponse } from "@/lib/equipment/api-response";
 import { askSendEquipmentMovementNotify } from "@/lib/equipment/ask-send-notify";
 import { fieldFetch, fieldFetchErrorMessage } from "@/lib/equipment/field-fetch";
 import { MovementNotifyCheckbox, useMovementNotifyPreference } from "./MovementNotifyCheckbox";
+import { Select } from "./ui/Select";
 
 type Room = { id: number; name: string; code: string };
 
@@ -100,21 +101,15 @@ export function EquipmentTransferModal({
             className="w-full max-w-md space-y-3 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-lg"
           >
             <h3 className="font-semibold">Přesun do místnosti</h3>
-            <select
+            <Select
               aria-label="Cílová místnost"
-              className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
               value={toRoom}
-              onChange={(e) => setToRoom(e.target.value)}
-            >
-              <option value="">— Cílová místnost —</option>
-              {rooms
+              onChange={setToRoom}
+              allLabel="— Cílová místnost —"
+              options={rooms
                 .filter((r) => r.id !== currentRoomId)
-                .map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.code} – {r.name}
-                  </option>
-                ))}
-            </select>
+                .map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+            />
             <textarea
               aria-label="Poznámka"
               className="w-full rounded-lg border border-border bg-background px-3 py-2"

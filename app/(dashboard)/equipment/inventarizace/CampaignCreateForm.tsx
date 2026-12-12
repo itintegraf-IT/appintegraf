@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle } from "lucide-react";
+import { DateInput } from "../_components/ui/DateInput";
+import { Field as FormField } from "../_components/ui/Field";
+import { Select } from "../_components/ui/Select";
 import { primaryButton } from "../inventura/[id]/FieldUi";
 import { postCampaignApi } from "./campaign-api";
 
@@ -96,40 +99,23 @@ export function CampaignCreateForm({
           />
           <FieldError id="campaign-name-error" text={fieldErrors.name} />
         </div>
-        <div>
-          <label htmlFor="campaign-date" className="mb-1 block text-sm font-medium">
-            K datu
-          </label>
-          <input
-            id="campaign-date"
-            type="date"
-            className={inputClass}
-            value={asOfDate}
-            onChange={(e) => setAsOfDate(e.target.value)}
-            aria-invalid={fieldErrors.asOfDate ? true : undefined}
-            aria-describedby={fieldErrors.asOfDate ? "campaign-date-error" : undefined}
-          />
-          <FieldError id="campaign-date-error" text={fieldErrors.asOfDate} />
-        </div>
+        {/* Field sady: chyba ze serveru se ukáže jednou (DateInput pak vlastní hlášku nekreslí). */}
+        <FormField label="K datu" htmlFor="campaign-date" error={fieldErrors.asOfDate}>
+          <DateInput value={asOfDate} onChange={setAsOfDate} />
+        </FormField>
         <div className="md:col-span-2">
           <label htmlFor="campaign-manager" className="mb-1 block text-sm font-medium">
             Osoba odpovědná za provedení inventarizace
           </label>
-          <select
+          <Select
             id="campaign-manager"
-            className={inputClass}
             value={managerUserId}
-            onChange={(e) => setManagerUserId(e.target.value)}
-            aria-invalid={fieldErrors.managerUserId ? true : undefined}
+            onChange={setManagerUserId}
+            invalid={Boolean(fieldErrors.managerUserId)}
             aria-describedby={fieldErrors.managerUserId ? "campaign-manager-error" : "campaign-manager-hint"}
-          >
-            <option value="">— Vyberte osobu —</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.label}
-              </option>
-            ))}
-          </select>
+            allLabel="— Vyberte osobu —"
+            options={users.map((u) => ({ value: String(u.id), label: u.label }))}
+          />
           <p id="campaign-manager-hint" className="mt-1 text-xs text-muted-foreground">
             Dostává upozornění na odevzdané inventury a podepisuje soupis.
           </p>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Select } from "../../_components/ui/Select";
 
 type Cat = { id: number; name: string; code: string };
 type AccessRow = {
@@ -76,18 +77,13 @@ export default function AccessSettingsClient() {
       </div>
 
       <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
-        <select
-          className="w-full rounded-lg border px-3 py-2"
+        <Select
+          aria-label="Uživatel"
           value={userId}
-          onChange={(e) => setUserId(e.target.value)}
-        >
-          <option value="">— Vyberte uživatele —</option>
-          {users.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.last_name} {u.first_name}
-            </option>
-          ))}
-        </select>
+          onChange={setUserId}
+          allLabel="— Vyberte uživatele —"
+          options={users.map((u) => ({ value: String(u.id), label: `${u.last_name} ${u.first_name}` }))}
+        />
         <div className="grid gap-2 sm:grid-cols-2">
           {cats.map((c) => (
             <label key={c.id} className="flex items-center gap-2 text-sm">

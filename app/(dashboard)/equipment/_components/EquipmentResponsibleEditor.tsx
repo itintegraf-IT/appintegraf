@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Select } from "./ui/Select";
 
 type UserOpt = { id: number; first_name: string; last_name: string };
 
@@ -77,22 +78,17 @@ export function EquipmentResponsibleEditor({
 
   return (
     <div>
-      <label className="mb-1 block text-sm font-medium text-gray-700">
+      <label htmlFor={`responsible-${categoryId}`} className="mb-1 block text-sm font-medium text-gray-700">
         Zodpovědná osoba (skupina)
       </label>
-      <select
+      <Select
+        id={`responsible-${categoryId}`}
         value={value}
         disabled={saving}
-        onChange={(e) => void save(e.target.value)}
-        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-      >
-        <option value="">— Bez zodpovědné osoby —</option>
-        {users.map((u) => (
-          <option key={u.id} value={u.id}>
-            {personLabel(u)}
-          </option>
-        ))}
-      </select>
+        onChange={(next) => void save(next)}
+        allLabel="— Bez zodpovědné osoby —"
+        options={users.map((u) => ({ value: String(u.id), label: personLabel(u) }))}
+      />
       <p className="mt-1 text-xs text-gray-500">
         Platí pro celou skupinu {categoryName} (není to totéž co držitel položky).
         Odebrání = prázdná volba.

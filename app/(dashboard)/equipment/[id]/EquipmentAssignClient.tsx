@@ -6,6 +6,7 @@ import Link from "next/link";
 import { UserPlus, RotateCcw, Printer } from "lucide-react";
 import { EQUIPMENT_ITEM_STATUS, isEquipmentAssignedStatus } from "@/lib/equipment-status";
 import { askSendEquipmentMovementNotify } from "@/lib/equipment/ask-send-notify";
+import { Select } from "../_components/ui/Select";
 
 type User = { id: number; first_name: string; last_name: string };
 
@@ -191,20 +192,17 @@ export function EquipmentAssignClient({
       {isAvailable && canAssign && showAssignForm && (
         <form onSubmit={handleAssign} className="mt-4 space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Držitel *</label>
-            <select
+            <label htmlFor="assign-user" className="mb-1 block text-sm font-medium text-gray-700">
+              Držitel *
+            </label>
+            <Select
+              id="assign-user"
               required
               value={assignUserId}
-              onChange={(e) => setAssignUserId(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            >
-              <option value="">Vyberte uživatele</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.last_name} {u.first_name}
-                </option>
-              ))}
-            </select>
+              onChange={setAssignUserId}
+              placeholder="Vyberte uživatele"
+              options={users.map((u) => ({ value: String(u.id), label: `${u.last_name} ${u.first_name}` }))}
+            />
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">Poznámka (volitelné)</label>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Select } from "../../_components/ui/Select";
 
 type Category = {
   id: number;
@@ -205,18 +206,15 @@ export default function CategoriesSettingsClient() {
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
-          <select
-            className="rounded-lg border px-3 py-2 sm:col-span-2"
-            value={form.responsible_user_id}
-            onChange={(e) => setForm({ ...form, responsible_user_id: e.target.value })}
-          >
-            <option value="">— Zodpovědný uživatel —</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.last_name} {u.first_name}
-              </option>
-            ))}
-          </select>
+          <div className="sm:col-span-2">
+            <Select
+              aria-label="Zodpovědný uživatel"
+              value={form.responsible_user_id}
+              onChange={(value) => setForm({ ...form, responsible_user_id: value })}
+              allLabel="— Zodpovědný uživatel —"
+              options={users.map((u) => ({ value: String(u.id), label: `${u.last_name} ${u.first_name}` }))}
+            />
+          </div>
           <label className="flex min-h-11 items-start gap-2 text-sm sm:col-span-2">
             <input
               type="checkbox"

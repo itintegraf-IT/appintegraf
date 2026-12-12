@@ -14,6 +14,7 @@ import {
   type EquipmentLabelTemplateKey,
 } from "@/lib/equipment/label-layout";
 import { DEFAULT_LABEL_OWNER_TEXT, LABEL_OWNER_TEXT_MAX } from "@/lib/equipment/label-text";
+import { Select } from "../../_components/ui/Select";
 
 type TemplateOpt = {
   key: EquipmentLabelTemplateKey;
@@ -191,22 +192,19 @@ export default function LabelsSettingsClient() {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-4 rounded-xl border bg-white p-4 shadow-sm">
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Výchozí šablona</label>
-            <select
-              className="w-full rounded-lg border px-3 py-2 text-sm"
+            <label htmlFor="labels-template" className="mb-1 block text-sm font-medium text-gray-700">
+              Výchozí šablona
+            </label>
+            <Select
+              id="labels-template"
               value={templateKey}
-              onChange={(e) => {
-                const key = e.target.value as EquipmentLabelTemplateKey;
+              onChange={(value) => {
+                const key = value as EquipmentLabelTemplateKey;
                 setTemplateKey(key);
                 if (!useCustom) applyTemplateToCustom(key);
               }}
-            >
-              {templates.map((t) => (
-                <option key={t.key} value={t.key}>
-                  {t.label} · {t.labelsPerPage}/stránku
-                </option>
-              ))}
-            </select>
+              options={templates.map((t) => ({ value: t.key, label: `${t.label} · ${t.labelsPerPage}/stránku` }))}
+            />
           </div>
 
           <label className="block text-sm">

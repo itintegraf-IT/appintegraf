@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { Send, Check, X, ChevronDown, CheckCircle2, ArrowRightLeft, Undo2 } from "lucide-react";
+import { Select } from "./_components/ui/Select";
 
 const STATUS_LABELS: Record<string, string> = {
   nov_: "Nový",
@@ -326,22 +327,25 @@ export function EquipmentRequestsTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-4">
-        <label className="flex items-center gap-2 text-sm text-gray-700">
-          <span>Filtr:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-          >
-            <option value="all">Všechny</option>
-            <option value="nov_">Nové</option>
-            <option value="cek_na_schv_len_">Čekající na schválení</option>
-            <option value="schv_leno">Schválené</option>
-            <option value="zam_tnuto">Zamítnuté</option>
-            <option value="odlo_eno">Odložené</option>
-            <option value="vy__zeno">Vyřízené</option>
-          </select>
-        </label>
+        <div className="flex items-center gap-2 text-sm text-gray-700">
+          <span aria-hidden="true">Filtr:</span>
+          <div className="w-56">
+            <Select
+              aria-label="Filtr"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { value: "all", label: "Všechny" },
+                { value: "nov_", label: "Nové" },
+                { value: "cek_na_schv_len_", label: "Čekající na schválení" },
+                { value: "schv_leno", label: "Schválené" },
+                { value: "zam_tnuto", label: "Zamítnuté" },
+                { value: "odlo_eno", label: "Odložené" },
+                { value: "vy__zeno", label: "Vyřízené" },
+              ]}
+            />
+          </div>
+        </div>
       </div>
 
       {error && (
@@ -623,33 +627,28 @@ export function EquipmentRequestsTab() {
                         required={!itForm.hasExistingResponse}
                       />
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-700">
+                        <label
+                          htmlFor={`req-approval-${itForm.id}`}
+                          className="mb-1 block text-xs font-medium text-gray-700"
+                        >
                           Komu z vedení posílat ke schválení <span className="text-red-600">*</span>
                         </label>
-                        <select
-                          value={itForm.approvalTo}
-                          onChange={(e) =>
+                        {/* Volba 0 = nevybráno (jen zástupný text); chybu ukazuje hláška níže, odeslání brání tlačítko. */}
+                        <Select
+                          id={`req-approval-${itForm.id}`}
+                          value={itForm.approvalTo === 0 ? "" : String(itForm.approvalTo)}
+                          onChange={(value) =>
                             setItForm((f) =>
-                              f ? { ...f, approvalTo: parseInt(e.target.value, 10) } : null
+                              f ? { ...f, approvalTo: parseInt(value, 10) } : null
                             )
                           }
-                          required
-                          className={`w-full rounded-lg border px-3 py-2 text-sm ${
-                            itForm.approvalTo === 0
-                              ? "border-red-300 bg-red-50"
-                              : "border-gray-300"
-                          }`}
-                        >
-                          <option value={0} disabled>
-                            — Vyberte schvalovatele —
-                          </option>
-                          {vedeniMembers.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.first_name} {m.last_name}
-                              {m.email ? ` (${m.email})` : ""}
-                            </option>
-                          ))}
-                        </select>
+                          invalid={itForm.approvalTo === 0}
+                          placeholder="— Vyberte schvalovatele —"
+                          options={vedeniMembers.map((m) => ({
+                            value: String(m.id),
+                            label: `${m.first_name} ${m.last_name}${m.email ? ` (${m.email})` : ""}`,
+                          }))}
+                        />
                         {itForm.approvalTo === 0 && (
                           <p className="mt-1 text-xs text-red-600">
                             Vyberte konkrétní osobu z oddělení Vedení.
@@ -748,33 +747,28 @@ export function EquipmentRequestsTab() {
                         Přeřazení schvalovatele
                       </p>
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-gray-700">
+                        <label
+                          htmlFor={`req-reroute-${rerouteForm.id}`}
+                          className="mb-1 block text-xs font-medium text-gray-700"
+                        >
                           Nový schvalovatel z vedení <span className="text-red-600">*</span>
                         </label>
-                        <select
-                          value={rerouteForm.approvalTo}
-                          onChange={(e) =>
+                        {/* Volba 0 = nevybráno (jen zástupný text); odeslání brání tlačítko. */}
+                        <Select
+                          id={`req-reroute-${rerouteForm.id}`}
+                          value={rerouteForm.approvalTo === 0 ? "" : String(rerouteForm.approvalTo)}
+                          onChange={(value) =>
                             setRerouteForm((f) =>
-                              f ? { ...f, approvalTo: parseInt(e.target.value, 10) } : null
+                              f ? { ...f, approvalTo: parseInt(value, 10) } : null
                             )
                           }
-                          required
-                          className={`w-full rounded-lg border px-3 py-2 text-sm ${
-                            rerouteForm.approvalTo === 0
-                              ? "border-red-300 bg-red-50"
-                              : "border-gray-300"
-                          }`}
-                        >
-                          <option value={0} disabled>
-                            — Vyberte schvalovatele —
-                          </option>
-                          {rerouteCandidates.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.first_name} {m.last_name}
-                              {m.email ? ` (${m.email})` : ""}
-                            </option>
-                          ))}
-                        </select>
+                          invalid={rerouteForm.approvalTo === 0}
+                          placeholder="— Vyberte schvalovatele —"
+                          options={rerouteCandidates.map((m) => ({
+                            value: String(m.id),
+                            label: `${m.first_name} ${m.last_name}${m.email ? ` (${m.email})` : ""}`,
+                          }))}
+                        />
                       </div>
                       <textarea
                         value={rerouteForm.comment}

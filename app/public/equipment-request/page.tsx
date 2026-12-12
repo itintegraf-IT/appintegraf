@@ -1,13 +1,17 @@
 import { ClipboardList } from "lucide-react";
 import { auth } from "@/auth";
+import { majetekFontClass } from "@/app/(dashboard)/equipment/_theme/fonts";
+import "@/app/(dashboard)/equipment/_theme/majetek-theme.css";
 import { PublicEquipmentRequestForm } from "./PublicEquipmentRequestForm";
 
 export default async function PublicEquipmentRequestPage() {
   const session = await auth();
   const isLoggedIn = Boolean(session?.user?.id);
 
+  // Stránka je mimo layout modulu: obal tématu dává prvkům sady (Select) proměnné --mj-* a písma.
+  // Vzhled stránky se tu nemění (to řeší vlna 3).
   return (
-    <>
+    <div data-module="majetek" className={majetekFontClass}>
       <div className="mb-6">
         <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
           <ClipboardList className="h-7 w-7 text-red-600" />
@@ -19,6 +23,6 @@ export default async function PublicEquipmentRequestPage() {
       </div>
 
       <PublicEquipmentRequestForm showInternalLink={isLoggedIn} />
-    </>
+    </div>
   );
 }

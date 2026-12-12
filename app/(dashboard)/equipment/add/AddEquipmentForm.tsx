@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Printer } from "lucide-react";
 import { EquipmentResponsibleEditor } from "../_components/EquipmentResponsibleEditor";
 import { LabelPrintDialog } from "../_components/LabelPrintDialog";
+import { DateInput } from "../_components/ui/DateInput";
+import { Field } from "../_components/ui/Field";
+import { Select } from "../_components/ui/Select";
 import { labelsCountLabel } from "@/lib/equipment/label-text";
 import { readApiResponse } from "@/lib/equipment/api-response";
 import {
@@ -108,6 +111,8 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
   const [manualTag, setManualTag] = useState("");
   const [confirmSmall, setConfirmSmall] = useState(false);
   const [form, setForm] = useState({ ...EMPTY_FORM, room_id: initialRoomId });
+  /** Mění se při vyprázdnění formuláru na místě (`startNext`), aby DateInput zahodil rozepsaný text a chybu. */
+  const [resetKey, setResetKey] = useState(0);
   const bannerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -191,9 +196,12 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
     return payload;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (loading) return;
+    // Formulář má noValidate: neplatné ručně zapsané datum (DateInput) by se jinak odeslal jako prázdné pole.
+    // checkValidity vyvolá u pole událost invalid → DateInput ukáže hlášku a vezme si fokus.
+    if (!e.currentTarget.checkValidity()) return;
     setBanner("");
     setFieldError(null);
 
@@ -254,6 +262,7 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
     setCreated(null);
     setBanner("");
     setFieldError(null);
+    setResetKey((k) => k + 1);
   };
 
   const errorNode = (field: NewItemField) =>
@@ -390,13 +399,11 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
               {errorNode("invoiceNumber")}
               <p className={hintClass}>Faktura, dodací list nebo jiný doklad o pořízení.</p>
             </div>
-            <div>
-              <label htmlFor="eq-date" className={labelClass}>Datum pořízení *</label>
-              <input id="eq-date" type="date" max={todayInPrague()} value={form.purchase_date}
-                onChange={(e) => setField("purchase_date", "purchaseDate", e.target.value)}
-                className={inputClass} {...errorProps("purchaseDate")} />
-              {errorNode("purchaseDate")}
-            </div>
+            {/* Field: chyba z kontroly se ukáže jednou (DateInput pak vlastní hlášku nekreslí). */}
+            <Field label="Datum pořízení *" htmlFor="eq-date" error={err("purchaseDate") ?? undefined}>
+              <DateInput key={`date-${resetKey}`} max={todayInPrague()} value={form.purchase_date}
+                onChange={(iso) => setField("purchase_date", "purchaseDate", iso)} />
+            </Field>
             <div>
               <label htmlFor="eq-price" className={labelClass}>Pořizovací cena za kus bez DPH (Kč) *</label>
               <input id="eq-price" type="text" inputMode="decimal" value={form.purchase_price}
@@ -473,14 +480,12 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
             </div>
             <div>
               <label htmlFor="eq-category" className={labelClass}>Skupina *</label>
-              <select id="eq-category" value={form.category_id}
-                onChange={(e) => setField("category_id", "category", e.target.value)} className={inputClass}
-                {...errorProps("category")}>
-                <option value="">Vyberte skupinu</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
+              <Select id="eq-category" value={form.category_id}
+                onChange={(value) => setField("category_id", "category", value)}
+                invalid={Boolean(err("category"))}
+                aria-describedby={err("category") ? "eq-category-error" : undefined}
+                allLabel="Vyberte skupinu"
+                options={categories.map((c) => ({ value: String(c.id), label: c.name }))} />
               {errorNode("category")}
             </div>
             <div>
@@ -560,23 +565,18 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="eq-room" className={labelClass}>Místnost</label>
-              <select id="eq-room" value={form.room_id}
-                onChange={(e) => setField("room_id", "room", e.target.value)} className={inputClass}
-                {...errorProps("room")}>
-                <option value="">— Bez místnosti —</option>
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>{r.code} – {r.name}</option>
-                ))}
-              </select>
+              <Select id="eq-room" value={form.room_id}
+                onChange={(value) => setField("room_id", "room", value)}
+                invalid={Boolean(err("room"))}
+                aria-describedby={err("room") ? "eq-room-error" : undefined}
+                allLabel="— Bez místnosti —"
+                options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))} />
               {errorNode("room")}
             </div>
-            <div>
-              <label htmlFor="eq-warranty" className={labelClass}>Záruka do</label>
-              <input id="eq-warranty" type="date" value={form.warranty_until}
-                onChange={(e) => setField("warranty_until", "warranty", e.target.value)} className={inputClass}
-                {...errorProps("warranty")} />
-              {errorNode("warranty")}
-            </div>
+            <Field label="Záruka do" htmlFor="eq-warranty" error={err("warranty") ?? undefined}>
+              <DateInput key={`warranty-${resetKey}`} value={form.warranty_until}
+                onChange={(iso) => setField("warranty_until", "warranty", iso)} />
+            </Field>
             <div className="sm:col-span-2">
               <label htmlFor="eq-description" className={labelClass}>Popis</label>
               <textarea id="eq-description" rows={3} maxLength={5000} value={form.description}

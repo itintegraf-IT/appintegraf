@@ -9,6 +9,7 @@ import {
   EQUIPMENT_MANUAL_CODE_PLACEHOLDER,
 } from "../_components/EquipmentCodeBadge";
 import { EquipmentDialog } from "../_components/EquipmentDialog";
+import { Select } from "../_components/ui/Select";
 import { fieldFetch, fieldFetchErrorMessage } from "@/lib/equipment/field-fetch";
 import { summarizeInventoryLines } from "@/lib/equipment/inventory-rules";
 import {
@@ -340,48 +341,36 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
           <label htmlFor="inv-scope" className="block text-sm font-medium">
             Rozsah
           </label>
-          <select
+          <Select
             id="inv-scope"
-            className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
             value={scope}
-            onChange={(e) => {
-              setScope(e.target.value as typeof scope);
+            onChange={(value) => {
+              setScope(value as typeof scope);
               setScopeId("");
             }}
-          >
-            {canManageRegister ? <option value="room">Místnost</option> : null}
-            {!campaignActive ? <option value="category">Skupina</option> : null}
-            {canAdminister && !campaignActive ? <option value="all">Celá firma</option> : null}
-          </select>
+            options={[
+              ...(canManageRegister ? [{ value: "room", label: "Místnost" }] : []),
+              ...(!campaignActive ? [{ value: "category", label: "Skupina" }] : []),
+              ...(canAdminister && !campaignActive ? [{ value: "all", label: "Celá firma" }] : []),
+            ]}
+          />
           {scope === "category" ? (
-            <select
+            <Select
               aria-label="Skupina"
-              className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
               value={scopeId}
-              onChange={(e) => setScopeId(e.target.value)}
-            >
-              <option value="">— Vyberte skupinu —</option>
-              {cats.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              onChange={setScopeId}
+              allLabel="— Vyberte skupinu —"
+              options={cats.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
           ) : null}
           {scope === "room" ? (
-            <select
+            <Select
               aria-label="Místnost"
-              className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
               value={scopeId}
-              onChange={(e) => setScopeId(e.target.value)}
-            >
-              <option value="">— Vyberte místnost —</option>
-              {rooms.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.code} – {r.name}
-                </option>
-              ))}
-            </select>
+              onChange={setScopeId}
+              allLabel="— Vyberte místnost —"
+              options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+            />
           ) : null}
           <button
             type="button"

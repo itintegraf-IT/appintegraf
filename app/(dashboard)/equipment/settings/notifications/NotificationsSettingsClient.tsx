@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bell, Plus, Trash2 } from "lucide-react";
+import { Select } from "../../_components/ui/Select";
 
 type UserOpt = { id: number; first_name: string; last_name: string; email?: string };
 
@@ -134,21 +135,18 @@ export default function NotificationsSettingsClient() {
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap items-end gap-2">
-              <label className="min-w-[220px] flex-1 text-sm text-gray-700">
-                <span className="mb-1 block font-medium">Přidat uživatele</span>
-                <select
+              <div className="min-w-[220px] flex-1 text-sm text-gray-700">
+                <label htmlFor="notify-add-user" className="mb-1 block font-medium">
+                  Přidat uživatele
+                </label>
+                <Select
+                  id="notify-add-user"
                   value={addUserId}
-                  onChange={(e) => setAddUserId(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">— Vyberte —</option>
-                  {availableToAdd.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {personLabel(u)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={setAddUserId}
+                  allLabel="— Vyberte —"
+                  options={availableToAdd.map((u) => ({ value: String(u.id), label: personLabel(u) }))}
+                />
+              </div>
               <button
                 type="button"
                 onClick={addUser}

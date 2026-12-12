@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PUBLIC_REQUEST_HONEYPOT_FIELD } from "@/lib/equipment/public-request-validation";
+import { Select } from "@/app/(dashboard)/equipment/_components/ui/Select";
 
 export function PublicEquipmentRequestForm({ showInternalLink = false }: { showInternalLink?: boolean }) {
   const [loading, setLoading] = useState(false);
@@ -159,16 +160,19 @@ export function PublicEquipmentRequestForm({ showInternalLink = false }: { showI
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Priorita</label>
-            <select
+            <label htmlFor="public-request-priority" className="mb-1 block text-sm font-medium text-gray-700">
+              Priorita
+            </label>
+            <Select
+              id="public-request-priority"
               value={form.priority}
-              onChange={(e) => setForm({ ...form, priority: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            >
-              <option value="n_zk_">Nízká</option>
-              <option value="st_edn_">Střední</option>
-              <option value="vysok_">Vysoká</option>
-            </select>
+              onChange={(value) => setForm({ ...form, priority: value })}
+              options={[
+                { value: "n_zk_", label: "Nízká" },
+                { value: "st_edn_", label: "Střední" },
+                { value: "vysok_", label: "Vysoká" },
+              ]}
+            />
           </div>
           <div className="sm:col-span-2">
             <label className="mb-1 block text-sm font-medium text-gray-700">Popis požadavku *</label>

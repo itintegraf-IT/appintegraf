@@ -12,6 +12,9 @@ import {
 import { EquipmentResponsibleEditor } from "../../_components/EquipmentResponsibleEditor";
 import { readApiResponse } from "@/lib/equipment/api-response";
 import { COST_CENTERS, SMALL_ASSET_GL_ACCOUNT } from "@/lib/equipment/cost-centers";
+import { DateInput } from "../../_components/ui/DateInput";
+import { Field } from "../../_components/ui/Field";
+import { Select } from "../../_components/ui/Select";
 
 type AccountingField = "in_service_date" | "cost_center" | "gl_account";
 const accountingInputClass =
@@ -259,18 +262,17 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Kategorie *</label>
-            <select
+            <label htmlFor="edit-category" className="mb-1 block text-sm font-medium text-gray-700">
+              Kategorie *
+            </label>
+            <Select
+              id="edit-category"
               required
               value={form.category_id}
-              onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            >
-              <option value="">Vyberte kategorii</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+              onChange={(value) => setForm({ ...form, category_id: value })}
+              placeholder="Vyberte kategorii"
+              options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
           </div>
           {form.category_id ? (
             <div className="sm:col-span-2">
@@ -289,11 +291,13 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
             </div>
           ) : null}
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Status</label>
-            <select
+            <label htmlFor="edit-status" className="mb-1 block text-sm font-medium text-gray-700">
+              Status
+            </label>
+            <Select
+              id="edit-status"
               value={form.status}
-              onChange={(e) => {
-                const v = e.target.value;
+              onChange={(v) => {
                 setForm({
                   ...form,
                   status: isEquipmentItemStatus(v)
@@ -301,13 +305,13 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
                     : EQUIPMENT_ITEM_STATUS.SKLADEM,
                 });
               }}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            >
-              <option value={EQUIPMENT_ITEM_STATUS.SKLADEM}>Skladem</option>
-              <option value={EQUIPMENT_ITEM_STATUS.PRIRAZENO}>Přiřazeno</option>
-              <option value={EQUIPMENT_ITEM_STATUS.SERVIS}>Servis</option>
-              <option value={EQUIPMENT_ITEM_STATUS.VYRAZENO}>Vyřazeno</option>
-            </select>
+              options={[
+                { value: EQUIPMENT_ITEM_STATUS.SKLADEM, label: "Skladem" },
+                { value: EQUIPMENT_ITEM_STATUS.PRIRAZENO, label: "Přiřazeno" },
+                { value: EQUIPMENT_ITEM_STATUS.SERVIS, label: "Servis" },
+                { value: EQUIPMENT_ITEM_STATUS.VYRAZENO, label: "Vyřazeno" },
+              ]}
+            />
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">Značka</label>
@@ -337,12 +341,13 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Datum nákupu</label>
-            <input
-              type="date"
+            <label htmlFor="edit-purchase-date" className="mb-1 block text-sm font-medium text-gray-700">
+              Datum nákupu
+            </label>
+            <DateInput
+              id="edit-purchase-date"
               value={form.purchase_date}
-              onChange={(e) => setForm({ ...form, purchase_date: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+              onChange={(iso) => setForm({ ...form, purchase_date: iso })}
             />
           </div>
           <div>
@@ -380,41 +385,35 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
             <fieldset className="sm:col-span-2 rounded-lg border border-border p-4">
               <legend className="px-1 text-sm font-medium">Účetní údaje (správa evidence)</legend>
               <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="edit-in-service-date" className="mb-1 block text-sm font-medium">
-                    Datum zařazení
-                  </label>
-                  <input
-                    id="edit-in-service-date"
-                    type="date"
+                {/* Field: chyba ze serveru se ukáže jednou (DateInput pak vlastní hlášku nekreslí). */}
+                <Field
+                  label="Datum zařazení"
+                  htmlFor="edit-in-service-date"
+                  error={fieldError?.field === "in_service_date" ? fieldError.message : undefined}
+                >
+                  <DateInput
                     value={form.in_service_date}
-                    onChange={(e) => setAccounting("in_service_date", e.target.value)}
-                    className={accountingInputClass}
-                    {...accountingErrorProps("in_service_date")}
+                    onChange={(iso) => setAccounting("in_service_date", iso)}
                   />
-                  {accountingErrorNode("in_service_date")}
-                </div>
+                </Field>
                 <div>
                   <label htmlFor="edit-cost-center" className="mb-1 block text-sm font-medium">
                     Středisko
                   </label>
-                  <select
+                  <Select
                     id="edit-cost-center"
                     value={form.cost_center}
-                    onChange={(e) => setAccounting("cost_center", e.target.value)}
-                    className={accountingInputClass}
-                    {...accountingErrorProps("cost_center")}
-                  >
-                    <option value="">— Nezadáno —</option>
-                    {form.cost_center && !COST_CENTERS.some((c) => c.code === form.cost_center) ? (
-                      <option value={form.cost_center}>{form.cost_center} (mimo číselník)</option>
-                    ) : null}
-                    {COST_CENTERS.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.code} – {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(value) => setAccounting("cost_center", value)}
+                    invalid={fieldError?.field === "cost_center"}
+                    aria-describedby={fieldError?.field === "cost_center" ? "edit-cost_center-error" : undefined}
+                    allLabel="— Nezadáno —"
+                    options={[
+                      ...(form.cost_center && !COST_CENTERS.some((c) => c.code === form.cost_center)
+                        ? [{ value: form.cost_center, label: `${form.cost_center} (mimo číselník)` }]
+                        : []),
+                      ...COST_CENTERS.map((c) => ({ value: c.code, label: `${c.code} – ${c.name}` })),
+                    ]}
+                  />
                   {accountingErrorNode("cost_center")}
                 </div>
                 <div>
@@ -446,36 +445,35 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Místnost</label>
-            <select
+            <label htmlFor="edit-room" className="mb-1 block text-sm font-medium text-gray-700">
+              Místnost
+            </label>
+            <Select
+              id="edit-room"
               value={form.room_id}
-              onChange={(e) => setForm({ ...form, room_id: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            >
-              <option value="">— Bez místnosti —</option>
-              {rooms.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.code} – {r.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Záruka do</label>
-            <input
-              type="date"
-              value={form.warranty_until}
-              onChange={(e) => setForm({ ...form, warranty_until: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+              onChange={(value) => setForm({ ...form, room_id: value })}
+              allLabel="— Bez místnosti —"
+              options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Vyřazeno dne</label>
-            <input
-              type="date"
+            <label htmlFor="edit-warranty" className="mb-1 block text-sm font-medium text-gray-700">
+              Záruka do
+            </label>
+            <DateInput
+              id="edit-warranty"
+              value={form.warranty_until}
+              onChange={(iso) => setForm({ ...form, warranty_until: iso })}
+            />
+          </div>
+          <div>
+            <label htmlFor="edit-disposed-at" className="mb-1 block text-sm font-medium text-gray-700">
+              Vyřazeno dne
+            </label>
+            <DateInput
+              id="edit-disposed-at"
               value={form.disposed_at}
-              onChange={(e) => setForm({ ...form, disposed_at: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+              onChange={(iso) => setForm({ ...form, disposed_at: iso })}
             />
           </div>
           <div className="sm:col-span-2">

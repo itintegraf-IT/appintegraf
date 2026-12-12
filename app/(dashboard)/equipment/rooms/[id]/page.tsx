@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { AlertCircle, ArrowLeft } from "lucide-react";
 import { EquipmentCodeBadge } from "../../_components/EquipmentCodeBadge";
 import { LabelPrintButton } from "../../_components/LabelPrintButton";
+import { Select } from "../../_components/ui/Select";
 import { askSendEquipmentMovementNotify } from "@/lib/equipment/ask-send-notify";
 import { readApiResponse } from "@/lib/equipment/api-response";
 
@@ -153,20 +154,17 @@ export default function RoomDetailClient() {
       {selected.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-amber-50 p-3">
           <span>Vybráno: {selected.length}</span>
-          <select
-            className="rounded border px-2 py-1"
-            value={toRoom}
-            onChange={(e) => setToRoom(e.target.value)}
-          >
-            <option value="">Cílová místnost</option>
-            {rooms
-              .filter((r) => r.id !== room.id)
-              .map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.code} – {r.name}
-                </option>
-              ))}
-          </select>
+          <div className="w-56">
+            <Select
+              aria-label="Cílová místnost"
+              value={toRoom}
+              onChange={setToRoom}
+              allLabel="Cílová místnost"
+              options={rooms
+                .filter((r) => r.id !== room.id)
+                .map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+            />
+          </div>
           <button
             type="button"
             disabled={!toRoom}

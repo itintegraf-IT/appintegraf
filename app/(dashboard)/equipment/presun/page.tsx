@@ -8,6 +8,7 @@ import {
   EQUIPMENT_MANUAL_CODE_PLACEHOLDER,
 } from "../_components/EquipmentCodeBadge";
 import { MovementNotifyCheckbox, useMovementNotifyPreference } from "../_components/MovementNotifyCheckbox";
+import { Select } from "../_components/ui/Select";
 import { FieldFetchTimeoutError, fieldFetch, fieldFetchErrorMessage } from "@/lib/equipment/field-fetch";
 
 type Item = { id: number; name: string; asset_tag?: string | null; room?: { id: number } | null };
@@ -165,14 +166,13 @@ export default function PresunPage() {
           <label htmlFor="presun-room" className="block text-sm font-medium">
             Cílová místnost
           </label>
-          <select id="presun-room" className={fieldClass} value={toRoom} onChange={(e) => setToRoom(e.target.value)}>
-            <option value="">— Vyberte místnost —</option>
-            {rooms.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.code} – {r.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            id="presun-room"
+            value={toRoom}
+            onChange={setToRoom}
+            allLabel="— Vyberte místnost —"
+            options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+          />
           <label htmlFor="presun-notes" className="block text-sm font-medium">
             Poznámka
           </label>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Download, FileText, Trash2, Upload } from "lucide-react";
 import { equipmentFileUrl } from "@/lib/equipment/file-url";
+import { Select } from "./ui/Select";
 import {
   EQUIPMENT_ATTACHMENT_DOC_TYPES,
   equipmentAttachmentTypeLabel,
@@ -99,18 +100,17 @@ export function EquipmentDocumentsPanel({
       {canWrite ? (
         <div className="mb-4 flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-gray-200 bg-gray-50 p-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Typ dokumentu</label>
-            <select
-              className="rounded-lg border bg-white px-3 py-2 text-sm"
-              value={docType}
-              onChange={(e) => setDocType(e.target.value as EquipmentAttachmentDocType)}
-            >
-              {EQUIPMENT_ATTACHMENT_DOC_TYPES.map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
+            <label htmlFor="equipment-doc-type" className="mb-1 block text-xs font-medium text-gray-600">
+              Typ dokumentu
+            </label>
+            <div className="w-52">
+              <Select
+                id="equipment-doc-type"
+                value={docType}
+                onChange={(value) => setDocType(value as EquipmentAttachmentDocType)}
+                options={EQUIPMENT_ATTACHMENT_DOC_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+              />
+            </div>
           </div>
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">
             <Upload className="h-4 w-4" />

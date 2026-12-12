@@ -8,6 +8,7 @@ import type {
   AssignmentSortKey,
   AssignmentView,
 } from "@/lib/equipment-assignments-sort";
+import { Select } from "./_components/ui/Select";
 
 export type PrirazeniRow = {
   id: number;
@@ -113,23 +114,26 @@ export function EquipmentPrirazeniClient({ rows, seeAll, sort, dir, view }: Prop
         </p>
         {seeAll ? (
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-sm text-gray-700">
-              <span className="font-medium">Řadit podle:</span>
-              <select
-                value={sort}
-                onChange={(e) => {
-                  const next = e.target.value as AssignmentSortKey;
-                  const defaultDir: AssignmentSortDir = next === "predano" ? "desc" : "asc";
-                  navigate(next, defaultDir, view);
-                }}
-                className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm"
-              >
-                <option value="predano">Datum předání</option>
-                <option value="jmeno">Zaměstnanec</option>
-                <option value="nazev">Název</option>
-                <option value="skupina">Kategorie</option>
-              </select>
-            </label>
+            <div className="flex items-center gap-2 text-sm text-gray-700">
+              <span className="font-medium" aria-hidden="true">Řadit podle:</span>
+              <div className="w-44">
+                <Select
+                  aria-label="Řadit podle"
+                  value={sort}
+                  onChange={(value) => {
+                    const next = value as AssignmentSortKey;
+                    const defaultDir: AssignmentSortDir = next === "predano" ? "desc" : "asc";
+                    navigate(next, defaultDir, view);
+                  }}
+                  options={[
+                    { value: "predano", label: "Datum předání" },
+                    { value: "jmeno", label: "Zaměstnanec" },
+                    { value: "nazev", label: "Název" },
+                    { value: "skupina", label: "Kategorie" },
+                  ]}
+                />
+              </div>
+            </div>
             <button
               type="button"
               onClick={toggleDir}

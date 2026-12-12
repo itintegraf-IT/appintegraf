@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Select } from "../_components/ui/Select";
 
 type Summary = {
   count: number;
@@ -60,45 +61,42 @@ export default function ReportyClient() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <select
-          className="rounded border px-3 py-2"
-          value={scope}
-          onChange={(e) => {
-            setScope(e.target.value);
-            setScopeId("");
-          }}
-        >
-          <option value="all">Kompletní</option>
-          <option value="category">Skupina</option>
-          <option value="room">Místnost</option>
-        </select>
+        <div className="w-44">
+          <Select
+            aria-label="Rozsah"
+            value={scope}
+            onChange={(value) => {
+              setScope(value);
+              setScopeId("");
+            }}
+            options={[
+              { value: "all", label: "Kompletní" },
+              { value: "category", label: "Skupina" },
+              { value: "room", label: "Místnost" },
+            ]}
+          />
+        </div>
         {scope === "category" ? (
-          <select
-            className="rounded border px-3 py-2"
-            value={scopeId}
-            onChange={(e) => setScopeId(e.target.value)}
-          >
-            <option value="">—</option>
-            {cats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <div className="w-60">
+            <Select
+              aria-label="Skupina"
+              value={scopeId}
+              onChange={setScopeId}
+              allLabel="—"
+              options={cats.map((c) => ({ value: String(c.id), label: c.name }))}
+            />
+          </div>
         ) : null}
         {scope === "room" ? (
-          <select
-            className="rounded border px-3 py-2"
-            value={scopeId}
-            onChange={(e) => setScopeId(e.target.value)}
-          >
-            <option value="">—</option>
-            {rooms.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.code} – {r.name}
-              </option>
-            ))}
-          </select>
+          <div className="w-60">
+            <Select
+              aria-label="Místnost"
+              value={scopeId}
+              onChange={setScopeId}
+              allLabel="—"
+              options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+            />
+          </div>
         ) : null}
         <a href={csvUrl()} className="rounded-lg bg-red-600 px-4 py-2 text-white">
           Export CSV
