@@ -268,7 +268,7 @@ test.describe("Select – povinný výběr", () => {
 test.describe("Veřejná stránka požadavku: čitelnost ve světlém i tmavém režimu", () => {
   /**
    * Stránka je mimo layout modulu. Její pozadí a texty (bg-gray-50, bg-white, text-gray-*) přepíná globals.css
-   * podle tmavého režimu; obal tématu (data-module-surface="none") jen nekreslí vlastní pozadí a tokeny sady
+   * podle tmavého režimu; obal tématu (jako celý modul, R25) nekreslí vlastní pozadí a tokeny sady
    * následují režim. Kontroluje se čitelnost: kontrast textu nadpisu a nativního pole vůči skutečnému
    * pozadí (WCAG ≥ 4,5 : 1) a pozadí spouštěče Selectu podle režimu. Režim se nastaví přes uložené téma
    * next-themes (klíč integraf-theme) jen v kontextu testu.
@@ -327,7 +327,7 @@ test.describe("Veřejná stránka požadavku: čitelnost ve světlém i tmavém 
       if (mode === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
       else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
 
-      const wrapper = page.locator('[data-module="majetek"][data-module-surface="none"]');
+      const wrapper = page.locator('[data-module="majetek"]');
       await expect(wrapper).toHaveCount(1);
       await expect(wrapper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 

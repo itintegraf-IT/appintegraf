@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import path from "path";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +17,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { EquipmentDialog } from "./EquipmentDialog";
-import { EquipmentModuleNav } from "./EquipmentModuleNav";
+import { EquipmentModuleNav, scrollActiveNavIntoView } from "./EquipmentModuleNav";
+import { buttonClasses } from "./ui/Button";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 
@@ -28,6 +31,18 @@ function link(markup: string, href: string): string | undefined {
 }
 
 const isCurrent = (markup: string, href: string) => link(markup, href)?.includes('aria-current="page"') ?? false;
+
+/** Hodnota atributu class prvku (první shoda vzoru otevírací značky). */
+function classOf(markup: string, tag: RegExp): string {
+  const open = markup.match(tag)?.[0];
+  expect(open, String(tag)).toBeDefined();
+  return open!.match(/\sclass="([^"]*)"/)?.[1] ?? "";
+}
+
+/** Třídy z markupu (renderToStaticMarkup escapuje & jako &amp;). */
+const tokens = (cls: string) => cls.replace(/&amp;/g, "&").split(/\s+/).filter(Boolean);
+/** Třídy, které platí od šířky sm výše (bez variant max-sm:), seřazené pro porovnání. */
+const fromSm = (cls: string) => tokens(cls).filter((t) => !t.startsWith("max-sm:")).sort();
 
 beforeEach(() => {
   nav.pathname = "/equipment";
@@ -119,6 +134,104 @@ describe("EquipmentModuleNav", () => {
   it("celá navigace se netiskne (print:hidden na obalu)", () => {
     const out = html(<EquipmentModuleNav canAdmin canManageRegister />);
     expect(classLists(out)[0]).toMatch(/(^|\s)print:hidden(\s|$)/);
+  });
+
+  describe("úzký displej pod sm (R25): dva řádky, posuvné sekce i podnavigace", () => {
+    const TOP_BAR = /<div class="[^"]*border-b[^"]*">/;
+    const SECTIONS = /<nav aria-label="Navigace modulu Majetek"[^>]*>/;
+    const TITLE = /<span class="[^"]*">Majetek<\/span>/;
+    const SUBNAV = /<nav aria-label="Evidence"[^>]*>/;
+
+    it("Skenovat je ikonové tlačítko s aria-label a title, text je vidět až od sm", () => {
+      const out = html(<EquipmentModuleNav canAdmin canManageRegister />);
+      const scan = link(out, "/equipment/scan")!;
+      expect(scan).toContain('aria-label="Skenovat"');
+      expect(scan).toContain('title="Skenovat"');
+      expect(tokens(scan.match(/\sclass="([^"]*)"/)![1])).toEqual(expect.arrayContaining(["max-sm:w-9", "max-sm:px-0"]));
+      // text tlačítka se pod sm skryje (název dává aria-label), ikona zůstane
+      expect(out).toContain('<span class="max-sm:hidden">Skenovat</span>');
+      // Nastavení zůstává ikonou vedle Skenovat (stejný řádek s názvem modulu)
+      expect(link(out, "/equipment/settings")).toContain('title="Nastavení"');
+    });
+
+    it("řádek 1: „Majetek“ vlevo roztažený, akce vpravo; řádek 2: sekce na celou šířku", () => {
+      const out = html(<EquipmentModuleNav canAdmin canManageRegister />);
+      expect(tokens(classOf(out, TITLE))).toEqual(expect.arrayContaining(["max-sm:flex-1", "max-sm:border-r-0"]));
+      const sections = tokens(classOf(out, SECTIONS));
+      expect(sections).toEqual(expect.arrayContaining(["max-sm:order-last", "max-sm:basis-full"]));
+      // sekce jsou v DOM před akcemi (pořadí od sm), pod sm je order-last přesune do druhého řádku
+      expect(out.indexOf('aria-label="Navigace modulu Majetek"')).toBeLessThan(out.indexOf('href="/equipment/scan"'));
+    });
+
+    it("sekce: jeden vodorovně posuvný řádek bez zalamování, fokus nepořezaný (p-1 vyrovnané -m-1)", () => {
+      const out = html(<EquipmentModuleNav canAdmin canManageRegister />);
+      const sections = tokens(classOf(out, SECTIONS));
+      expect(sections).toEqual(expect.arrayContaining(["flex", "overflow-x-auto", "p-1", "-m-1"]));
+      expect(sections.some((t) => t.endsWith("flex-wrap"))).toBe(false);
+      for (const href of ["/equipment", "/equipment/presun", "/equipment/inventura", "/equipment/reporty"]) {
+        const a = out.match(new RegExp(`<a[^>]*href="${href}"[^>]*>(Evidence|Pohyby|Inventura|Reporty)<`))?.[0];
+        expect(a, href).toBeDefined();
+        expect(a, href).toContain("whitespace-nowrap");
+      }
+    });
+
+    it("podnavigace: pod sm vodorovně posuvná bez zalamování, s místem pro fokus", () => {
+      const sub = tokens(classOf(html(<EquipmentModuleNav canAdmin canManageRegister />), SUBNAV));
+      expect(sub).toEqual(
+        expect.arrayContaining(["max-sm:flex-nowrap", "max-sm:overflow-x-auto", "max-sm:-m-1", "max-sm:p-1"]),
+      );
+    });
+
+    it("od sm výše beze změny: třídy bez max-sm: jsou stejné jako v jedné liště před úpravou", () => {
+      const out = html(<EquipmentModuleNav canAdmin canManageRegister />);
+      expect(fromSm(classOf(out, TOP_BAR))).toEqual(
+        tokens("flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-[color:var(--mj-line)]").sort(),
+      );
+      expect(fromSm(classOf(out, SECTIONS))).toEqual(tokens("-m-1 flex min-w-0 flex-1 gap-1 overflow-x-auto p-1").sort());
+      expect(fromSm(classOf(out, TITLE))).toEqual(
+        tokens(
+          "border-r border-[color:var(--mj-line)] pr-6 [font-family:var(--mj-font-heading)] text-[17px] leading-[56px] font-extrabold lining-nums text-[var(--mj-ink)]",
+        ).sort(),
+      );
+      expect(fromSm(link(out, "/equipment/scan")!.match(/\sclass="([^"]*)"/)![1])).toEqual(
+        tokens(buttonClasses({ variant: "secondary" })).sort(),
+      );
+      expect(fromSm(classOf(out, SUBNAV))).toEqual(tokens("flex flex-wrap gap-1").sort());
+    });
+
+    it("bez oprávnění správce: na úzkém displeji nezmizí žádný odkaz (Skenovat zůstává)", () => {
+      const out = html(<EquipmentModuleNav />);
+      for (const href of ["/equipment", "/equipment/rooms", "/equipment/plan", "/equipment/prirazeni", "/equipment/scan"]) {
+        expect(link(out, href), href).toBeDefined();
+      }
+    });
+  });
+
+  describe("aktivní odkaz se při načtení posune do viditelné oblasti", () => {
+    it("scrollActiveNavIntoView posune aktivní odkazy v <nav> s block/inline nearest", () => {
+      const calls: unknown[] = [];
+      const selectors: string[] = [];
+      const el = { scrollIntoView: (opts: unknown) => calls.push(opts) };
+      const root = {
+        querySelectorAll: (sel: string) => {
+          selectors.push(sel);
+          return [el, el];
+        },
+      };
+      scrollActiveNavIntoView(root as unknown as ParentNode);
+      expect(selectors).toEqual(['nav a[aria-current="page"]']);
+      expect(calls).toEqual([
+        { block: "nearest", inline: "nearest" },
+        { block: "nearest", inline: "nearest" },
+      ]);
+      expect(() => scrollActiveNavIntoView(null)).not.toThrow();
+    });
+
+    it("volá se jen při mountu (useEffect s prázdnými závislostmi), ne při každém renderu", () => {
+      const src = readFileSync(path.join(__dirname, "EquipmentModuleNav.tsx"), "utf8");
+      expect(src).toMatch(/useEffect\(\(\) => \{\s*scrollActiveNavIntoView\(rootRef\.current\);?\s*\}, \[\]\);/);
+      expect(src.match(/scrollActiveNavIntoView\(/g)).toHaveLength(2); // definice + jediné volání v efektu
+    });
   });
 
   it("vzhled jen přes tokeny: žádné dark:, vlastní fokus, stín ani paleta Tailwindu", () => {

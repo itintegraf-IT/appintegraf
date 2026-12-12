@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
  * - že všechna pravidla jsou omezená na modul (nic neprosákne do jiných modulů),
  * - že světlý i tmavý blok definuje všechny tokeny s hodnotami z design systému Integraf,
  * - že terénní varianta (paleta B) zůstane světlá i při zapnutém tmavém režimu,
+ * - že obal modulu nemá vlastní pozadí (modul převezme pozadí IGIS), terén ano,
  * - že téma ani písma nestahují nic z Google Fonts.
  */
 
@@ -21,8 +22,6 @@ const PRINT_CSS_PATH = path.join(THEME_DIR, "..", "protokol", "protocol-print.cs
 const LIGHT = '[data-module="majetek"]';
 const DARK = '.dark [data-module="majetek"]';
 const TEREN = '[data-module-variant="teren"]';
-/** Obal bez vlastní plochy (veřejná stránka mimo layout modulu): jen průhledné pozadí, tokeny beze změny. */
-const SURFACE_NONE = '[data-module-surface="none"]';
 /** Tištěný protokol (protokol/protocol-print.css): téma ho nesmí měnit na obrazovce ani v tisku. */
 const PRINT = ".equipment-protocol-print";
 /**
@@ -31,7 +30,6 @@ const PRINT = ".equipment-protocol-print";
  * Jinak by `[data-module="majetek"] :not(.equipment-protocol-print *) h1` prošlo, ač zasáhne h1 v listu.
  */
 const NOT_IN_PRINT = /:not\((\.equipment-protocol-print, )?\.equipment-protocol-print \*\)(::?[\w-]+)*$/;
-const NOT_HAS_PRINT = ":not(:has(.equipment-protocol-print))";
 
 /** Hodnoty z `project/tokens.json` design systému Integraf: [světlá, tmavá]. */
 const COLOR_TOKENS: Record<string, [string, string]> = {
@@ -169,12 +167,13 @@ function isTokenOnly(rule: Rule): boolean {
   return [...declarations(rule.body).keys()].every((p) => p.startsWith("--") || p === "color-scheme");
 }
 
-/** Pravidlo pro samotný obal modulu (ne pro potomky), i s volitelným `[data-module-surface="none"]`. */
+/** Pravidlo pro samotný obal modulu (ne pro potomky), i s případným `:not(:has(.equipment-protocol-print))`. */
 function isWrapperLevel(selector: string): boolean {
-  return /^(\.dark )?\[data-module="majetek"\](\[data-module-surface="none"\])?(:not\(:has\(\.equipment-protocol-print\)\))?$/.test(
-    selector,
-  );
+  return /^(\.dark )?\[data-module="majetek"\](:not\(:has\(\.equipment-protocol-print\)\))?$/.test(selector);
 }
+
+/** Vlastnosti, které kreslí pozadí prvku. */
+const BACKGROUND_PROPS = ["background", "background-color", "background-image"];
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -330,29 +329,41 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
     });
   });
 
-  describe("obal bez vlastní plochy (data-module-surface=\"none\")", () => {
-    const base = `${LIGHT}${NOT_HAS_PRINT}`;
-    const sel = `${LIGHT}${SURFACE_NONE}${NOT_HAS_PRINT}`;
-    const surfaceRules = rules.filter((r) => r.selectors.some((s) => s.includes(SURFACE_NONE)));
-
-    it("má průhledné pozadí a přebije pozadí obalu (vyšší specificita, pozdější pořadí)", () => {
-      const baseRule = rules.find((r) => r.selectors.includes(base));
-      const transparent = rules.find((r) => r.selectors.includes(sel));
-      expect(transparent, `chybí ${sel} { background-color: transparent }`).toBeDefined();
-      expect(declarations(transparent!.body).get("background-color")).toBe("transparent");
-      expect(compareSpecificity(specificity(sel), specificity(base))).toBeGreaterThan(0);
-      expect(transparent!.index).toBeGreaterThan(baseRule!.index);
+  describe("pozadí obalu modulu (R25): obal bez vlastní plochy, terén se světlou plochou", () => {
+    it("obal [data-module=\"majetek\"] nekreslí pozadí ve světlém ani tmavém režimu (modul převezme pozadí IGIS)", () => {
+      const wrapperRules = rules.filter((r) => r.selectors.some(isWrapperLevel));
+      expect(wrapperRules.length).toBeGreaterThan(0);
+      for (const rule of wrapperRules) {
+        for (const prop of BACKGROUND_PROPS) {
+          expect(declarations(rule.body).has(prop), `${rule.selectors.join(", ")} { ${prop} }`).toBe(false);
+        }
+      }
     });
 
-    it("mění jen pozadí: tokeny ani color-scheme nepřepisuje, takže pod .dark dál platí tmavý blok", () => {
-      expect(surfaceRules.length).toBeGreaterThan(0);
-      for (const rule of surfaceRules) {
-        expect([...declarations(rule.body).keys()], rule.selectors.join(", ")).toEqual(["background-color"]);
-        for (const s of rule.selectors) expect(s.startsWith(".dark"), s).toBe(false);
+    it("pravidlo data-module-surface=\"none\" (Task 6) je odstraněné, obal bez pozadí ho nepotřebuje", () => {
+      expect(stripComments(css)).not.toContain("data-module-surface");
+    });
+
+    it("terénní prvek si kreslí vlastní světlou plochu --mj-surface, tištěný list vynechává", () => {
+      const terrain = rules.filter(
+        (r) =>
+          r.selectors.some((sel) => sel.startsWith(TEREN)) &&
+          declarations(r.body).get("background-color") === "var(--mj-surface)",
+      );
+      expect(terrain.length, "terén: chybí background-color: var(--mj-surface)").toBeGreaterThan(0);
+      for (const rule of terrain) {
+        for (const sel of rule.selectors) expect(NOT_IN_PRINT.test(sel), `terén nevynechává ${PRINT}: ${sel}`).toBe(true);
       }
-      // obal s atributem je pořád [data-module="majetek"]: světlý i tmavý blok tokenů na něj platí beze změny
-      expect(findTokenBlock(rules, LIGHT)).toBeDefined();
-      expect(declarations(findTokenBlock(rules, DARK).body).get("--mj-surface")?.toUpperCase()).toBe("#1A1617");
+      // [data-module-variant="teren"] platí i pro /q/[code], kde obal nese data-module i variantu na stejném prvku
+      expect(terrain.some((r) => r.selectors.some((sel) => sel.startsWith(`${TEREN}:not(`)))).toBe(true);
+    });
+
+    it("plochy prvků (karty, tabulky, dialogy) mají dál tokeny --mj-surface-raised / --mj-surface-sunken", () => {
+      for (const block of [LIGHT, DARK]) {
+        const decl = declarations(findTokenBlock(rules, block).body);
+        expect(decl.has("--mj-surface-raised"), block).toBe(true);
+        expect(decl.has("--mj-surface-sunken"), block).toBe(true);
+      }
     });
   });
 
@@ -362,10 +373,6 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
     );
     expect(wrapper, "obal: chybí font-family var(--mj-font-body)").toBeDefined();
     expect(declarations(wrapper!.body).get("color")).toBe("var(--mj-ink)");
-
-    const background = rules.find((r) => r.selectors.includes(`${LIGHT}${NOT_HAS_PRINT}`));
-    expect(background, "obal: chybí pozadí (mimo stránky s tištěným protokolem)").toBeDefined();
-    expect(declarations(background!.body).get("background-color")).toBe("var(--mj-surface)");
 
     const headings = rules.find((r) =>
       r.selectors.some((sel) => sel.startsWith(`${LIGHT} :is(h1, h2, h3)`)),
@@ -414,10 +421,9 @@ describe("tištěný protokol — téma do listu .equipment-protocol-print nezas
     }
   });
 
-  it("obal nastavuje jen dědičné color a font-family; ostatní vlastnosti vynechá na stránce s listem", () => {
+  it("obal nastavuje jen dědičné color a font-family (pozadí ani jiné vlastnosti, ani mimo stránku s listem)", () => {
     for (const rule of visualRules) {
       for (const sel of rule.selectors.filter(isWrapperLevel)) {
-        if (sel.endsWith(NOT_HAS_PRINT)) continue;
         for (const prop of declarations(rule.body).keys()) {
           if (prop.startsWith("--") || prop === "color-scheme") continue;
           expect(["color", "font-family"], `${sel} { ${prop} } by se propsalo do listu`).toContain(prop);
@@ -518,12 +524,13 @@ describe("layout modulu — obal tématu", () => {
   });
 });
 
-describe("veřejná stránka požadavku — obal tématu bez vlastní plochy", () => {
+describe("veřejná stránka požadavku — obal tématu (bez vlastního pozadí jako celý modul)", () => {
   const PUBLIC_PAGE = path.join(THEME_DIR, "..", "..", "..", "public", "equipment-request", "page.tsx");
   const src = readFileSync(PUBLIC_PAGE, "utf8");
 
-  it("importuje CSS tématu a obalí obsah do data-module=\"majetek\" s data-module-surface=\"none\"", () => {
+  it("importuje CSS tématu a obalí obsah do data-module=\"majetek\" (atribut data-module-surface už nepotřebuje)", () => {
     expect(src).toMatch(/import\s+["']@\/app\/\(dashboard\)\/equipment\/_theme\/majetek-theme\.css["']/);
-    expect(src).toContain('<div data-module="majetek" data-module-surface="none" className={majetekFontClass}>');
+    expect(src).toContain('<div data-module="majetek" className={majetekFontClass}>');
+    expect(src).not.toContain("data-module-surface");
   });
 });

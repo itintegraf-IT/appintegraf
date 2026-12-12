@@ -6,8 +6,9 @@
  * - Hodnoty jsou z project/tokens.json design systému (světlý a tmavý motiv).
  * - Tmavý režim se řídí třídou .dark na <html> (next-themes), stejně jako zbytek IGIS.
  * - Terénní obrazovky (paleta B, data-module-variant="teren") jsou vždy světlé a akce mají modrou #0054B3.
- * - Obal s data-module-surface="none" (veřejná stránka mimo layout modulu) nekreslí vlastní pozadí: stránka
- *   si nechá své pozadí (už samo reaguje na tmavý režim), tokeny dál přepíná .dark jako všude v modulu.
+ * - Obal modulu nekreslí vlastní pozadí (R25): modul převezme pozadí IGIS (to samo reaguje na tmavý režim).
+ *   Vlastní plochu mají jen prvky (karty, tabulky, dialogy, plovoucí vrstvy: --mj-surface-raised / -sunken)
+ *   a terénní varianta (vždy světlá --mj-surface kvůli kontrastu v terénu).
  * - Písma: proměnné --mj-font-raleway(-ext) a --mj-font-lato(-ext) nastavuje next/font/local (_theme/fonts.ts).
  */
 
@@ -153,9 +154,8 @@
  * ---------- Základní pravidla v rozsahu modulu ----------
  * Tištěné protokoly (.equipment-protocol-print, protokol/protocol-print.css) leží pod layoutem modulu,
  * ale jejich vzhled se nesmí změnit (na obrazovce ani v tisku). Proto:
- * - pravidla pro potomky mají :not(.equipment-protocol-print *),
- * - pozadí obalu se vynechá na stránce, která list obsahuje (:has; prohlížeč bez :has pravidlo zahodí,
- *   obal pak zůstane bez pozadí jako dřív),
+ * - pravidla pro potomky a terénní prvky mají :not(.equipment-protocol-print *),
+ * - obal nemá pozadí vůbec (R25), takže pod list nic nenakreslí,
  * - na obalu zůstávají jen dědičné color a font-family; list si obě vlastnosti nastavuje sám
  *   (font-family "DejaVu Sans", color #111), takže do něj nepropadnou.
  * Bloky tokenů výše nastavují jen vlastní proměnné a color-scheme (ten je shodný s <html> od next-themes),
@@ -166,20 +166,11 @@
   font-family: var(--mj-font-body);
 }
 
-[data-module="majetek"]:not(:has(.equipment-protocol-print)) {
-  background-color: var(--mj-surface);
-}
-
 /*
- * Obal bez vlastní plochy (data-module-surface="none"): nekreslí pozadí, stránka mimo modul si nechá svoje
- * (veřejný formulář požadavku má bg-gray-50 / bg-white, které globals.css přepíná podle tmavého režimu).
- * Mění jen pozadí; tokeny a barva textu dál následují .dark.
+ * Terénní prvek: barva textu se dědí jako hotová hodnota z obalu, proto ji nastaví znovu, a kreslí vlastní
+ * světlou plochu (obal je průhledný, pod ním může být tmavé pozadí IGIS). Platí i pro /q/[code], kde obal
+ * nese data-module i data-module-variant na stejném prvku.
  */
-[data-module="majetek"][data-module-surface="none"]:not(:has(.equipment-protocol-print)) {
-  background-color: transparent;
-}
-
-/* Barva textu se dědí jako hotová hodnota z obalu, terénní prvek ji proto musí nastavit znovu. */
 [data-module-variant="teren"]:not(.equipment-protocol-print *) {
   color: var(--mj-ink);
   background-color: var(--mj-surface);
