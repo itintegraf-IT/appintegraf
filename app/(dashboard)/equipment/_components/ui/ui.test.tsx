@@ -8,7 +8,7 @@ import { Badge } from "./Badge";
 import { Button, ButtonLink } from "./Button";
 import { Card } from "./Card";
 import { Chip, ChipValue } from "./Chip";
-import { Field, FieldError, Input, Label, Textarea } from "./Field";
+import { countElementsWithId, Field, FieldError, Input, Label, Textarea } from "./Field";
 import { KeyValue } from "./KeyValue";
 import { handleTablistKeyDown, nextTabIndex, SubNav, Tabs } from "./Tabs";
 
@@ -545,59 +545,71 @@ describe("Alert předává ref, tabIndex, id a atributy; role jde přepsat", () 
   });
 });
 
-describe("Field propojí jen jeden vstup bez id (žádné duplicitní id)", () => {
-  it("druhý vstup bez id nedostane id ani aria z Field a ve vývoji se vypíše varování", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const out = html(
-        <Field label="Cena" htmlFor="f-dup" error="Chyba">
-          <Input name="a" />
-          <Input name="b" />
-        </Field>,
-      );
-      const inputs = [...out.matchAll(/<input[^>]*>/g)].map((m) => m[0]);
-      expect(inputs).toHaveLength(2);
-      expect(attrOf(inputs[0], "id")).toBe("f-dup");
-      expect(attrOf(inputs[0], "aria-invalid")).toBe("true");
-      expect(attrOf(inputs[1], "id")).toBeUndefined();
-      expect(attrOf(inputs[1], "aria-invalid")).toBeUndefined();
-      expect(attrOf(inputs[1], "aria-describedby")).toBeUndefined();
-      expect(out.match(/\sid="f-dup"/g)).toHaveLength(1);
-      expect(warn).toHaveBeenCalled();
-    } finally {
-      warn.mockRestore();
+describe("Field: vstupy bez id (R12, jednoduché pravidlo bez zabírání místa)", () => {
+  it("(a) dva vstupy bez id dostanou oba id={htmlFor} — zdokumentované omezení, hlídá ho dev kontrola", () => {
+    const out = html(
+      <Field label="Období" htmlFor="f-dup" error="Chyba">
+        <Input name="od" />
+        <Input name="do" />
+      </Field>,
+    );
+    const inputs = [...out.matchAll(/<input[^>]*>/g)].map((m) => m[0]);
+    expect(inputs).toHaveLength(2);
+    for (const input of inputs) {
+      expect(attrOf(input, "id")).toBe("f-dup");
+      expect(attrOf(input, "aria-invalid")).toBe("true");
+      expect(attrOf(input, "aria-describedby")).toBe("f-dup-error");
     }
   });
 
-  it("vstup s id=htmlFor zabere propojení; další vstup bez id už id nedostane", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
+  it("(b) jediný vstup bez id je vždy propojený (Input i Textarea, s chybou, nápovědou a required)", () => {
+    for (const control of [<Input key="i" name="n" />, <Textarea key="t" name="n" />]) {
       const out = html(
-        <Field label="Cena" htmlFor="f-x">
-          <Input id="f-x" />
-          <Textarea name="pozn" />
+        <Field label="Název" htmlFor="f-one" hint="Nápověda" error="Povinné pole" required>
+          {control}
         </Field>,
       );
-      expect(out.match(/\sid="f-x"/g)).toHaveLength(1);
-      expect(attrOf(tagWith(out, "<textarea"), "id")).toBeUndefined();
-    } finally {
-      warn.mockRestore();
+      const tag = tagWith(out, 'name="n"');
+      expect(attrOf(tag, "id")).toBe("f-one");
+      expect(attrOf(tag, "aria-invalid")).toBe("true");
+      expect(attrOf(tag, "aria-required")).toBe("true");
+      expect(attrOf(tag, "aria-describedby")).toBe("f-one-hint f-one-error");
+      expect(attrOf(tagWith(out, "<label"), "for")).toBe("f-one");
     }
   });
 
-  it("jediný vstup bez id se propojí a nevaruje", () => {
+  it("SSR render Field nic nevaruje (kontrola duplicit běží až po připojení v prohlížeči)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      const out = html(
-        <Field label="Dodavatel" htmlFor="f-one">
+      html(
+        <Field label="Období" htmlFor="f-ssr">
+          <Input />
           <Input />
         </Field>,
       );
-      expect(attrOf(tagWith(out, "<input"), "id")).toBe("f-one");
       expect(warn).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it("(c) countElementsWithId spočítá prvky s daným id přes querySelectorAll s escapovaným selektorem", () => {
+    const selectors: string[] = [];
+    const root = {
+      querySelectorAll: (selector: string) => {
+        selectors.push(selector);
+        return { length: selector === '[id="f-a"]' ? 2 : 0 };
+      },
+    };
+    expect(countElementsWithId(root, "f-a")).toBe(2);
+    expect(countElementsWithId(root, "f-b")).toBe(0);
+    // uvozovky a zpětné lomítko v id nerozbijí selektor
+    countElementsWithId(root, 'a"b\\c');
+    expect(selectors.at(-1)).toBe('[id="a\\"b\\\\c"]');
+    // prázdné id se nepočítá (a selektor se nevolá)
+    const before = selectors.length;
+    expect(countElementsWithId(root, "")).toBe(0);
+    expect(selectors.length).toBe(before);
   });
 });
 

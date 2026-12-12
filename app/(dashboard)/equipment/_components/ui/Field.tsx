@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
-import { createContext, useContext, useEffect, useId, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -10,40 +10,22 @@ import { cn } from "@/lib/utils";
  *
  * `Field` obalí popisek, vstup, nápovědu a chybu a přes kontext propojí vstup s id `htmlFor`
  * (`aria-describedby` na nápovědu a chybu, `aria-invalid` při chybě, `aria-required` u povinného pole).
- * - Propojí se vstup s `id` rovným `htmlFor`, nebo **jeden** vstup bez `id` (dostane `id={htmlFor}`).
- *   Propojení si vstup „zabere“ při renderu (první v pořadí); další vstup bez `id` zůstane nepropojený
- *   a bez `id` (žádné duplicitní id) a ve vývoji se vypíše `console.warn`.
+ * - Propojí se každý vstup sady **bez `id`** (dostane `id={htmlFor}`) a vstup s `id` rovným `htmlFor`.
+ *   Vstup s jiným `id` se nepropojí (např. druhý vstup ve skupině s vlastním popiskem).
+ * - **Více vstupů v jednom `Field`** (např. rozsah dat od–do): každý musí mít vlastní, odlišné `id`.
+ *   Dva vstupy bez `id` by dostaly stejné `id={htmlFor}`. Ve vývoji to po připojení odhalí kontrola
+ *   v `Field` (`countElementsWithId`), která jednou vypíše `console.warn`.
  * - Nativní `required` se nepřidává: validace formuláře se tím nemění.
  * - Chyba (`FieldError`) má výchozí `role="alert"`, čtečka ji ohlásí jako dnes.
  *
  * Další vstupy sady (Select, DateInput) se napojí přes `useFieldControl`.
  */
 
-/**
- * Kdo z potomků drží propojení s popiskem (token z useId vstupu), sdílené přes kontext.
- * `claim` zabere volné místo a vrátí, zda ho token drží; `release` ho uvolní, jen pokud ho token drží.
- */
-type FieldSlot = { claim: (token: string) => boolean; release: (token: string) => void };
-
-function createFieldSlot(): FieldSlot {
-  let owner: string | null = null;
-  return {
-    claim(token) {
-      if (owner === null) owner = token;
-      return owner === token;
-    },
-    release(token) {
-      if (owner === token) owner = null;
-    },
-  };
-}
-
 type FieldContextValue = {
   controlId: string;
   describedBy?: string;
   invalid: boolean;
   required: boolean;
-  slot: FieldSlot;
 };
 
 const FieldContext = createContext<FieldContextValue | null>(null);
@@ -59,15 +41,7 @@ type FieldControlInput = {
 /** Atributy, které má vstup dostat podle obalujícího `Field` (a vlastních props). */
 export function useFieldControl(input: FieldControlInput) {
   const ctx = useContext(FieldContext);
-  const token = useId();
-  const field = claimFieldSlot(ctx, input.id, token) ? ctx : null;
-  const slot = field?.slot;
-  useEffect(() => {
-    if (!slot) return;
-    // Po StrictMode (mount → unmount → mount) si vstup propojení vezme zpět; při odpojení ho uvolní.
-    slot.claim(token);
-    return () => slot.release(token);
-  }, [slot, token]);
+  const field = ctx !== null && (input.id === undefined || input.id === ctx.controlId) ? ctx : null;
   const invalid = Boolean(input.invalid) || Boolean(field?.invalid);
   const describedBy = [input["aria-describedby"], field?.describedBy].filter(Boolean).join(" ");
   return {
@@ -80,24 +54,12 @@ export function useFieldControl(input: FieldControlInput) {
 }
 
 /**
- * Rozhodne, zda se vstup propojí s `Field`:
- * - `id === htmlFor` → ano (a zabere volné místo),
- * - bez `id` → jen když je místo volné nebo už jeho; jinak ne (bez id, aby nevzniklo duplicitní id),
- * - jiné `id` → ne (např. druhý vstup ve skupině s vlastním popiskem).
+ * Počet prvků s daným `id` pod `root` (vývojová kontrola duplicitního id ve `Field`).
+ * Bere cokoli s `querySelectorAll` (document, element), aby šla testovat bez DOM.
  */
-function claimFieldSlot(ctx: FieldContextValue | null, id: string | undefined, token: string): boolean {
-  if (!ctx) return false;
-  const { slot, controlId } = ctx;
-  if (id !== undefined && id !== controlId) return false;
-  if (slot.claim(token)) return true;
-  if (process.env.NODE_ENV !== "production") {
-    console.warn(
-      id === undefined
-        ? `Field "${controlId}": další vstup bez id se nepropojí (popisek patří prvnímu vstupu). Dejte mu vlastní id a popisek.`
-        : `Field "${controlId}": id "${id}" už nese jiný vstup v tomto poli (duplicitní id).`,
-    );
-  }
-  return id !== undefined;
+export function countElementsWithId(root: { querySelectorAll(selector: string): { length: number } }, id: string): number {
+  if (!id) return 0;
+  return root.querySelectorAll(`[id="${id.replace(/["\\]/g, "\\$&")}"]`).length;
 }
 
 const CONTROL =
@@ -184,7 +146,18 @@ export type FieldProps = {
 };
 
 export function Field({ label, htmlFor, error, hint, required = false, children, className }: FieldProps) {
-  const [slot] = useState(createFieldSlot);
+  // Vývojová kontrola po připojení: víc prvků s id={htmlFor} (typicky dva vstupy bez id) → jedno varování
+  // na instanci Field. Běží po každém commitu (vstup se může objevit podmíněně), varuje nejvýš jednou.
+  const warnedRef = useRef(false);
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" || warnedRef.current) return;
+    if (countElementsWithId(document, htmlFor) > 1) {
+      warnedRef.current = true;
+      console.warn(
+        `Field "${htmlFor}": v dokumentu je víc prvků s id="${htmlFor}". Více vstupů v jednom Field musí mít vlastní, odlišná id.`,
+      );
+    }
+  });
   const hasError = error !== undefined && error !== null && error !== false && error !== "";
   const hasHint = hint !== undefined && hint !== null && hint !== false && hint !== "";
   const hintId = `${htmlFor}-hint`;
@@ -196,7 +169,7 @@ export function Field({ label, htmlFor, error, hint, required = false, children,
       <Label htmlFor={htmlFor} required={required}>
         {label}
       </Label>
-      <FieldContext.Provider value={{ controlId: htmlFor, describedBy, invalid: hasError, required, slot }}>
+      <FieldContext.Provider value={{ controlId: htmlFor, describedBy, invalid: hasError, required }}>
         {children}
       </FieldContext.Provider>
       {hasHint ? (

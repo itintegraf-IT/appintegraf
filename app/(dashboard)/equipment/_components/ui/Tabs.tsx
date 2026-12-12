@@ -15,6 +15,12 @@ import { cn } from "@/lib/utils";
  *   jako tlačítka s `aria-pressed`. Výběr hlásí `onSelect(value)`.
  *
  * Vybraná záložka je podtržená barvou hlavní akce (`--mj-action`: červená, v terénu modrá).
+ *
+ * Řada `Tabs` má `p-1 -m-1`: `overflow-x-auto` ořezává na hraně paddingu a fokus tématu (linka 2 px
+ * s odsazením 2 px) potřebuje 4 px místa kolem záložky. Záporný okraj padding vyrovná, takže rozvržení
+ * je stejné jako bez něj. **Volající nepřepisuje okraj přes `className` třídami `m-*` / `mx-*` / `my-*`**
+ * (tailwind-merge by `-m-1` nahradil a řada by se posunula o 4 px). Odstup od okolí řešte na rodiči
+ * (`gap`, `mt-*` rodiče) nebo jen směrem, který `-m-1` nepotřebuje vyrovnat (např. obal kolem `Tabs`).
  */
 
 export type TabItem = {
