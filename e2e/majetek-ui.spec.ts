@@ -215,11 +215,57 @@ test.describe("Select", () => {
   });
 });
 
-test.describe("DateInput", () => {
-  // Formulář přidání položky má ve vlně 0 ještě nativní <input type="date">; DateInput do něj dá až Task 6.
-  // Interakční logiku zatím kryjí jednotkové testy (date.test.tsx: parsování, formát, klávesy, nastavení kalendáře).
-  test.skip(true, "zapne Task 6 po převodu formuláře");
+test.describe("Select – povinný výběr", () => {
+  /**
+   * Formulář přiřazení držitele na detailu položky skladem (EquipmentAssignClient, Select s `required`).
+   * Tlačítko Přiřadit je při prázdném výběru neaktivní, pokus o odeslání proto vyvolá `requestSubmit()`
+   * (stejná validace jako odeslání Enterem). Prázdný povinný výběr odeslání zastaví, takže se nic neuloží;
+   * test nakonec formulář zavře tlačítkem Zrušit.
+   */
+  const STOCK_LIST_URL = "/equipment?scope=all&no_holder=1";
+  const REQUIRED_MESSAGE = "Vyberte položku ze seznamu.";
+  /** Kolik položek bez držitele nejvýš projít, než se najde položka ve stavu Skladem. */
+  const MAX_CANDIDATES = 15;
 
+  test("odeslání bez výběru ukáže hlášku a fokus přejde na spouštěč", async ({ page }) => {
+    await page.goto(STOCK_LIST_URL);
+    const hrefs = await page
+      .locator('table tbody a[href^="/equipment/"]')
+      .evaluateAll((links) =>
+        Array.from(new Set(links.map((a) => a.getAttribute("href") ?? "").filter((h) => /^\/equipment\/\d+$/.test(h)))),
+      );
+
+    let found = false;
+    for (const href of hrefs.slice(0, MAX_CANDIDATES)) {
+      await page.goto(href);
+      const open = page.getByRole("button", { name: "Přiřadit držiteli", exact: true });
+      if ((await open.count()) === 0) continue;
+      await open.click();
+      found = true;
+      break;
+    }
+    test.skip(!found, "Na kopii DB není mezi položkami bez držitele žádná ve stavu Skladem.");
+
+    const trigger = page.getByRole("combobox", { name: /^Držitel/ });
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveText("Vyberte uživatele");
+    await expect(page.getByRole("button", { name: "Přiřadit", exact: true })).toBeDisabled();
+
+    const urlBefore = page.url();
+    await trigger.evaluate((el) => el.closest("form")?.requestSubmit());
+
+    await expect(page.getByRole("alert").filter({ hasText: REQUIRED_MESSAGE })).toBeVisible();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveAttribute("aria-invalid", "true");
+    expect(page.url()).toBe(urlBefore);
+
+    // Nic se neuložilo; formulář zavřít, data zůstávají beze změny.
+    await page.getByRole("button", { name: "Zrušit", exact: true }).click();
+    await expect(trigger).toBeHidden();
+  });
+});
+
+test.describe("DateInput", () => {
   /** Formulář přidání položky; pole „Datum pořízení“ (id eq-date, max = dnešek). */
   const ADD_URL = "/equipment/add";
   const INVALID_MESSAGE = "Zadejte datum ve tvaru 1. 10. 2026.";
