@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { LayoutGrid, List, Rows3, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutGrid, List, Rows3, X } from "lucide-react";
 import { addToCart } from "./_lib/cart";
 
 type Product = {
@@ -19,8 +19,11 @@ type Product = {
 type Me = { id: number };
 
 type CatalogView = "grid" | "list" | "list-thumbs";
+type PerPage = 25 | 50 | 100 | "all";
 
 const VIEW_STORAGE_KEY = "iml-eshop-catalog-view";
+const PER_PAGE_STORAGE_KEY = "iml-eshop-catalog-per-page";
+const PER_PAGE_OPTIONS: PerPage[] = [25, 50, 100, "all"];
 
 const VIEW_OPTIONS: Array<{
   id: CatalogView;
@@ -42,8 +45,91 @@ function isCatalogView(v: string | null): v is CatalogView {
   return v === "grid" || v === "list" || v === "list-thumbs";
 }
 
+function isPerPage(v: string | null): v is PerPage {
+  return v === "25" || v === "50" || v === "100" || v === "all";
+}
+
 function productMeta(p: Product): string {
   return [p.sku, p.product_format].filter(Boolean).join(" · ");
+}
+
+function CatalogPager({
+  page,
+  pageCount,
+  perPage,
+  total,
+  pageSize,
+  skip,
+  onPage,
+  onPerPage,
+}: {
+  page: number;
+  pageCount: number;
+  perPage: PerPage;
+  total: number;
+  pageSize: number;
+  skip: number;
+  onPage: (p: number) => void;
+  onPerPage: (v: PerPage) => void;
+}) {
+  if (total <= 0) return null;
+  const from = skip + 1;
+  const to = skip + pageSize;
+  const showNav = perPage !== "all" && pageCount > 1;
+
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-xs text-gray-500 sm:text-sm">
+        {perPage === "all"
+          ? `Zobrazeno ${pageSize} z ${total}`
+          : `Zobrazeno ${from}–${to} z ${total}`}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-xs text-gray-600">
+          Na stránku
+          <select
+            value={String(perPage)}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (isPerPage(v)) onPerPage(v === "all" ? "all" : (Number(v) as 25 | 50 | 100));
+            }}
+            className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
+          >
+            {PER_PAGE_OPTIONS.map((opt) => (
+              <option key={String(opt)} value={String(opt)}>
+                {opt === "all" ? "Vše" : opt}
+              </option>
+            ))}
+          </select>
+        </label>
+        {showNav ? (
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => onPage(page - 1)}
+              className="inline-flex items-center gap-0.5 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm disabled:opacity-40"
+              aria-label="Předchozí stránka"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="min-w-[4.5rem] text-center text-sm text-[#303d48]">
+              {page} / {pageCount}
+            </span>
+            <button
+              type="button"
+              disabled={page >= pageCount}
+              onClick={() => onPage(page + 1)}
+              className="inline-flex items-center gap-0.5 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm disabled:opacity-40"
+              aria-label="Další stránka"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 /** Mimo page — jinak po každém setState remount a ztráta focusu při psaní. */
@@ -87,7 +173,12 @@ function QtyAndAdd({
 export default function ImlEshopCatalogPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pageCount, setPageCount] = useState(1);
+  const [skip, setSkip] = useState(0);
   const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState<PerPage>(25);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   /** Prázdný string = mezistav při mazání/přepisování. */
@@ -98,8 +189,12 @@ export default function ImlEshopCatalogPage() {
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(VIEW_STORAGE_KEY);
-      if (isCatalogView(stored)) setView(stored);
+      const storedView = localStorage.getItem(VIEW_STORAGE_KEY);
+      if (isCatalogView(storedView)) setView(storedView);
+      const storedPer = localStorage.getItem(PER_PAGE_STORAGE_KEY);
+      if (isPerPage(storedPer)) {
+        setPerPage(storedPer === "all" ? "all" : (Number(storedPer) as 25 | 50 | 100));
+      }
     } catch {
       /* ignore */
     }
@@ -128,6 +223,14 @@ export default function ImlEshopCatalogPage() {
   }, [view]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(PER_PAGE_STORAGE_KEY, String(perPage));
+    } catch {
+      /* ignore */
+    }
+  }, [perPage]);
+
+  useEffect(() => {
     let cancelled = false;
     (async () => {
       const meRes = await fetch("/api/public/iml-eshop/me");
@@ -145,17 +248,27 @@ export default function ImlEshopCatalogPage() {
     const t = setTimeout(async () => {
       setLoading(true);
       setError(null);
-      const url = q
-        ? `/api/public/iml-eshop/products?q=${encodeURIComponent(q)}`
-        : "/api/public/iml-eshop/products";
-      const res = await fetch(url);
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      params.set("per_page", String(perPage));
+      if (perPage !== "all") params.set("page", String(page));
+      const res = await fetch(`/api/public/iml-eshop/products?${params}`);
       const data = await res.json().catch(() => ({}));
       if (cancelled) return;
       if (!res.ok) {
         setError(data.error || "Nepodařilo se načíst katalog");
         setProducts([]);
+        setTotal(0);
+        setPageCount(1);
+        setSkip(0);
       } else {
         setProducts(data.products || []);
+        setTotal(Number(data.total) || 0);
+        setPageCount(Math.max(1, Number(data.page_count) || 1));
+        setSkip(Number(data.skip) || 0);
+        if (typeof data.page === "number" && data.page !== page && perPage !== "all") {
+          setPage(data.page);
+        }
       }
       setLoading(false);
     }, 200);
@@ -163,13 +276,22 @@ export default function ImlEshopCatalogPage() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [q]);
+  }, [q, page, perPage]);
 
-  const countLabel = useMemo(
-    () =>
-      `${products.length} produkt${products.length === 1 ? "" : products.length < 5 ? "y" : "ů"}`,
-    [products.length]
-  );
+  const countLabel = useMemo(() => {
+    const n = total;
+    return `${n} produkt${n === 1 ? "" : n > 0 && n < 5 ? "y" : "ů"}`;
+  }, [total]);
+
+  function changePerPage(v: PerPage) {
+    setPerPage(v);
+    setPage(1);
+  }
+
+  function changeSearch(value: string) {
+    setQ(value);
+    setPage(1);
+  }
 
   function resolveQty(productId: number): number {
     const v = qtyById[productId];
@@ -248,7 +370,7 @@ export default function ImlEshopCatalogPage() {
             type="search"
             placeholder="Hledat kód, název, SKU…"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => changeSearch(e.target.value)}
             className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#E40101] focus:ring-1 focus:ring-[#E40101] sm:max-w-xs"
           />
         </div>
@@ -268,6 +390,21 @@ export default function ImlEshopCatalogPage() {
         <p className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
           Žádné produkty k objednání.
         </p>
+      ) : null}
+
+      {!loading && total > 0 ? (
+        <div className="mb-4">
+          <CatalogPager
+            page={page}
+            pageCount={pageCount}
+            perPage={perPage}
+            total={total}
+            pageSize={products.length}
+            skip={skip}
+            onPage={setPage}
+            onPerPage={changePerPage}
+          />
+        </div>
       ) : null}
 
       {!loading && products.length > 0 && view === "grid" ? (
@@ -399,6 +536,21 @@ export default function ImlEshopCatalogPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      ) : null}
+
+      {!loading && total > 0 ? (
+        <div className="mt-4">
+          <CatalogPager
+            page={page}
+            pageCount={pageCount}
+            perPage={perPage}
+            total={total}
+            pageSize={products.length}
+            skip={skip}
+            onPage={setPage}
+            onPerPage={changePerPage}
+          />
         </div>
       ) : null}
 
