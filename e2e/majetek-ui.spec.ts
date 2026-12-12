@@ -298,7 +298,13 @@ test.describe("Veřejná stránka požadavku: čitelnost ve světlém i tmavém 
         [0, 1, 2].map((i) => top[i] * top[3] + base[i] * (1 - top[3])) as [number, number, number];
       const chain: Element[] = [];
       for (let node: Element | null = el; node; node = node.parentElement) chain.unshift(node);
+      // Báze pod úplně průhlednými předky: v tmavém režimu tmavá (--background z .dark, jinak tmavá šedá),
+      // aby regrese v tmavém režimu nemohla projít proti falešně bílému pozadí; ve světlém bílá.
       let background: [number, number, number] = [255, 255, 255];
+      if (document.documentElement.classList.contains("dark")) {
+        const themed = toRgba(getComputedStyle(document.documentElement).getPropertyValue("--background").trim() || "transparent");
+        background = themed[3] > 0 ? over(themed, [18, 18, 18]) : [18, 18, 18];
+      }
       for (const node of chain) background = over(toRgba(getComputedStyle(node).backgroundColor), background);
       const text = over(toRgba(getComputedStyle(el).color), background);
       const luminance = ([r, g, b]: [number, number, number]) => {
@@ -325,7 +331,8 @@ test.describe("Veřejná stránka požadavku: čitelnost ve světlém i tmavém 
       await expect(wrapper).toHaveCount(1);
       await expect(wrapper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
-      const heading = await measure(page.getByRole("heading", { level: 1 }));
+      // Stránka má dva h1 (hlavička veřejného webu a nadpis formuláře): měří se nadpis formuláře.
+      const heading = await measure(page.getByRole("heading", { level: 1, name: "Požadavek na techniku", exact: true }));
       expect(heading.contrast, `kontrast nadpisu ${heading.contrast.toFixed(2)}`).toBeGreaterThanOrEqual(MIN_CONTRAST);
 
       const input = page.locator("form input:visible").first();
