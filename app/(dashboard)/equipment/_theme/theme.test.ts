@@ -21,8 +21,8 @@ const PRINT_CSS_PATH = path.join(THEME_DIR, "..", "protokol", "protocol-print.cs
 const LIGHT = '[data-module="majetek"]';
 const DARK = '.dark [data-module="majetek"]';
 const TEREN = '[data-module-variant="teren"]';
-/** Obal, který má zůstat světlý i v tmavém režimu (veřejná stránka mimo layout modulu). */
-const SCHEME_LIGHT = '[data-module-scheme="light"]';
+/** Obal bez vlastní plochy (veřejná stránka mimo layout modulu): jen průhledné pozadí, tokeny beze změny. */
+const SURFACE_NONE = '[data-module-surface="none"]';
 /** Tištěný protokol (protokol/protocol-print.css): téma ho nesmí měnit na obrazovce ani v tisku. */
 const PRINT = ".equipment-protocol-print";
 /**
@@ -169,9 +169,9 @@ function isTokenOnly(rule: Rule): boolean {
   return [...declarations(rule.body).keys()].every((p) => p.startsWith("--") || p === "color-scheme");
 }
 
-/** Pravidlo pro samotný obal modulu (ne pro potomky), i s volitelným `[data-module-scheme="light"]`. */
+/** Pravidlo pro samotný obal modulu (ne pro potomky), i s volitelným `[data-module-surface="none"]`. */
 function isWrapperLevel(selector: string): boolean {
-  return /^(\.dark )?\[data-module="majetek"\](\[data-module-scheme="light"\])?(:not\(:has\(\.equipment-protocol-print\)\))?$/.test(
+  return /^(\.dark )?\[data-module="majetek"\](\[data-module-surface="none"\])?(:not\(:has\(\.equipment-protocol-print\)\))?$/.test(
     selector,
   );
 }
@@ -330,44 +330,29 @@ describe("téma modulu Majetek — majetek-theme.css", () => {
     });
   });
 
-  describe("světlé schéma obalu (data-module-scheme=\"light\")", () => {
-    const LIGHT_SCHEME = `${LIGHT}${SCHEME_LIGHT}`;
-    const DARK_SCHEME = `${DARK}${SCHEME_LIGHT}`;
-    const schemeRule = rules.find(
-      (r) =>
-        r.selectors.includes(LIGHT_SCHEME) &&
-        r.selectors.includes(DARK_SCHEME) &&
-        declarations(r.body).has("--mj-surface"),
-    );
+  describe("obal bez vlastní plochy (data-module-surface=\"none\")", () => {
+    const base = `${LIGHT}${NOT_HAS_PRINT}`;
+    const sel = `${LIGHT}${SURFACE_NONE}${NOT_HAS_PRINT}`;
+    const surfaceRules = rules.filter((r) => r.selectors.some((s) => s.includes(SURFACE_NONE)));
 
-    it("má blok tokenů pro obal se světlým schématem ve světlém i tmavém režimu", () => {
-      expect(schemeRule, `chybí blok se selektory ${LIGHT_SCHEME}, ${DARK_SCHEME}`).toBeDefined();
-      expect(isTokenOnly(schemeRule!)).toBe(true);
-    });
-
-    it("v tmavém režimu přebije tmavý blok (vyšší specificita a pozdější pořadí)", () => {
-      const darkRule = findTokenBlock(rules, DARK);
-      expect(compareSpecificity(specificity(DARK_SCHEME), specificity(DARK))).toBeGreaterThan(0);
-      expect(schemeRule!.index).toBeGreaterThan(darkRule.index);
-    });
-
-    it("nastavuje světlé hodnoty všech barevných tokenů a color-scheme light", () => {
-      const decl = declarations(schemeRule!.body);
-      expect(decl.get("color-scheme")).toBe("light");
-      for (const [token, [lightValue]] of Object.entries(COLOR_TOKENS)) {
-        expect(decl.get(token)?.toUpperCase(), token).toBe(lightValue.toUpperCase());
-      }
-    });
-
-    it("obal se světlým schématem má průhledné pozadí (stránka si nechá vlastní) a přebije pozadí obalu", () => {
-      const base = `${LIGHT}${NOT_HAS_PRINT}`;
-      const sel = `${LIGHT_SCHEME}${NOT_HAS_PRINT}`;
+    it("má průhledné pozadí a přebije pozadí obalu (vyšší specificita, pozdější pořadí)", () => {
       const baseRule = rules.find((r) => r.selectors.includes(base));
       const transparent = rules.find((r) => r.selectors.includes(sel));
       expect(transparent, `chybí ${sel} { background-color: transparent }`).toBeDefined();
       expect(declarations(transparent!.body).get("background-color")).toBe("transparent");
       expect(compareSpecificity(specificity(sel), specificity(base))).toBeGreaterThan(0);
       expect(transparent!.index).toBeGreaterThan(baseRule!.index);
+    });
+
+    it("mění jen pozadí: tokeny ani color-scheme nepřepisuje, takže pod .dark dál platí tmavý blok", () => {
+      expect(surfaceRules.length).toBeGreaterThan(0);
+      for (const rule of surfaceRules) {
+        expect([...declarations(rule.body).keys()], rule.selectors.join(", ")).toEqual(["background-color"]);
+        for (const s of rule.selectors) expect(s.startsWith(".dark"), s).toBe(false);
+      }
+      // obal s atributem je pořád [data-module="majetek"]: světlý i tmavý blok tokenů na něj platí beze změny
+      expect(findTokenBlock(rules, LIGHT)).toBeDefined();
+      expect(declarations(findTokenBlock(rules, DARK).body).get("--mj-surface")?.toUpperCase()).toBe("#1A1617");
     });
   });
 
@@ -533,12 +518,12 @@ describe("layout modulu — obal tématu", () => {
   });
 });
 
-describe("veřejná stránka požadavku — obal tématu se světlým schématem", () => {
+describe("veřejná stránka požadavku — obal tématu bez vlastní plochy", () => {
   const PUBLIC_PAGE = path.join(THEME_DIR, "..", "..", "..", "public", "equipment-request", "page.tsx");
   const src = readFileSync(PUBLIC_PAGE, "utf8");
 
-  it("importuje CSS tématu a obalí obsah do data-module=\"majetek\" s data-module-scheme=\"light\"", () => {
+  it("importuje CSS tématu a obalí obsah do data-module=\"majetek\" s data-module-surface=\"none\"", () => {
     expect(src).toMatch(/import\s+["']@\/app\/\(dashboard\)\/equipment\/_theme\/majetek-theme\.css["']/);
-    expect(src).toContain('<div data-module="majetek" data-module-scheme="light" className={majetekFontClass}>');
+    expect(src).toContain('<div data-module="majetek" data-module-surface="none" className={majetekFontClass}>');
   });
 });

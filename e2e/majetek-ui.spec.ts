@@ -265,40 +265,81 @@ test.describe("Select – povinný výběr", () => {
   });
 });
 
-test.describe("Veřejná stránka požadavku v tmavém režimu", () => {
+test.describe("Veřejná stránka požadavku: čitelnost ve světlém i tmavém režimu", () => {
   /**
-   * Stránka je mimo layout modulu a je vždy světlá. Obal tématu má data-module-scheme="light": prvky sady
-   * i plovoucí seznam Selectu zůstanou světlé a obal nekreslí vlastní pozadí. Tmavý režim se zapne
-   * přes uložené téma next-themes (klíč integraf-theme) jen v kontextu tohoto testu.
+   * Stránka je mimo layout modulu. Její pozadí a texty (bg-gray-50, bg-white, text-gray-*) přepíná globals.css
+   * podle tmavého režimu; obal tématu (data-module-surface="none") jen nekreslí vlastní pozadí a tokeny sady
+   * následují režim. Kontroluje se čitelnost: kontrast textu nadpisu a nativního pole vůči skutečnému
+   * pozadí (WCAG ≥ 4,5 : 1) a pozadí spouštěče Selectu podle režimu. Režim se nastaví přes uložené téma
+   * next-themes (klíč integraf-theme) jen v kontextu testu.
    */
-  test("obal drží světlé tokeny, pozadí je průhledné a seznam Selectu je světlý", async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem("integraf-theme", "dark"));
-    await page.goto("/public/equipment-request");
-    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  const PUBLIC_URL = "/public/equipment-request";
+  const MIN_CONTRAST = 4.5;
 
-    const wrapper = page.locator('[data-module="majetek"][data-module-scheme="light"]');
-    await expect(wrapper).toHaveCount(1);
-    const wrapperStyle = await wrapper.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return {
-        surface: style.getPropertyValue("--mj-surface").trim().toUpperCase(),
-        ink: style.getPropertyValue("--mj-ink").trim().toUpperCase(),
-        background: style.backgroundColor,
+  /**
+   * Kontrast barvy textu prvku vůči jeho skutečnému pozadí (průhledné vrstvy předků složené až po <html>)
+   * a světlost pozadí. Barvy převádí canvas, takže projdou i oklch()/color-mix() z globals.css.
+   */
+  const measure = (locator: Locator) =>
+    locator.evaluate((el) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+      const toRgba = (color: string): [number, number, number, number] => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = "#000";
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        return [r, g, b, a / 255];
       };
+      const over = (top: [number, number, number, number], base: [number, number, number]) =>
+        [0, 1, 2].map((i) => top[i] * top[3] + base[i] * (1 - top[3])) as [number, number, number];
+      const chain: Element[] = [];
+      for (let node: Element | null = el; node; node = node.parentElement) chain.unshift(node);
+      let background: [number, number, number] = [255, 255, 255];
+      for (const node of chain) background = over(toRgba(getComputedStyle(node).backgroundColor), background);
+      const text = over(toRgba(getComputedStyle(el).color), background);
+      const luminance = ([r, g, b]: [number, number, number]) => {
+        const lin = (v: number) => {
+          const c = v / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      };
+      const [hi, lo] = [luminance(text), luminance(background)].sort((a, b) => b - a);
+      return { contrast: (hi + 0.05) / (lo + 0.05), backgroundLuminance: luminance(background) };
     });
-    expect(wrapperStyle).toEqual({ surface: "#FDF9FA", ink: "#231F20", background: "rgba(0, 0, 0, 0)" });
 
-    const trigger = page.getByRole("combobox", { name: "Priorita" });
-    await expect(trigger).toHaveCSS("background-color", "rgb(255, 255, 255)");
-    await trigger.click();
-    const listbox = page.getByRole("listbox");
-    await expect(listbox).toBeVisible();
-    const raised = await listbox.evaluate((el) =>
-      getComputedStyle(el).getPropertyValue("--mj-surface-raised").trim().toUpperCase(),
-    );
-    expect(raised).toBe("#FFFFFF");
-    await page.keyboard.press("Escape");
-  });
+  for (const mode of ["dark", "light"] as const) {
+    test(`${mode === "dark" ? "tmavý" : "světlý"} režim: nadpis a pole jsou čitelné, spouštěč Selectu ladí s režimem`, async ({
+      page,
+    }) => {
+      await page.addInitScript((theme) => window.localStorage.setItem("integraf-theme", theme), mode);
+      await page.goto(PUBLIC_URL);
+      if (mode === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+      else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+
+      const wrapper = page.locator('[data-module="majetek"][data-module-surface="none"]');
+      await expect(wrapper).toHaveCount(1);
+      await expect(wrapper).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+      const heading = await measure(page.getByRole("heading", { level: 1 }));
+      expect(heading.contrast, `kontrast nadpisu ${heading.contrast.toFixed(2)}`).toBeGreaterThanOrEqual(MIN_CONTRAST);
+
+      const input = page.locator("form input:visible").first();
+      await expect(input).toBeVisible();
+      await input.fill("Kontrola kontrastu");
+      const field = await measure(input);
+      expect(field.contrast, `kontrast textu pole ${field.contrast.toFixed(2)}`).toBeGreaterThanOrEqual(MIN_CONTRAST);
+
+      const trigger = await measure(page.getByRole("combobox", { name: "Priorita" }));
+      if (mode === "dark") expect(trigger.backgroundLuminance, "pozadí spouštěče má být tmavé").toBeLessThan(0.2);
+      else expect(trigger.backgroundLuminance, "pozadí spouštěče má být světlé").toBeGreaterThan(0.8);
+      expect(trigger.contrast, `kontrast spouštěče ${trigger.contrast.toFixed(2)}`).toBeGreaterThanOrEqual(MIN_CONTRAST);
+    });
+  }
 });
 
 test.describe("DateInput", () => {

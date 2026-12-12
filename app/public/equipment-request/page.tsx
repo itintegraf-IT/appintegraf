@@ -9,10 +9,11 @@ export default async function PublicEquipmentRequestPage() {
   const isLoggedIn = Boolean(session?.user?.id);
 
   // Stránka je mimo layout modulu: obal tématu dává prvkům sady (Select) proměnné --mj-* a písma.
-  // data-module-scheme="light": stránka je vždy světlá (i v tmavém režimu), obal nekreslí vlastní pozadí.
+  // data-module-surface="none": obal nekreslí vlastní pozadí, stránka si nechá svoje (bg-gray-50 / bg-white
+  // přepíná globals.css podle tmavého režimu); tokeny sady dál následují tmavý režim.
   // Vzhled stránky se tu nemění (to řeší vlna 3).
   return (
-    <div data-module="majetek" data-module-scheme="light" className={majetekFontClass}>
+    <div data-module="majetek" data-module-surface="none" className={majetekFontClass}>
       <div className="mb-6">
         <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
           <ClipboardList className="h-7 w-7 text-red-600" />
