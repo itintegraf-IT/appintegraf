@@ -11,7 +11,7 @@ vi.mock("@/lib/auth-utils", () => ({
 
 import { hasModuleAccess, isAdmin } from "@/lib/auth-utils";
 import { prisma } from "@/lib/db";
-import { canAdministerEquipment, canManageRegister, getWritableCategoryIds } from "./access";
+import { canAdministerEquipment, canManageRegister, canSeeEquipmentRequests, getWritableCategoryIds } from "./access";
 
 type Level = "read" | "write" | "admin";
 const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
@@ -66,5 +66,21 @@ describe("getWritableCategoryIds", () => {
     givenUser({ equipment: "read" });
     vi.mocked(prisma.equipment_categories.findMany).mockResolvedValue([{ id: 7 }, { id: 9 }] as never);
     await expect(getWritableCategoryIds(1)).resolves.toEqual([7, 9]);
+  });
+});
+
+describe("canSeeEquipmentRequests (záložka a odkaz Požadavky)", () => {
+  it("je přesně hasModuleAccess(userId, \"equipment\", \"read\") jako přepínač Požadavky v page.tsx", async () => {
+    givenUser({});
+    await expect(canSeeEquipmentRequests(7)).resolves.toBe(false);
+    expect(hasModuleAccess).toHaveBeenCalledWith(7, "equipment", "read");
+    expect(isAdmin).not.toHaveBeenCalled();
+  });
+
+  it("čtenář, editor, admin modulu i globální admin Požadavky vidí", async () => {
+    for (const opts of [{ equipment: "read" as const }, { equipment: "write" as const }, { equipment: "admin" as const }, { globalAdmin: true }]) {
+      givenUser(opts);
+      await expect(canSeeEquipmentRequests(1), JSON.stringify(opts)).resolves.toBe(true);
+    }
   });
 });

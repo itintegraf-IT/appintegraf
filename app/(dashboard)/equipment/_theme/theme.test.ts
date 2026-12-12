@@ -479,4 +479,11 @@ describe("layout modulu — obal tématu", () => {
     expect(src).toContain("canManageRegister(userId)");
     expect(src).toContain("canAdmin={canAdmin} canManageRegister={canManage}");
   });
+
+  it("odkaz Požadavky jen s canSeeEquipmentRequests z lib/equipment/access (R18), bez přímého hasModuleAccess/isAdmin", () => {
+    expect(src).toMatch(/import\s*\{[^}]*\bcanSeeEquipmentRequests\b[^}]*\}\s*from\s*["']@\/lib\/equipment\/access["']/);
+    expect(src).toContain("canSeeEquipmentRequests(userId)");
+    expect(src).toContain("canSeeRequests={canSeeRequests}");
+    expect(src).not.toMatch(/\b(hasModuleAccess|isAdmin)\b/);
+  });
 });

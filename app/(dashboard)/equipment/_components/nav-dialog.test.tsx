@@ -83,9 +83,22 @@ describe("EquipmentModuleNav", () => {
     expect(link(out, "/equipment/inventura")).toBeDefined();
   });
 
+  it("Požadavky jen s canSeeRequests (výchozí false)", () => {
+    expect(link(html(<EquipmentModuleNav canAdmin canManageRegister />), "/equipment?tab=requests")).toBeUndefined();
+    nav.pathname = "/equipment/presun";
+    expect(link(html(<EquipmentModuleNav />), "/equipment?tab=requests")).toBeUndefined();
+    expect(link(html(<EquipmentModuleNav canSeeRequests />), "/equipment?tab=requests")).toBeDefined();
+  });
+
+  it("Nastavení: ikona s aria-label i title (tooltip)", () => {
+    const settings = link(html(<EquipmentModuleNav canAdmin />), "/equipment/settings")!;
+    expect(settings).toContain('aria-label="Nastavení modulu"');
+    expect(settings).toContain('title="Nastavení"');
+  });
+
   it("Požadavky: aktivní sekce Pohyby s podnavigací Přesun / Požadavky", () => {
     nav.query = "tab=requests";
-    const out = html(<EquipmentModuleNav />);
+    const out = html(<EquipmentModuleNav canSeeRequests />);
     expect(isCurrent(out, "/equipment?tab=requests")).toBe(true);
     expect(link(out, "/equipment/presun")).toBeDefined();
     expect(out.match(/<a[^>]*aria-current="page"[^>]*>Přehled/)).toBeNull();

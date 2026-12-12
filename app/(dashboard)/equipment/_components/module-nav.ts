@@ -5,7 +5,9 @@
  * Viditelnost odkazů je stejná jako před redesignem:
  * - Inventarizace jen `canManageRegister`,
  * - Skladem a Nastavení jen `canAdmin`,
- * - ostatní všichni (včetně Požadavků, které jsou záložkou Přehledu `?tab=requests`).
+ * - Požadavky (záložka Přehledu `?tab=requests`, v Pohybech) jen `canSeeRequests`: stejná podmínka jako
+ *   přepínač Požadavky na Přehledu (`canSeeEquipmentRequests`), jinak by API vrátilo 403,
+ * - ostatní všichni.
  */
 
 export type ModuleNavSectionId = "evidence" | "pohyby" | "inventura" | "reporty";
@@ -38,7 +40,7 @@ function section(id: ModuleNavSectionId, label: string, subnav: ModuleNavItem[])
   return { id, label, href: subnav[0].href, subnav };
 }
 
-export function buildModuleNav(p: { canAdmin: boolean; canManageRegister: boolean }): ModuleNav {
+export function buildModuleNav(p: { canAdmin: boolean; canManageRegister: boolean; canSeeRequests?: boolean }): ModuleNav {
   return {
     sections: [
       section("evidence", "Evidence", [
@@ -50,7 +52,7 @@ export function buildModuleNav(p: { canAdmin: boolean; canManageRegister: boolea
       ]),
       section("pohyby", "Pohyby", [
         { href: "/equipment/presun", label: "Přesun" },
-        { href: REQUESTS_HREF, label: "Požadavky" },
+        ...(p.canSeeRequests ? [{ href: REQUESTS_HREF, label: "Požadavky" }] : []),
       ]),
       section("inventura", "Inventura", [
         { href: "/equipment/inventura", label: "Inventura" },
@@ -88,15 +90,20 @@ type SearchParamsLike = { get(name: string): string | null } | null;
  * - Přehled: `/equipment`, `/equipment/add…`, `/equipment/<id>…`, ale ne Skladem (`no_holder=1`);
  * - Skladem: přesně `/equipment` s `no_holder=1`;
  * - ostatní podle začátku cesty.
- * Nově: Požadavky (`/equipment?tab=requests`) mají přednost před Přehledem i Skladem, protože stránka
- * pak ukazuje záložku Požadavky (přepínač na stránce `no_holder` zachovává). Protokoly patří do Pohybů.
+ * Nově: s `canSeeRequests` mají Požadavky (`/equipment?tab=requests`) přednost před Přehledem i Skladem,
+ * protože stránka pak ukazuje záložku Požadavky (přepínač na stránce `no_holder` zachovává). Bez
+ * `canSeeRequests` (výchozí, stejně jako prop navigace) platí dnešní pravidlo. Protokoly patří do Pohybů.
  */
-export function resolveModuleNavActive(pathname: string, searchParams: SearchParamsLike): ModuleNavActive {
+export function resolveModuleNavActive(
+  pathname: string,
+  searchParams: SearchParamsLike,
+  { canSeeRequests = false }: { canSeeRequests?: boolean } = {},
+): ModuleNavActive {
   const none: ModuleNavActive = { section: null, item: null, scan: false, settings: false };
   const at = (section: ModuleNavSectionId, item: string | null): ModuleNavActive => ({ ...none, section, item });
 
   if (pathname === "/equipment") {
-    if (searchParams?.get("tab") === "requests") return at("pohyby", REQUESTS_HREF);
+    if (canSeeRequests && searchParams?.get("tab") === "requests") return at("pohyby", REQUESTS_HREF);
     if (searchParams?.get("no_holder") === "1") return at("evidence", SKLADEM_HREF);
     return at("evidence", OVERVIEW_HREF);
   }

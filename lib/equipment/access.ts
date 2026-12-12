@@ -37,6 +37,14 @@ export async function canManageRegister(userId: number): Promise<boolean> {
   return hasModuleAccess(userId, "equipment", "write");
 }
 
+/**
+ * Požadavky na techniku (záložka Přehledu `?tab=requests` a odkaz v navigaci modulu): stejná podmínka
+ * jako přepínač Požadavky v `equipment/page.tsx` a čtení v `/api/equipment/requests` (jinak 403).
+ */
+export async function canSeeEquipmentRequests(userId: number): Promise<boolean> {
+  return hasModuleAccess(userId, "equipment", "read");
+}
+
 /** Skupiny, do kterých smí uživatel zapisovat (stejná pravidla jako canWriteEquipment); null = všechny. */
 export async function getWritableCategoryIds(userId: number): Promise<number[] | null> {
   if (await canManageRegister(userId)) return null;

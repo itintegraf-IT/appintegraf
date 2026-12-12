@@ -14,6 +14,8 @@ type Props = {
   canAdmin?: boolean;
   /** Správa evidence — vidí Inventarizaci (založení, schválení, uzavření). */
   canManageRegister?: boolean;
+  /** Vidí Požadavky (stejně jako přepínač na Přehledu); layout počítá přes `canSeeEquipmentRequests`. */
+  canSeeRequests?: boolean;
 };
 
 /**
@@ -25,7 +27,7 @@ type Props = {
  * Odkazy a viditelnost podle oprávnění skládá `buildModuleNav`, zvýraznění `resolveModuleNavActive`.
  * Celá navigace se netiskne (`print:hidden`); na stránkách tištěných protokolů se nevykreslí vůbec.
  */
-export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false }: Props) {
+export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false, canSeeRequests = false }: Props) {
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
 
@@ -33,8 +35,8 @@ export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false
     return null;
   }
 
-  const nav = buildModuleNav({ canAdmin, canManageRegister });
-  const active = resolveModuleNavActive(pathname, searchParams);
+  const nav = buildModuleNav({ canAdmin, canManageRegister, canSeeRequests });
+  const active = resolveModuleNavActive(pathname, searchParams, { canSeeRequests });
   const activeSection = nav.sections.find((s) => s.id === active.section);
 
   return (
