@@ -2,19 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import {
-  BarChart3,
-  ClipboardCheck,
-  ClipboardList,
-  DoorOpen,
-  Laptop,
-  Map,
-  Package,
-  QrCode,
-  Settings,
-  ArrowRightLeft,
-  UserCheck,
-} from "lucide-react";
+import { ScanLine, SlidersHorizontal } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+
+import { buildModuleNav, resolveModuleNavActive } from "./module-nav";
+import { buttonClasses } from "./ui/Button";
+import { SubNav } from "./ui/Tabs";
 
 type Props = {
   canAdmin?: boolean;
@@ -22,57 +16,15 @@ type Props = {
   canManageRegister?: boolean;
 };
 
-const MAIN_TABS = [
-  {
-    href: "/equipment",
-    label: "Přehled",
-    icon: Laptop,
-    match: (p: string) => p === "/equipment" || /^\/equipment\/(add|\d+)/.test(p),
-  },
-  {
-    href: "/equipment/prirazeni",
-    label: "Přiřazení",
-    icon: UserCheck,
-    match: (p: string) => p.startsWith("/equipment/prirazeni"),
-  },
-  {
-    href: "/equipment/rooms",
-    label: "Místnosti",
-    icon: DoorOpen,
-    match: (p: string) => p.startsWith("/equipment/rooms"),
-  },
-  {
-    href: "/equipment/plan",
-    label: "Půdorys",
-    icon: Map,
-    match: (p: string) => p.startsWith("/equipment/plan"),
-  },
-  {
-    href: "/equipment/scan",
-    label: "Skenovat",
-    icon: QrCode,
-    match: (p: string) => p.startsWith("/equipment/scan"),
-  },
-  {
-    href: "/equipment/presun",
-    label: "Přesun",
-    icon: ArrowRightLeft,
-    match: (p: string) => p.startsWith("/equipment/presun"),
-  },
-  {
-    href: "/equipment/inventura",
-    label: "Inventura",
-    icon: ClipboardCheck,
-    match: (p: string) => p.startsWith("/equipment/inventura"),
-  },
-  {
-    href: "/equipment/reporty",
-    label: "Reporty",
-    icon: BarChart3,
-    match: (p: string) => p.startsWith("/equipment/reporty"),
-  },
-] as const;
-
+/**
+ * Navigace modulu Majetek podle artboardu Main:
+ * - horní lišta: název modulu, sekce (Evidence / Pohyby / Inventura / Reporty), vpravo Skenovat a ikona
+ *   Nastavení (jen správce),
+ * - pod ní podnavigace aktivní sekce (`SubNav` ze sady), pokud má sekce víc položek.
+ *
+ * Odkazy a viditelnost podle oprávnění skládá `buildModuleNav`, zvýraznění `resolveModuleNavActive`.
+ * Celá navigace se netiskne (`print:hidden`); na stránkách tištěných protokolů se nevykreslí vůbec.
+ */
 export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false }: Props) {
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
@@ -81,49 +33,72 @@ export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false
     return null;
   }
 
-  const settingsActive = pathname.startsWith("/equipment/settings");
-  const campaignsActive = pathname.startsWith("/equipment/inventarizace");
-  const sklademActive = pathname === "/equipment" && searchParams.get("no_holder") === "1";
-
-  const tabClass = (active: boolean) =>
-    `inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-      active
-        ? "border-red-200 bg-red-50 text-red-700"
-        : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-    }`;
+  const nav = buildModuleNav({ canAdmin, canManageRegister });
+  const active = resolveModuleNavActive(pathname, searchParams);
+  const activeSection = nav.sections.find((s) => s.id === active.section);
 
   return (
-    <nav
-      className="mb-6 flex flex-wrap items-center gap-2 border-b border-gray-200 pb-4"
-      aria-label="Navigace modulu Majetek"
-    >
-      {MAIN_TABS.map(({ href, label, icon: Icon, match }) => {
-        const active = label === "Přehled" ? match(pathname) && !sklademActive : match(pathname);
-        return (
-          <Link key={href} href={href} className={tabClass(active)}>
-            <Icon className="h-4 w-4" />
-            {label}
+    <div className="mb-6 flex flex-col gap-5 print:hidden">
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-[color:var(--mj-line)]">
+        <span className="border-r border-[color:var(--mj-line)] pr-6 [font-family:var(--mj-font-heading)] text-[17px] leading-[56px] font-extrabold lining-nums text-[var(--mj-ink)]">
+          Majetek
+        </span>
+        {/* overflow-x-auto ořezává na hraně paddingu: p-1 (vyrovnané -m-1) dává místo fokusu tématu (2 px + 2 px) */}
+        <nav aria-label="Navigace modulu Majetek" className="-m-1 flex min-w-0 flex-1 gap-1 overflow-x-auto p-1">
+          {nav.sections.map((s) => {
+            const current = s.id === active.section;
+            return (
+              <Link
+                key={s.id}
+                href={s.href}
+                aria-current={current ? "page" : undefined}
+                className={cn(
+                  "box-border flex h-14 items-center whitespace-nowrap border-0 border-b-[3px] border-solid px-3",
+                  "text-[14px] leading-5 font-bold no-underline hover:text-[var(--mj-ink)]",
+                  current
+                    ? "border-[color:var(--mj-primary)] text-[var(--mj-ink)]"
+                    : "border-transparent text-[var(--mj-ink-muted)]",
+                )}
+              >
+                {s.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="flex items-center gap-2 py-2">
+          <Link
+            href={nav.scanHref}
+            aria-current={active.scan ? "page" : undefined}
+            className={buttonClasses(
+              { variant: "secondary" },
+              active.scan ? "bg-[var(--mj-surface-sunken)]" : undefined,
+            )}
+          >
+            <ScanLine className="h-4 w-4" aria-hidden />
+            Skenovat
           </Link>
-        );
-      })}
-      {canManageRegister ? (
-        <Link href="/equipment/inventarizace" className={tabClass(campaignsActive)}>
-          <ClipboardList className="h-4 w-4" />
-          Inventarizace
-        </Link>
+          {nav.settingsHref ? (
+            <Link
+              href={nav.settingsHref}
+              aria-label="Nastavení modulu"
+              title="Nastavení"
+              aria-current={active.settings ? "page" : undefined}
+              className={buttonClasses(
+                { variant: "ghost" },
+                cn("w-9 px-0", active.settings && "bg-[var(--mj-surface-sunken)]"),
+              )}
+            >
+              <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            </Link>
+          ) : null}
+        </div>
+      </div>
+      {activeSection && activeSection.subnav.length > 1 ? (
+        <SubNav
+          ariaLabel={activeSection.label}
+          items={activeSection.subnav.map((item) => ({ ...item, active: item.href === active.item }))}
+        />
       ) : null}
-      {canAdmin ? (
-        <Link href="/equipment?scope=all&no_holder=1" className={tabClass(sklademActive)}>
-          <Package className="h-4 w-4" />
-          Skladem
-        </Link>
-      ) : null}
-      {canAdmin ? (
-        <Link href="/equipment/settings" className={tabClass(settingsActive)}>
-          <Settings className="h-4 w-4" />
-          Nastavení
-        </Link>
-      ) : null}
-    </nav>
+    </div>
   );
 }

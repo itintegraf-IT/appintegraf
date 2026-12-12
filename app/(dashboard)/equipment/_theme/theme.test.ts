@@ -23,7 +23,12 @@ const DARK = '.dark [data-module="majetek"]';
 const TEREN = '[data-module-variant="teren"]';
 /** Tištěný protokol (protokol/protocol-print.css): téma ho nesmí měnit na obrazovce ani v tisku. */
 const PRINT = ".equipment-protocol-print";
-const NOT_IN_PRINT = /:not\((\.equipment-protocol-print, )?\.equipment-protocol-print \*\)/;
+/**
+ * Vyloučení listu musí stát na cílovém prvku selektoru (poslední složený selektor): za `:not(…)` smí
+ * následovat už jen pseudotřídy / pseudoelementy bez závorek (`:hover`, `::placeholder`), žádný kombinátor.
+ * Jinak by `[data-module="majetek"] :not(.equipment-protocol-print *) h1` prošlo, ač zasáhne h1 v listu.
+ */
+const NOT_IN_PRINT = /:not\((\.equipment-protocol-print, )?\.equipment-protocol-print \*\)(::?[\w-]+)*$/;
 const NOT_HAS_PRINT = ":not(:has(.equipment-protocol-print))";
 
 /** Hodnoty z `project/tokens.json` design systému Integraf: [světlá, tmavá]. */
@@ -354,6 +359,20 @@ describe("tištěný protokol — téma do listu .equipment-protocol-print nezas
 
   it("téma obsahuje pravidla, která něco vykreslují (kontrola není prázdná)", () => {
     expect(visualRules.length).toBeGreaterThan(0);
+  });
+
+  it("kontrola :not(.equipment-protocol-print *) platí jen pro cílový prvek selektoru (na jeho konci)", () => {
+    // vyloučení musí stát na prvku, který pravidlo stylizuje, ne na některém předkovi
+    expect(NOT_IN_PRINT.test('[data-module="majetek"] :is(h1, h2, h3):not(.equipment-protocol-print *)')).toBe(true);
+    expect(
+      NOT_IN_PRINT.test(
+        '[data-module="majetek"] :focus-visible:not(.equipment-protocol-print, .equipment-protocol-print *)',
+      ),
+    ).toBe(true);
+    expect(NOT_IN_PRINT.test('[data-module="majetek"] input:not(.equipment-protocol-print *)::placeholder')).toBe(true);
+    // :not() na předkovi: h1 uvnitř listu by pravidlo zasáhlo
+    expect(NOT_IN_PRINT.test('[data-module="majetek"] :not(.equipment-protocol-print *) h1')).toBe(false);
+    expect(NOT_IN_PRINT.test('[data-module="majetek"] div:not(.equipment-protocol-print *) > p')).toBe(false);
   });
 
   it("každé pravidlo pro potomky nebo terénní prvky vynechává tištěný list", () => {
