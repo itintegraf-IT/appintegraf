@@ -5,23 +5,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 /**
- * Formuláře položky (`/equipment/add`, `/equipment/[id]/edit`) a dialog tisku štítků v novém vzhledu
- * (Task 10 vlny 1).
+ * Formulář přidání položky (`/equipment/add`), rozvržení formulářů, zodpovědná osoba a dialog tisku
+ * štítků v novém vzhledu (Task 10 vlny 1).
  *
  * Klientské komponenty se renderují přes renderToStaticMarkup (bez efektů, tedy bez načtení dat).
- * Formulář úpravy ukazuje do načtení jen „Načítání…“: test proto podvrhne `useState`, aby počáteční
- * `loadingData = true` začínal jako `false` (jediný stav s výchozí hodnotou `true`), a vykreslí prázdný
- * formulář. Kontrolují se jména a pořadí polí, propojení popisků, jediná primární akce a zachované texty.
- * Odeslání a chyby z API ověřuje controller na kopii DB a Playwright (e2e/majetek-ui.spec.ts).
+ * Formulář úpravy má vlastní soubor `[id]/edit/edit-form.test.tsx`, protože podvrhuje `useState`
+ * (podvržení modulu platí pro celý soubor). Kontrolují se jména a pořadí polí, propojení popisků,
+ * jediná primární akce a zachované texty. Odeslání a chyby z API ověřuje controller na kopii DB
+ * a Playwright (e2e/majetek-ui.spec.ts).
  */
-
-vi.mock("react", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react")>();
-  return {
-    ...actual,
-    useState: ((initial: unknown) => actual.useState(initial === true ? false : initial)) as typeof actual.useState,
-  };
-});
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
@@ -31,8 +23,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { EquipmentResponsibleEditor } from "../_components/EquipmentResponsibleEditor";
+import { FOCUS_GAP_PX, FORM_FOCUS_CLEARANCE, focusOverlap } from "../_components/FormLayout";
 import { LabelPrintDialog, SheetPicker } from "../_components/LabelPrintDialog";
-import { EditEquipmentForm } from "../[id]/edit/EditEquipmentForm";
 import { AddEquipmentForm } from "./AddEquipmentForm";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -118,44 +110,32 @@ describe("formulář přidání položky", () => {
   });
 });
 
-describe("formulář úpravy položky", () => {
-  const manage = html(<EditEquipmentForm canManageRegister />);
-  const plain = html(<EditEquipmentForm canManageRegister={false} />);
+describe("přilepená lišta akcí nezakryje pole s fokusem (WCAG 2.2, 2.4.11)", () => {
+  const m = html(<AddEquipmentForm initialRoomId="" />);
 
-  it("pole v dnešním pořadí; účetní údaje jen pro správu evidence", () => {
-    const base = [
-      "edit-name",
-      "edit-category",
-      "edit-status",
-      "edit-brand",
-      "edit-model",
-      "edit-serial-number",
-      "edit-purchase-date",
-      "edit-purchase-price",
-      "edit-supplier",
-      "edit-invoice-number",
-    ];
-    const rest = ["edit-location", "edit-room", "edit-warranty", "edit-disposed-at", "edit-disposal-reason", "edit-description", "edit-notes"];
-    expect(controlIds(manage)).toEqual([...base, "edit-in-service-date", "edit-cost-center", "edit-gl-account", ...rest]);
-    expect(controlIds(plain)).toEqual([...base, ...rest]);
-    expect(manage).toContain("Účetní údaje (správa evidence)</legend>");
-    expect(plain).not.toContain("Účetní údaje");
+  it("formulář přidání má odstup pro posun na fokus a lišta je označená", () => {
+    expect(FORM_FOCUS_CLEARANCE).toBe("[&_:is(input,textarea,select,button,a)]:scroll-mb-24");
+    expect(m).toMatch(/<form\b[^>]*class="[^"]*\[&amp;_:is\(input,textarea,select,button,a\)\]:scroll-mb-24/);
+    expect(m).toMatch(/<div[^>]*data-form-actions=""[^>]*class="[^"]*sticky bottom-0/);
   });
 
-  it("nativní validace zůstává: Název required, Kategorie povinný výběr, cena type=number", () => {
-    expect(inputTag(manage, "edit-name")).toContain('required=""');
-    expect(inputTag(manage, "edit-purchase-price")).toContain('type="number"');
-    expect(manage).not.toMatch(/<form[^>]*novalidate/i);
-    expect(manage).toContain("Vyberte kategorii");
-    expect(manage).toContain("— Nezadáno —");
+  it("spouštěč výběru (role=combobox) je <button>, takže na něj odstup platí", () => {
+    expect(m).toMatch(/<button[^>]*role="combobox"[^>]*id="eq-category"|<button[^>]*id="eq-category"[^>]*role="combobox"/);
   });
 
-  it("jediná primární akce je Uložit, Zrušit a Zpět vedou na detail", () => {
-    expect(countOf(screenOnly(manage), PRIMARY_MARK)).toBe(1);
-    expect(primaryButtonText(manage)).toBe("Uložit");
-    expect(countOf(manage, 'href="/equipment/5"')).toBe(2);
-    expect(manage).toMatch(/<h1[^>]*>Upravit vybavení<\/h1>/);
-    expect(manage).toContain("Vybavení");
+  it("focusOverlap: o kolik posunout, aby pole skončilo aspoň FOCUS_GAP_PX nad lištou", () => {
+    const bar = { top: 538, bottom: 600 };
+    // Pole celé nad lištou s dostatečnou mezerou: žádný posun.
+    expect(focusOverlap({ top: 400, bottom: 436 }, bar)).toBe(0);
+    expect(focusOverlap({ top: 486, bottom: 538 - FOCUS_GAP_PX }, bar)).toBe(0);
+    // Pole těsně nad lištou (mezera menší než FOCUS_GAP_PX): dorovná mezeru.
+    expect(focusOverlap({ top: 494, bottom: 530 }, bar)).toBe(530 + FOCUS_GAP_PX - 538);
+    // Pole celé pod lištou (Tab bez posunu prohlížeče): posun o výšku překryvu + mezeru.
+    expect(focusOverlap({ top: 550, bottom: 586 }, bar)).toBe(586 + FOCUS_GAP_PX - 538);
+    // Pole až pod lištou v jejím místě v toku (lišta není přilepená): bez posunu.
+    expect(focusOverlap({ top: 610, bottom: 646 }, bar)).toBe(0);
+    // Necelé pixely se zaokrouhlí nahoru.
+    expect(focusOverlap({ top: 500, bottom: 530.2 }, bar, 8)).toBe(1);
   });
 });
 
@@ -184,6 +164,13 @@ describe("dialog tisku štítků — obrazovka v sadě", () => {
     expect(d).toContain("Tisk štítků — ");
     expect(d).toContain("Načítám nastavení štítků…");
     expect(d).toContain("Tiskněte ve skutečné velikosti (100 %)");
+  });
+
+  it("„z N“ zůstává součástí pole pro čtečku (aria-describedby, dřív text uvnitř popisku)", () => {
+    const d = html(<LabelPrintDialog open={false} kind="item" ids={[1, 2]} canConfirm onClose={() => undefined} />);
+    expect(inputTag(d, "label-start")).toContain('aria-describedby="label-start-of"');
+    expect(d).toMatch(/<span id="label-start-of"[^>]*>z <!-- -->\d+<\/span>|<span id="label-start-of"[^>]*>z \d+<\/span>/);
+    expect(countOf(d, 'id="label-start-of"')).toBe(1);
   });
 
   it("náhled archu: použité, tištěné a prázdné pozice z proměnných --mj-*, vybraný začátek bez červené", () => {

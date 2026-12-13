@@ -29,9 +29,11 @@ export const FIELD_GRID = "grid gap-5 sm:grid-cols-2";
 
 /**
  * Na formulář s `FormActions`: každý prvek, na který jde fokus, má dole `scroll-margin` 96 px
- * (lišta ~62 px + mezera), takže ho prohlížeč při posunu na fokus nenechá pod lištou.
+ * (lišta 62 px = 36 px tlačítko + 2 × 12 px odsazení + 2 × 1 px linka, a mezera 34 px), takže ho
+ * prohlížeč při posunu na fokus (Tab i `focus()`) nenechá pod lištou. Spouštěč `Select`
+ * (`role="combobox"`) je `<button>`, pole `DateInput` je `<input>`: obojí selektor zahrnuje.
  */
-export const FORM_FOCUS_CLEARANCE = "[&_:is(input,textarea,button,a)]:scroll-mb-24";
+export const FORM_FOCUS_CLEARANCE = "[&_:is(input,textarea,select,button,a)]:scroll-mb-24";
 
 /** Mezera (px) mezi prvkem s fokusem a horní hranou lišty akcí. */
 export const FOCUS_GAP_PX = 16;
