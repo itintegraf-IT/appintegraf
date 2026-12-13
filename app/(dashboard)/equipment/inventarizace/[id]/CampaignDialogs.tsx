@@ -1,23 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { AlertCircle } from "lucide-react";
 import { EquipmentDialog } from "../../_components/EquipmentDialog";
+import { Field, Textarea } from "../../_components/ui/Field";
+import { InlineError } from "../../inventura/[id]/FieldUi";
 import type { CampaignGroup } from "./CampaignGroupRow";
 
 export const RETURN_NOTE_MAX = 500;
 
-const errorClass = "mt-3 flex items-start gap-2 text-sm font-medium text-primary dark:text-destructive";
-
-function DialogError({ text, id }: { text: string; id?: string }) {
-  if (!text) return null;
-  return (
-    <p id={id} role="alert" className={errorClass}>
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-      {text}
-    </p>
-  );
+/** Chyba akce v dialogu (ikona + text v `--mj-danger`, `role="alert"`). */
+function DialogError({ text }: { text: string }) {
+  return <InlineError text={text} className="mt-3" />;
 }
+
+const LINK = "font-bold text-[var(--mj-primary-text)] underline underline-offset-2 hover:text-[var(--mj-primary-hover)]";
 
 /** Potvrzení spuštění inventarizace. */
 export function StartDialog({
@@ -116,7 +112,7 @@ export function ApproveDialog({
         <>
           <p>
             Nalezeno {group.found} z {group.expected}, rozdíly: {group.differences}.{" "}
-            <Link href={`/equipment/inventura/${group.id}`} className="text-primary underline">
+            <Link href={`/equipment/inventura/${group.id}`} className={LINK}>
               Zkontrolovat rozdíly a vysvětlení
             </Link>
           </p>
@@ -165,23 +161,23 @@ export function ReturnDialog({
         Inventura se vrátí do stavu Probíhá a zodpovědná osoba{group?.responsibleName ? ` (${group.responsibleName})` : ""}{" "}
         dostane upozornění s vaší poznámkou.
       </p>
-      <label htmlFor="return-note" className="mt-3 block font-medium text-foreground">
-        Co je potřeba doplnit
-      </label>
-      <textarea
-        id="return-note"
-        rows={3}
-        maxLength={RETURN_NOTE_MAX}
-        value={note}
-        onChange={(e) => onNoteChange(e.target.value)}
-        aria-invalid={noteError ? true : undefined}
-        aria-describedby={noteError ? "return-note-error" : undefined}
-        className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
-      />
-      <p className="mt-1 text-xs">
-        {note.trim().length} / {RETURN_NOTE_MAX} znaků
-      </p>
-      <DialogError id="return-note-error" text={noteError} />
+      {/* Field sady: chyba u pole má id return-note-error (aria-invalid a aria-describedby na poli jako dřív),
+          počítadlo znaků je nápověda pod polem. */}
+      <Field
+        className="mt-3"
+        label="Co je potřeba doplnit"
+        htmlFor="return-note"
+        hint={`${note.trim().length} / ${RETURN_NOTE_MAX} znaků`}
+        error={noteError}
+      >
+        <Textarea
+          id="return-note"
+          rows={3}
+          maxLength={RETURN_NOTE_MAX}
+          value={note}
+          onChange={(e) => onNoteChange(e.target.value)}
+        />
+      </Field>
       <DialogError text={error} />
     </EquipmentDialog>
   );

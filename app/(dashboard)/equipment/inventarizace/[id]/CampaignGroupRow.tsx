@@ -9,7 +9,15 @@ import {
   inventoryMethodLabel,
   reportLinks,
 } from "@/lib/equipment/inventory-campaign-view";
-import { ToneIcon, primaryButton, secondaryButton } from "../../inventura/[id]/FieldUi";
+import { DIALOG_TOUCH } from "../../_components/EquipmentDialog";
+import { Badge } from "../../_components/ui/Badge";
+import { Button } from "../../_components/ui/Button";
+
+/*
+ * Vzhled (Task 14, vzor Inventarizace): řádek skupiny v kartě s linkami, stav jako štítek sady, akce Vrátit /
+ * Schválit jako tlačítka sady `secondary` (Schválit s tmavou linkou jako ve vzoru; červená hlavní akce obrazovky
+ * je Spustit / Uzavřít inventarizaci). Na telefonu 44 px (`DIALOG_TOUCH`).
+ */
 
 /** Inventura skupiny v detailu inventarizace (připravená na serveru). */
 export type CampaignGroup = {
@@ -32,14 +40,14 @@ export type CampaignGroup = {
 export function ReportLinks({ links }: { links: { href: string; label: string }[] }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      <FileText className="h-4 w-4 shrink-0 text-[var(--mj-ink-muted)]" aria-hidden />
       {links.map((l) => (
         <a
           key={l.href}
           href={l.href}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center text-sm text-primary hover:underline sm:min-h-8"
+          className="inline-flex min-h-11 items-center text-[14px] leading-5 text-[var(--mj-primary-text)] hover:underline sm:min-h-8"
         >
           {l.label}
         </a>
@@ -65,32 +73,29 @@ export function CampaignGroupRow({
   const approved = formatMoment(group.approvedAt);
 
   return (
-    <li className="space-y-3 px-4 py-4">
+    <li className="flex flex-col gap-3 px-5 py-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Link
             href={`/equipment/inventura/${group.id}`}
-            className="inline-flex min-h-11 items-center gap-1 font-medium break-words text-primary hover:underline sm:min-h-0"
+            className="inline-flex min-h-11 items-center gap-1 self-start text-[15px] leading-5 font-bold break-words text-[var(--mj-ink)] no-underline hover:underline sm:min-h-0"
           >
             {group.categoryName}
             <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
           </Link>
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <ToneIcon tone={status.tone} />
-              {status.label}
-            </span>
+          <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] leading-[18px] text-[var(--mj-ink-muted)]">
+            <Badge tone={status.tone}>{status.label}</Badge>
             <span>Zodpovídá: {group.responsibleName ?? "neurčeno"}</span>
             <span>{inventoryMethodLabel(group.method)}</span>
           </p>
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-[14px] leading-5 tabular-nums text-[var(--mj-ink)]">
             <span>
               Nalezeno {group.found} / {group.expected}
             </span>
             <span>Rozdíly: {group.differences}</span>
           </p>
           {submitted || approved ? (
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
               {submitted ? (
                 <span>
                   Odevzdáno {submitted}
@@ -106,10 +111,10 @@ export function CampaignGroupRow({
             </p>
           ) : null}
           {group.returnedNote ? (
-            <p className="flex items-start gap-1.5 text-sm">
-              <MessageSquareWarning className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <p className="m-0 flex items-start gap-1.5 text-[14px] leading-5 text-[var(--mj-ink)]">
+              <MessageSquareWarning className="mt-0.5 h-4 w-4 shrink-0 text-[var(--mj-warning)]" aria-hidden />
               <span>
-                <span className="font-medium">
+                <span className="font-bold">
                   {group.status === "in_progress" ? "Vráceno k doplnění:" : "Dříve vráceno s poznámkou:"}
                 </span>{" "}
                 {group.returnedNote}
@@ -120,16 +125,16 @@ export function CampaignGroupRow({
         {actions.canApprove || actions.canReturn ? (
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             {actions.canReturn ? (
-              <button type="button" className={secondaryButton} onClick={() => onReturn(group)}>
+              <Button className={DIALOG_TOUCH} onClick={() => onReturn(group)}>
                 <Undo2 className="h-4 w-4" aria-hidden />
                 Vrátit k doplnění…
-              </button>
+              </Button>
             ) : null}
             {actions.canApprove ? (
-              <button type="button" className={primaryButton} onClick={() => onApprove(group)}>
+              <Button className={`${DIALOG_TOUCH} border-[color:var(--mj-ink)]`} onClick={() => onApprove(group)}>
                 <CheckCircle2 className="h-4 w-4" aria-hidden />
                 Schválit…
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}
