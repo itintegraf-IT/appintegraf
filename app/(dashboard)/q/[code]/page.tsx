@@ -1,7 +1,16 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Info, MapPin, Package } from "lucide-react";
+import { ArrowLeft, MapPin, Package } from "lucide-react";
 import { auth } from "@/auth";
+import {
+  TERRAIN_HINT,
+  TERRAIN_OUTLINE,
+  TERRAIN_PRIMARY,
+  TerrainHeader,
+  TerrainStatus,
+} from "@/app/(dashboard)/equipment/_components/TerrainScreen";
+import { ButtonLink } from "@/app/(dashboard)/equipment/_components/ui/Button";
+import { majetekFontClass } from "@/app/(dashboard)/equipment/_theme/fonts";
+import "@/app/(dashboard)/equipment/_theme/majetek-theme.css";
 import { prisma } from "@/lib/db";
 import { canReadEquipment } from "@/lib/equipment/access";
 import { decideQrLanding, type QrLandingContext } from "@/lib/equipment/qr-landing";
@@ -46,44 +55,39 @@ export default async function QrLandingPage({ params }: { params: Promise<{ code
   const landing = decideQrLanding(resolution, ctx);
   if (landing.kind === "redirect") redirect(landing.href);
 
-  const linkClass =
-    "flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 py-2 font-medium hover:bg-muted";
-
+  // Terénní obrazovka (paleta B) mimo layout modulu: obal tématu, variantu terénu a písma si nese sama.
+  // Terén je vždy světlý (i v tmavém režimu IGIS) a hlavní akce je modrá.
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-4 py-10">
-      <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
+    <div data-module="majetek" data-module-variant="teren" className={`${majetekFontClass} mx-auto flex max-w-md flex-col`}>
+      <TerrainHeader title={landing.kind === "choose" ? "Kód patří položce i místnosti" : landing.title} />
+      <div className="flex flex-col gap-3 p-4">
         {landing.kind === "choose" ? (
           <>
-            <h1 className="text-lg font-semibold">Kód patří položce i místnosti</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Vyberte, co chcete otevřít.</p>
-            <div className="mt-4 flex flex-col gap-2">
-              <Link href={landing.item.href} className={linkClass}>
-                <Package className="h-5 w-5 shrink-0" aria-hidden />
-                <span className="min-w-0 truncate">Položka {landing.item.label}</span>
-              </Link>
-              <Link href={landing.room.href} className={linkClass}>
-                <MapPin className="h-5 w-5 shrink-0" aria-hidden />
-                <span className="min-w-0 truncate">Místnost {landing.room.label}</span>
-              </Link>
-            </div>
+            <p className={TERRAIN_HINT}>Vyberte, co chcete otevřít.</p>
+            <ButtonLink href={landing.item.href} size="lg" className={`w-full justify-start ${TERRAIN_OUTLINE}`}>
+              <Package size={20} aria-hidden="true" />
+              <span className="min-w-0 truncate">Položka {landing.item.label}</span>
+            </ButtonLink>
+            <ButtonLink href={landing.room.href} size="lg" className={`w-full justify-start ${TERRAIN_OUTLINE}`}>
+              <MapPin size={20} aria-hidden="true" />
+              <span className="min-w-0 truncate">Místnost {landing.room.label}</span>
+            </ButtonLink>
           </>
         ) : (
-          <div role={landing.tone === "warning" ? "alert" : "status"} className="flex items-start gap-3">
-            {landing.tone === "warning" ? (
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-(--warning)" aria-hidden />
-            ) : (
-              <Info className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-            )}
-            <div>
-              <h1 className="text-lg font-semibold">{landing.title}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">{landing.text}</p>
-            </div>
-          </div>
+          <TerrainStatus tone={landing.tone === "warning" ? "warning" : "info"} role={landing.tone === "warning" ? "alert" : "status"}>
+            <span className="font-normal">{landing.text}</span>
+          </TerrainStatus>
         )}
-        <Link href="/equipment" className={`${linkClass} mt-6 w-fit`}>
-          <ArrowLeft className="h-4 w-4" aria-hidden />
+        {/* Jediná akce hlášky je plná (modrá); u volby položka/místnost jsou hlavní obě volby, odkaz je neutrální. */}
+        <ButtonLink
+          href="/equipment"
+          variant={landing.kind === "choose" ? "secondary" : "primary"}
+          size="lg"
+          className={`mt-3 w-full ${landing.kind === "choose" ? "" : TERRAIN_PRIMARY}`}
+        >
+          <ArrowLeft size={18} aria-hidden="true" />
           Přejít do Majetku
-        </Link>
+        </ButtonLink>
       </div>
     </div>
   );

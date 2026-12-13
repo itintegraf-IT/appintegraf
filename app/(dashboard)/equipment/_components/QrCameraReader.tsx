@@ -97,5 +97,12 @@ export function QrCameraReader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return <div id={elementId} ref={containerRef} className="overflow-hidden rounded-xl border bg-black" />;
+  // Vzhled (paleta B): tmavá plocha náhledu z --mj-ink (terén je vždy světlý, takže zůstane tmavá), rohy 8 px.
+  return (
+    <div
+      id={elementId}
+      ref={containerRef}
+      className="overflow-hidden rounded-[var(--mj-radius-lg)] bg-[var(--mj-ink)]"
+    />
+  );
 }

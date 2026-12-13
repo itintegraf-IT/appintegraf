@@ -1,20 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
 import {
   EQUIPMENT_MANUAL_CODE_HINT,
   EQUIPMENT_MANUAL_CODE_PLACEHOLDER,
 } from "../_components/EquipmentCodeBadge";
 import { MovementNotifyCheckbox, useMovementNotifyPreference } from "../_components/MovementNotifyCheckbox";
+import {
+  TERRAIN_HINT,
+  TERRAIN_INPUT,
+  TERRAIN_LABEL,
+  TERRAIN_LINK,
+  TERRAIN_OUTLINE,
+  TERRAIN_PRIMARY,
+  TERRAIN_TEXTAREA,
+  TerrainHeader,
+  TerrainStatus,
+} from "../_components/TerrainScreen";
+import { Button } from "../_components/ui/Button";
+import { Input, Label, Textarea } from "../_components/ui/Field";
 import { Select } from "../_components/ui/Select";
 import { FieldFetchTimeoutError, fieldFetch, fieldFetchErrorMessage } from "@/lib/equipment/field-fetch";
 
 type Item = { id: number; name: string; asset_tag?: string | null; room?: { id: number } | null };
 type Status = { tone: "error" | "success"; text: string; protocolUrl?: string } | null;
-
-const fieldClass = "min-h-11 w-full rounded-lg border border-border bg-background px-3";
 
 export default function PresunPage() {
   const [code, setCode] = useState("");
@@ -92,27 +101,24 @@ export default function PresunPage() {
   };
 
   return (
-    <div className="mx-auto max-w-lg space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Přesun majetku</h1>
-        <Link href="/equipment" className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm hover:bg-muted">
-          Zpět
-        </Link>
-      </div>
-      <form
-        className="space-y-1"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void lookup();
-        }}
-      >
-        <label htmlFor="presun-code" className="block text-sm font-medium">
-          Inventární č. / kód
-        </label>
-        <div className="flex gap-2">
-          <input
+    // Terénní obrazovka (paleta B): vždy světlá, hlavní akce modrá (--mj-field-action).
+    <div data-module-variant="teren" className="mx-auto flex max-w-lg flex-col">
+      <TerrainHeader backHref="/equipment" title="Přesun majetku" />
+
+      <div className="flex flex-col gap-3 p-4">
+        <form
+          className="flex flex-col gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void lookup();
+          }}
+        >
+          <Label htmlFor="presun-code" className={TERRAIN_LABEL}>
+            Inventární č. / kód
+          </Label>
+          <Input
             id="presun-code"
-            className={`${fieldClass} min-w-0 flex-1 font-mono`}
+            className={`${TERRAIN_INPUT} font-mono`}
             placeholder={EQUIPMENT_MANUAL_CODE_PLACEHOLDER}
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -121,79 +127,79 @@ export default function PresunPage() {
             autoCapitalize="characters"
             spellCheck={false}
           />
-          <button
+          {/* Jediná plná (modrá) akce obrazovky: hledání, dokud není vybraná položka; pak „Přesunout“. */}
+          <Button
             type="submit"
+            variant={item ? "secondary" : "primary"}
+            size="lg"
             disabled={searching}
-            className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50"
+            aria-busy={searching || undefined}
+            className={`w-full ${item ? TERRAIN_OUTLINE : TERRAIN_PRIMARY}`}
           >
             {searching ? "Hledám…" : "Najít"}
-          </button>
-        </div>
-        <p className="text-xs text-muted-foreground">{EQUIPMENT_MANUAL_CODE_HINT}</p>
-      </form>
+          </Button>
+          <p className={TERRAIN_HINT}>{EQUIPMENT_MANUAL_CODE_HINT}</p>
+        </form>
 
-      {status ? (
-        <div
-          role={status.tone === "error" ? "alert" : "status"}
-          className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${
-            status.tone === "error"
-              ? "border-primary/40 font-medium text-primary dark:text-destructive"
-              : "border-border"
-          }`}
-        >
-          {status.tone === "error" ? (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          ) : (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-(--success)" aria-hidden />
-          )}
-          <span className="min-w-0 flex-1">
+        {status ? (
+          <TerrainStatus tone={status.tone}>
             {status.text}
             {status.protocolUrl ? (
-              <a href={status.protocolUrl} className="flex min-h-11 items-center font-medium underline">
+              <a href={status.protocolUrl} className={`${TERRAIN_LINK} flex`}>
                 Tisk protokolu
               </a>
             ) : null}
-          </span>
-        </div>
-      ) : null}
+          </TerrainStatus>
+        ) : null}
 
-      {item ? (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-          <p className="font-medium">
-            {item.name}
-            {item.asset_tag ? <span className="ml-2 font-mono text-sm text-muted-foreground">{item.asset_tag}</span> : null}
-          </p>
-          <label htmlFor="presun-room" className="block text-sm font-medium">
-            Cílová místnost
-          </label>
-          <Select
-            id="presun-room"
-            value={toRoom}
-            onChange={setToRoom}
-            allLabel="— Vyberte místnost —"
-            options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
-          />
-          <label htmlFor="presun-notes" className="block text-sm font-medium">
-            Poznámka
-          </label>
-          <textarea
-            id="presun-notes"
-            className="w-full rounded-lg border border-border bg-background px-3 py-2"
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-          <MovementNotifyCheckbox checked={notify} onChange={setNotify} />
-          <button
-            type="button"
-            disabled={!toRoom || moving}
-            onClick={() => void transfer()}
-            className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50"
+        {item ? (
+          <div className="flex flex-col gap-3 rounded-[var(--mj-radius-lg)] border-2 border-[color:var(--mj-ink)] bg-[var(--mj-surface-raised)] p-4"
           >
-            {moving ? "Přesouvám…" : "Přesunout"}
-          </button>
-        </div>
-      ) : null}
+            <p className="m-0 text-[18px] leading-6 font-black break-words text-[var(--mj-ink)]">
+              {item.name}
+              {item.asset_tag ? (
+                <span className="ml-2 font-mono text-[15px] font-normal text-[var(--mj-ink-muted)]">{item.asset_tag}</span>
+              ) : null}
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="presun-room" className={TERRAIN_LABEL}>
+                Cílová místnost
+              </Label>
+              <Select
+                id="presun-room"
+                size="lg"
+                value={toRoom}
+                onChange={setToRoom}
+                allLabel="— Vyberte místnost —"
+                options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="presun-notes" className={TERRAIN_LABEL}>
+                Poznámka
+              </Label>
+              <Textarea
+                id="presun-notes"
+                className={TERRAIN_TEXTAREA}
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+            <MovementNotifyCheckbox checked={notify} onChange={setNotify} />
+            <Button
+              variant="primary"
+              size="lg"
+              disabled={!toRoom || moving}
+              aria-busy={moving || undefined}
+              onClick={() => void transfer()}
+              className={`w-full ${TERRAIN_PRIMARY}`}
+            >
+              {moving ? "Přesouvám…" : "Přesunout"}
+            </Button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

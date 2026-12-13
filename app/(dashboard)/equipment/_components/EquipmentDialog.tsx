@@ -7,6 +7,9 @@ import { cn } from "@/lib/utils";
 
 import { Button } from "./ui/Button";
 
+/** Dotykový cíl tlačítek: 44 px na telefonu a v terénu na každé šířce (předek s variantou terénu). */
+export const DIALOG_TOUCH = "max-sm:h-11 [[data-module-variant=teren]_&]:h-11";
+
 type Props = {
   open: boolean;
   title: string;
@@ -83,8 +86,9 @@ export function EquipmentDialog({
       </h2>
       <div className="mt-3 text-[14px] leading-5 text-[var(--mj-ink-muted)]">{children}</div>
       <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        {/* na telefonu (terénní obrazovky) dotykový cíl 44 px jako dřív, od sm velikost md sady */}
-        <Button onClick={onCancel} disabled={busy} className="max-sm:h-11">
+        {/* na telefonu dotykový cíl 44 px jako dřív, od sm velikost md sady; v terénu (data-module-variant="teren",
+            Sken, panely inventury) 44 px na každé šířce, protože terén se ovládá i z tabletu */}
+        <Button onClick={onCancel} disabled={busy} className={DIALOG_TOUCH}>
           {cancelLabel}
         </Button>
         {confirmLabel && onConfirm ? (
@@ -93,7 +97,7 @@ export function EquipmentDialog({
             onClick={onConfirm}
             disabled={busy}
             aria-busy={busy || undefined}
-            className="max-sm:h-11"
+            className={DIALOG_TOUCH}
           >
             {busy ? "Pracuji…" : confirmLabel}
           </Button>

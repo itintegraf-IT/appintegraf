@@ -352,6 +352,49 @@ test.describe("Veřejná stránka požadavku: čitelnost ve světlém i tmavém 
   }
 });
 
+test.describe("Terénní obrazovky (paleta B): světlé i v tmavém režimu, modrá akce, dotykové cíle", () => {
+  /**
+   * Task 12: Sken, Přesun a /q/[code] nesou data-module-variant="teren". Ověřuje se v tmavém režimu IGIS
+   * (nejhorší případ): terén má světlou plochu a tmavý text, hlavní tlačítko je modré #0054B3, hlavička má
+   * červený proužek značky, vstupy mají písmo 16 px (iOS nepřibližuje) a každý odkaz / tlačítko terénu
+   * je vysoké aspoň 44 px. /q se testuje s vymyšleným kódem (jen čte, nic nezakládá).
+   */
+  const SCREENS = [
+    { url: "/equipment/scan", primary: "OK", input: "#scan-manual" },
+    { url: "/equipment/presun", primary: "Najít", input: "#presun-code" },
+    { url: "/q/SNIMEK-NEEXISTUJE", primary: "Přejít do Majetku", input: null },
+  ] as const;
+
+  for (const screen of SCREENS) {
+    test(`${screen.url} v tmavém režimu`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => window.localStorage.setItem("integraf-theme", "dark"));
+      await page.goto(screen.url);
+      await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+      const terrain = page.locator('[data-module="majetek"] [data-module-variant="teren"], [data-module="majetek"][data-module-variant="teren"]');
+      await expect(terrain).toHaveCount(1);
+      await expect(terrain).toHaveCSS("background-color", "rgb(253, 249, 250)");
+      await expect(terrain).toHaveCSS("color", "rgb(35, 31, 32)");
+      await expect(terrain.locator("[data-terrain-stripe]")).toHaveCSS("background-color", PRIMARY_RED);
+
+      const primary = terrain.getByRole(screen.url.startsWith("/q/") ? "link" : "button", { name: screen.primary, exact: true });
+      await expect(primary).toHaveCSS("background-color", "rgb(0, 84, 179)");
+
+      if (screen.input) await expect(page.locator(screen.input)).toHaveCSS("font-size", "16px");
+
+      const targets = terrain.locator("a:visible, button:visible");
+      const count = await targets.count();
+      expect(count).toBeGreaterThan(0);
+      for (let i = 0; i < count; i++) {
+        const box = await targets.nth(i).boundingBox();
+        const name = (await targets.nth(i).getAttribute("aria-label")) ?? (await targets.nth(i).innerText());
+        expect(box?.height ?? 0, `dotykový cíl „${name.trim()}“`).toBeGreaterThanOrEqual(44);
+      }
+    });
+  }
+});
+
 test.describe("DateInput", () => {
   /** Formulář přidání položky; pole „Datum pořízení“ (id eq-date, max = dnešek). */
   const ADD_URL = "/equipment/add";
@@ -667,10 +710,8 @@ test.describe("Snímky", () => {
         popis: "hláška „Kód nebyl nalezen“",
         locator: (page) => page.getByText("Kód nebyl nalezen", { exact: true }),
       },
-      // Stránka /q leží mimo layout modulu (app/(dashboard)/q) a obal [data-module="majetek"] zatím nemá.
-      // Task 12 (vlna 2, Sken-teren pro /q) ji obalí tématem modulu a MUSÍ tento příznak odstranit,
-      // aby kontrola obalu platila i tady.
-      bezObaluModulu: true,
+      // Stránka /q leží mimo layout modulu (app/(dashboard)/q); obal [data-module="majetek"]
+      // s variantou terénu si od Tasku 12 nese sama, kontrola obalu proto platí i tady.
     },
     {
       slug: "equipment-protokol-predani",

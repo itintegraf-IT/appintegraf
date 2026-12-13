@@ -1,8 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
-import { AlertCircle, CheckCircle2, Info } from "lucide-react";
+import { DoorOpen } from "lucide-react";
 import {
   EQUIPMENT_MANUAL_CODE_HINT_WITH_ROOM,
   EQUIPMENT_MANUAL_CODE_PLACEHOLDER_WITH_ROOM,
@@ -10,6 +9,19 @@ import {
 import { EquipmentDialog } from "../_components/EquipmentDialog";
 import { MovementNotifyCheckbox, useMovementNotifyPreference } from "../_components/MovementNotifyCheckbox";
 import { QrCameraReader } from "../_components/QrCameraReader";
+import {
+  TERRAIN_HINT,
+  TERRAIN_INPUT,
+  TERRAIN_LABEL,
+  TERRAIN_LINK,
+  TERRAIN_OUTLINE,
+  TERRAIN_PRIMARY,
+  TerrainHeader,
+  TerrainHeaderLink,
+  TerrainStatus,
+} from "../_components/TerrainScreen";
+import { Button } from "../_components/ui/Button";
+import { Input, Label } from "../_components/ui/Field";
 import { FieldFetchTimeoutError, fieldFetch, fieldFetchErrorMessage } from "@/lib/equipment/field-fetch";
 
 type RoomInfo = { id: number; name: string; code: string };
@@ -182,97 +194,80 @@ export default function EquipmentScanClient() {
   };
 
   return (
-    <div className="mx-auto max-w-lg space-y-4 p-2">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Skenovat a spárovat</h1>
-        <div className="flex gap-3 text-sm">
-          <Link href="/equipment?scope=all&unassigned=1" className="text-primary">
-            Nezařazené
-          </Link>
-          <Link href="/equipment" className="text-primary">
-            Zpět
-          </Link>
-        </div>
-      </div>
+    // Terénní obrazovka (paleta B): vždy světlá, hlavní akce modrá (--mj-field-action).
+    <div data-module-variant="teren" className="mx-auto flex max-w-lg flex-col">
+      <TerrainHeader
+        backHref="/equipment"
+        title="Skenovat a spárovat"
+        actions={<TerrainHeaderLink href="/equipment?scope=all&unassigned=1">Nezařazené</TerrainHeaderLink>}
+      />
 
-      {room ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm">
-          <span>
-            Cílová místnost: <strong>{room.code} – {room.name}</strong>
-          </span>
-          <button
-            type="button"
-            className="min-h-11 rounded-lg border border-border px-3 hover:bg-muted"
-            onClick={() => {
-              setRoom(null);
-              setPendingItem(null);
-              setStatus(null);
-              busyRef.current = false;
-              setGateResetKey((k) => k + 1);
-            }}
-          >
-            Změnit
-          </button>
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Nejdřív naskenujte QR místnosti, potom QR majetku. Místnost zůstane nastavená, další kusy jdou
-          za sebou. Před uložením se zeptáme na potvrzení.
-        </p>
-      )}
+      <div className="flex flex-col gap-3 p-4">
+        {room ? (
+          <div className="flex items-center gap-3 rounded-[var(--mj-radius-lg)] border-2 border-[color:var(--mj-ink)] bg-[var(--mj-surface-raised)] py-3 pr-3 pl-3.5">
+            <DoorOpen size={24} strokeWidth={2} aria-hidden="true" className="shrink-0 text-[var(--mj-ink)]" />
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] leading-[18px] font-bold text-[var(--mj-ink-muted)]">Cílová místnost</div>
+              <strong className="block text-[18px] leading-6 font-black break-words text-[var(--mj-ink)]">
+                {room.code} – {room.name}
+              </strong>
+            </div>
+            <Button
+              size="lg"
+              className={`h-11 px-3.5 ${TERRAIN_OUTLINE}`}
+              onClick={() => {
+                setRoom(null);
+                setPendingItem(null);
+                setStatus(null);
+                busyRef.current = false;
+                setGateResetKey((k) => k + 1);
+              }}
+            >
+              Změnit
+            </Button>
+          </div>
+        ) : (
+          <p className={TERRAIN_HINT}>
+            Nejdřív naskenujte QR místnosti, potom QR majetku. Místnost zůstane nastavená, další kusy jdou
+            za sebou. Před uložením se zeptáme na potvrzení.
+          </p>
+        )}
 
-      {status ? (
-        <div
-          role={status.tone === "error" ? "alert" : "status"}
-          className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${
-            status.tone === "error"
-              ? "border-primary/40 font-medium text-primary dark:text-destructive"
-              : "border-border"
-          }`}
-        >
-          {status.tone === "error" ? (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          ) : status.tone === "success" ? (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-(--success)" aria-hidden />
-          ) : (
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          )}
-          <span className="min-w-0 flex-1">
+        {status ? (
+          <TerrainStatus tone={status.tone}>
             {status.text}
             {status.protocolUrl ? (
-              <a href={status.protocolUrl} className="flex min-h-11 items-center font-medium underline">
+              <a href={status.protocolUrl} className={`${TERRAIN_LINK} flex`}>
                 Tisk protokolu
               </a>
             ) : null}
-          </span>
-        </div>
-      ) : null}
+          </TerrainStatus>
+        ) : null}
 
-      <QrCameraReader
-        onCode={(code) => {
-          // Zaneprázdněná obrazovka kód nepřevezme — brána si ho nezapamatuje (jako dřív).
-          if (busyRef.current) return false;
-          void handleCode(code);
-        }}
-        onError={setError}
-        resetKey={gateResetKey}
-      />
+        <QrCameraReader
+          onCode={(code) => {
+            // Zaneprázdněná obrazovka kód nepřevezme — brána si ho nezapamatuje (jako dřív).
+            if (busyRef.current) return false;
+            void handleCode(code);
+          }}
+          onError={setError}
+          resetKey={gateResetKey}
+        />
 
-      <form
-        className="space-y-1"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleCode(manual);
-          setManual("");
-        }}
-      >
-        <label htmlFor="scan-manual" className="block text-sm font-medium">
-          Ruční zadání kódu
-        </label>
-        <div className="flex gap-2">
-          <input
+        <form
+          className="flex flex-col gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleCode(manual);
+            setManual("");
+          }}
+        >
+          <Label htmlFor="scan-manual" className={TERRAIN_LABEL}>
+            Ruční zadání kódu
+          </Label>
+          <Input
             id="scan-manual"
-            className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 font-mono"
+            className={`${TERRAIN_INPUT} font-mono`}
             placeholder={EQUIPMENT_MANUAL_CODE_PLACEHOLDER_WITH_ROOM}
             value={manual}
             onChange={(e) => setManual(e.target.value)}
@@ -281,18 +276,25 @@ export default function EquipmentScanClient() {
             autoCapitalize="characters"
             spellCheck={false}
           />
-          <button type="submit" className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground">
+          <Button type="submit" variant="primary" size="lg" className={`w-full ${TERRAIN_PRIMARY}`}>
             OK
-          </button>
-        </div>
-        <p className="text-xs text-muted-foreground">{EQUIPMENT_MANUAL_CODE_HINT_WITH_ROOM}</p>
-      </form>
+          </Button>
+          <p className={TERRAIN_HINT}>{EQUIPMENT_MANUAL_CODE_HINT_WITH_ROOM}</p>
+        </form>
 
-      <ul className="space-y-1 text-sm text-muted-foreground">
-        {log.map((l, i) => (
-          <li key={`${i}-${l}`}>{l}</li>
-        ))}
-      </ul>
+        {log.length > 0 ? (
+          <ul className="m-0 list-none border-b border-[color:var(--mj-line-strong)] p-0 text-[15px] leading-5 text-[var(--mj-ink)]">
+            {log.map((l, i) => (
+              <li
+                key={`${i}-${l}`}
+                className={`border-t py-2.5 ${i === 0 ? "border-[color:var(--mj-ink)]" : "border-[color:var(--mj-line-strong)]"}`}
+              >
+                {l}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
 
       <EquipmentDialog
         open={!!pendingItem && !!room}
@@ -304,7 +306,7 @@ export default function EquipmentScanClient() {
       >
         {pendingItem && room ? (
           <div className="space-y-3">
-            <p>
+            <p className="text-[15px] leading-[21px] text-[var(--mj-ink)]">
               Umístit <strong>„{pendingItem.name}“</strong>
               {pendingItem.assetTag ? (
                 <>
@@ -329,21 +331,25 @@ export default function EquipmentScanClient() {
       >
         {choice ? (
           <div className="space-y-2">
-            <p>Vyberte, co jste zadali:</p>
-            <button
-              type="button"
+            <p className="text-[15px] leading-[21px] text-[var(--mj-ink)]">Vyberte, co jste zadali:</p>
+            <Button
+              size="lg"
               onClick={() => pick(choice.room)}
-              className="min-h-11 w-full rounded-lg border border-border px-3 py-2 text-left text-foreground hover:bg-muted"
+              className={`h-auto min-h-12 w-full justify-start py-2 text-left font-normal whitespace-normal ${TERRAIN_OUTLINE}`}
             >
-              Místnost <strong>{choice.room.code}</strong> – {choice.room.name}
-            </button>
-            <button
-              type="button"
+              <span>
+                Místnost <strong>{choice.room.code}</strong> – {choice.room.name}
+              </span>
+            </Button>
+            <Button
+              size="lg"
               onClick={() => pick(choice.item)}
-              className="min-h-11 w-full rounded-lg border border-border px-3 py-2 text-left text-foreground hover:bg-muted"
+              className={`h-auto min-h-12 w-full justify-start py-2 text-left font-normal whitespace-normal ${TERRAIN_OUTLINE}`}
             >
-              Položka <strong className="font-mono">{choice.item.asset_tag}</strong> – {choice.item.name}
-            </button>
+              <span>
+                Položka <strong className="font-mono">{choice.item.asset_tag}</strong> – {choice.item.name}
+              </span>
+            </Button>
           </div>
         ) : null}
       </EquipmentDialog>
