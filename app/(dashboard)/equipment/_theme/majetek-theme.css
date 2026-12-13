@@ -51,6 +51,10 @@
   --mj-radius-md: 4px;
   --mj-radius-lg: 8px;
 
+  /* Papír pod tištěným protokolem na obrazovce (protokol/ProtocolPaper.tsx): v obou režimech bílý,
+     list má vlastní tmavý text a na tmavé ploše by nebyl čitelný (R43). */
+  --mj-paper: #FFFFFF;
+
   --mj-shadow-pop: 0 4px 16px rgba(35, 31, 32, 0.12), 0 1px 3px rgba(35, 31, 32, 0.08);
 
   --mj-font-heading: var(--mj-font-raleway), var(--mj-font-raleway-ext), "Segoe UI", system-ui, sans-serif;
@@ -94,6 +98,10 @@
   --mj-radius-sm: 2px;
   --mj-radius-md: 4px;
   --mj-radius-lg: 8px;
+
+  /* Papír pod tištěným protokolem na obrazovce (protokol/ProtocolPaper.tsx): v obou režimech bílý,
+     list má vlastní tmavý text a na tmavé ploše by nebyl čitelný (R43). */
+  --mj-paper: #FFFFFF;
 
   --mj-shadow-pop: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
 

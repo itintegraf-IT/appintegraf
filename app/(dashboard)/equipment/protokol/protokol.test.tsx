@@ -75,7 +75,9 @@ vi.mock("@/lib/equipment/room-transfer-protocol-data", () => ({
       : null,
 }));
 
+import { findForbiddenClasses } from "../_theme/igis-classes";
 import { buttonClasses } from "../_components/ui/Button";
+import { PROTOCOL_PAPER_CLASS, ProtocolPaper } from "./ProtocolPaper";
 import { ProtocolPrintBar } from "./ProtocolPrintBar";
 import { ProtocolToolbar } from "./ProtocolToolbar";
 import PrintPredaniPage from "./predani/page";
@@ -126,8 +128,11 @@ describe("ProtocolToolbar — lišta nad listem", () => {
     expect(wrapper.split(/\s+/)).toEqual(expect.arrayContaining(["no-print", "print:hidden"]));
   });
 
-  it("lícuje s listem (max. 800 px na střed) a nemá vlastní hex barvu ani inline styl", () => {
-    expect(out).toContain("max-w-[800px]");
+  it("lícuje s papírem listu (826 px na střed), odsazení jen 8 px nad a pod (bez linky), bez hex a inline stylu", () => {
+    expect(out).toContain("max-w-[826px]");
+    const wrapper = (out.match(/^<div class="([^"]*)"/)?.[1] ?? "").split(/\s+/);
+    expect(wrapper).toContain("py-2");
+    expect(wrapper.filter((c) => /^(pt|pb|border)/.test(c))).toEqual([]);
     expect(out).toContain("mx-auto");
     expect(out).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
     expect(out).not.toContain("style=");
@@ -135,6 +140,56 @@ describe("ProtocolToolbar — lišta nad listem", () => {
 
   it("ikony jsou skryté pro čtečky, přístupný název nese text", () => {
     expect(count(out, 'aria-hidden="true"')).toBe(2);
+  });
+});
+
+describe("ProtocolPaper — světlý papír pod listem jen na obrazovce (R43)", () => {
+  const classes = PROTOCOL_PAPER_CLASS.split(/\s+/);
+  const out = html(
+    <ProtocolPaper>
+      <div className="equipment-protocol-print">list</div>
+    </ProtocolPaper>,
+  );
+
+  it("obalí list beze změny a nese značku data-protocol-paper", () => {
+    expect(out).toBe(`<div data-protocol-paper="" class="${PROTOCOL_PAPER_CLASS}"><div class="equipment-protocol-print">list</div></div>`);
+  });
+
+  it("na obrazovce: bílý papír --mj-paper, světlé color-scheme, linka, rohy 8 px, okraj, šířka listu + okraje", () => {
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "bg-[var(--mj-paper)]",
+        "[color-scheme:light]",
+        "border",
+        "border-[color:var(--mj-line)]",
+        "rounded-[var(--mj-radius-lg)]",
+        "p-3",
+        "mx-auto",
+        "max-w-[826px]",
+      ]),
+    );
+  });
+
+  it("v tisku nic nekreslí: každou vlastnost vzhledu vynuluje print: varianta", () => {
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "print:bg-transparent",
+        "print:border-0",
+        "print:rounded-none",
+        "print:p-0",
+        "print:m-0",
+        "print:max-w-none",
+      ]),
+    );
+    // Žádná jiná print: varianta (nic navíc do tisku nepřidává).
+    expect(classes.filter((c) => c.startsWith("print:")).sort()).toEqual(
+      ["print:bg-transparent", "print:border-0", "print:m-0", "print:max-w-none", "print:p-0", "print:rounded-none"].sort(),
+    );
+  });
+
+  it("bez zakázaných tříd (barvy IGIS, dark:, focus:ring, hex) a bez inline stylu", () => {
+    expect(findForbiddenClasses(`className="${PROTOCOL_PAPER_CLASS}"`)).toEqual([]);
+    expect(out).not.toContain("style=");
   });
 });
 
@@ -177,6 +232,11 @@ describe("stránky protokolů — lišta mimo list, list beze změny", () => {
       expect(count(before + sheet, PRIMARY_MARK)).toBe(1);
 
       expect(sheet).toMatch(/^<div class="equipment-protocol-print mx-auto px-2 py-4"><div class="ep-header"><h1>/);
+      // Papír R43: přímý rodič listu, lišta stojí před ním (ne na papíře), za listem se papír hned zavře.
+      expect(before.endsWith(`<div data-protocol-paper="" class="${PROTOCOL_PAPER_CLASS}">`)).toBe(true);
+      expect(before.indexOf("Tisknout")).toBeLessThan(before.indexOf("data-protocol-paper"));
+      expect(count(before + sheet, "data-protocol-paper")).toBe(1);
+      expect(sheet.endsWith("</div></div>")).toBe(true);
       expect(sheet).toContain(page.title);
       for (const control of ["<button", "<a ", "no-print", "Tisknout", "Zpět", "--mj-"]) {
         expect(sheet, `list obsahuje ${control}`).not.toContain(control);
@@ -202,8 +262,9 @@ describe("stránky protokolů — lišta mimo list, list beze změny", () => {
 
 describe("zdroj tištěného listu je shodný s výchozím stavem", () => {
   /**
-   * SHA-256 zdroje listu v každé stránce: od `<div className="equipment-protocol-print` po konec JSX
-   * (před `</>`). Hodnoty odpovídají zdroji listu v commitu 4300084 (před Taskem 13), z něhož ubyl jen
+   * SHA-256 zdroje listu v každé stránce: od `<div className="equipment-protocol-print` po zavírací
+   * `</ProtocolPaper>` (dřív po konec JSX před `</>`; v kole oprav R43 přibyl světlý papír kolem listu,
+   * proto se posunula jen koncová značka výřezu — vyříznutý text i otisky jsou stejné). Hodnoty odpovídají zdroji listu v commitu 4300084 (před Taskem 13), z něhož ubyl jen
    * řádek `<ProtocolPrintBar …/>` (lišta s `no-print`, v tisku skrytá) a prázdný řádek za ním; lišta se
    * přesunula před list. Jakákoli jiná změna listu otisk rozbije.
    */
@@ -215,7 +276,7 @@ describe("zdroj tištěného listu je shodný s výchozím stavem", () => {
 
   function sheetSource(source: string): string {
     const start = source.indexOf('<div className="equipment-protocol-print');
-    const end = source.lastIndexOf("\n    </>");
+    const end = source.lastIndexOf("\n      </ProtocolPaper>");
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     return source.slice(start, end);
@@ -230,10 +291,13 @@ describe("zdroj tištěného listu je shodný s výchozím stavem", () => {
       expect(sheet).not.toContain("ProtocolPrintBar");
       expect(source).toContain('import { ProtocolToolbar } from "../ProtocolToolbar";');
       expect(source).not.toContain("ProtocolPrintBar");
-      // Lišta je přímo před listem, automatický tisk zůstává.
+      expect(source).toContain('import { ProtocolPaper } from "../ProtocolPaper";');
+      // Pořadí: automatický tisk, lišta, papír a v něm přímo list (bez odsazení navíc, otisk by se změnil);
+      // za listem se papír zavře a JSX končí.
       expect(source).toMatch(
-        /<ProtocolAutoPrint \/>\n {6}<ProtocolToolbar backHref=\{[^\n]+\} \/>\n {6}<div className="equipment-protocol-print mx-auto px-2 py-4">/,
+        /<ProtocolAutoPrint \/>\n {6}<ProtocolToolbar backHref=\{[^\n]+\} \/>\n {6}<ProtocolPaper>\n {8}\{\/\*[^\n]*\*\/\}\n {6}<div className="equipment-protocol-print mx-auto px-2 py-4">/,
       );
+      expect(source).toMatch(/\n {6}<\/div>\n {6}<\/ProtocolPaper>\n {4}<\/>\n {2}\);\n\}\n$/);
     });
   }
 });

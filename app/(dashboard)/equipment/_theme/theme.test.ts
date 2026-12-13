@@ -65,6 +65,8 @@ const STATIC_TOKENS: Record<string, string> = {
   "--mj-radius-sm": "2px",
   "--mj-radius-md": "4px",
   "--mj-radius-lg": "8px",
+  // Papír pod tištěným protokolem (protokol/ProtocolPaper.tsx, R43): bílý i v tmavém režimu.
+  "--mj-paper": "#FFFFFF",
 };
 
 const FONT_TOKENS = ["--mj-font-heading", "--mj-font-body"];

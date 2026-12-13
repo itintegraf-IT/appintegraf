@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { hasModuleAccess } from "@/lib/auth-utils";
 import { getAssignmentProtocolById } from "@/lib/equipment-protocol-data";
+import { ProtocolPaper } from "../ProtocolPaper";
 import { ProtocolToolbar } from "../ProtocolToolbar";
 import { ProtocolAutoPrint } from "../ProtocolAutoPrint";
 
@@ -33,6 +34,8 @@ export default async function PrintVraceniPage({
     <>
       <ProtocolAutoPrint />
       <ProtocolToolbar backHref={`/equipment/${equipment.id}`} />
+      <ProtocolPaper>
+        {/* List je zamrzlý (otisk zdroje v protokol.test.tsx), proto zůstává bez odsazení navíc. */}
       <div className="equipment-protocol-print mx-auto px-2 py-4">
         <div className="ep-header">
           <h1>PROTOKOL O VRÁCENÍ</h1>
@@ -124,6 +127,7 @@ export default async function PrintVraceniPage({
           <p>ID přiřazení: {data.assignmentId}</p>
         </div>
       </div>
+      </ProtocolPaper>
     </>
   );
 }

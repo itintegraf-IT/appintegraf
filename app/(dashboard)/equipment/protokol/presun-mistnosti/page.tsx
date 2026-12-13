@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { canReadEquipment } from "@/lib/equipment/access";
 import { getRoomTransferProtocolById } from "@/lib/equipment/room-transfer-protocol-data";
+import { ProtocolPaper } from "../ProtocolPaper";
 import { ProtocolToolbar } from "../ProtocolToolbar";
 import { ProtocolAutoPrint } from "../ProtocolAutoPrint";
 import { transferHasProtocol, transferSourceLabel } from "@/lib/equipment/transfer-source";
@@ -42,6 +43,8 @@ export default async function PrintPresunMistnostiPage({
     <>
       <ProtocolAutoPrint />
       <ProtocolToolbar backHref={`/equipment/${eq.id}`} />
+      <ProtocolPaper>
+        {/* List je zamrzlý (otisk zdroje v protokol.test.tsx), proto zůstává bez odsazení navíc. */}
       <div className="equipment-protocol-print mx-auto px-2 py-4">
         <div className="ep-header">
           <h1>PROTOKOL O PŘESUNU MAJETKU</h1>
@@ -108,6 +111,7 @@ export default async function PrintPresunMistnostiPage({
           </div>
         </div>
       </div>
+      </ProtocolPaper>
     </>
   );
 }

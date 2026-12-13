@@ -71,6 +71,7 @@ const REBUILT_FILES: Record<string, string[]> = {
     "prirazeni/page.tsx",
     "EquipmentPrirazeniClient.tsx",
     "protokol/ProtocolToolbar.tsx",
+    "protokol/ProtocolPaper.tsx",
     "protokol/predani/page.tsx",
     "protokol/vraceni/page.tsx",
   ],
