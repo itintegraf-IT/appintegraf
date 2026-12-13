@@ -52,6 +52,8 @@ const REBUILT_FILES: Record<string, string[]> = {
     "rooms/RoomRowActions.tsx",
     "rooms/[id]/page.tsx",
     "rooms/[id]/RoomDetailView.tsx",
+    "plan/page.tsx",
+    "plan/FloorPlanClient.tsx",
   ],
 };
 

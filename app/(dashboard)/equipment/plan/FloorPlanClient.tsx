@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Check,
   Crosshair,
   Hand,
-  Map,
+  List,
   MousePointer2,
   Pencil,
   Plus,
@@ -23,7 +24,14 @@ import {
   planMinScale,
 } from "@/lib/equipment/floor-plan";
 import { askSendEquipmentMovementNotify } from "@/lib/equipment/ask-send-notify";
+import { cn } from "@/lib/utils";
+import { Alert } from "../_components/ui/Alert";
+import { Button, ButtonLink, buttonClasses } from "../_components/ui/Button";
+import { Card } from "../_components/ui/Card";
+import { Field, Input } from "../_components/ui/Field";
+import { Segmented, segmentClasses } from "../_components/ui/Segmented";
 import { Select } from "../_components/ui/Select";
+import { PLAN_COLOR_INPUT_FALLBACK, PLAN_DRAFT_COLOR, PLAN_LABEL_COLOR } from "./canvas-colors";
 
 type PlanSummary = {
   id: number;
@@ -61,6 +69,23 @@ type PlanDetail = PlanSummary & {
 };
 
 type Mode = "view" | "draw" | "pan";
+
+/** Ikonové tlačítko lišty plánu (28 × 28 px); název nese `title` i `aria-label`. */
+const ICON_BUTTON = "w-7 px-0";
+
+/** Panel vedle plánu (karta sady se zhuštěným odsazením pro sloupec 320 px). */
+const PANEL_BOX =
+  "min-w-0 rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-4 text-[var(--mj-ink)]";
+
+/** Textový odkaz v panelu (ne hlavní akce): barva textu a podtržení, bez červené. */
+const TEXT_LINK = "text-[var(--mj-ink)] underline underline-offset-2 hover:text-[var(--mj-ink-muted)]";
+
+/** Výběr barvy místnosti na plánu (nativní `type="color"`, rámeček sady). */
+const COLOR_INPUT =
+  "box-border h-9 w-full cursor-pointer rounded-[var(--mj-radius-md)] border border-[color:var(--mj-line-strong)] bg-[var(--mj-surface-raised)] p-1";
+
+/** Výběr souboru půdorysu (nativní vstup, text sady). */
+const FILE_INPUT = "text-[14px] leading-5 text-[var(--mj-ink)]";
 
 export default function FloorPlanClient({
   canAdmin,
@@ -656,173 +681,197 @@ export default function FloorPlanClient({
     poly.map((p) => `${p.x * imgNatural.w},${p.y * imgNatural.h}`).join(" ");
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
-            <Map className="h-7 w-7 text-red-600" />
-            Půdorys
-          </h1>
-          <p className="mt-1 text-gray-600">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="m-0 text-[28px] leading-9 font-extrabold text-[var(--mj-ink)]">Půdorys</h1>
+          <p className="m-0 text-[15px] leading-[22px] text-[var(--mj-ink-muted)]">
             Interaktivní plán místností – kreslení, přiřazení a přesun majetku
           </p>
         </div>
-        <Link href="/equipment/rooms" className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50">
+        <ButtonLink href="/equipment/rooms">
+          <List className="h-4 w-4" aria-hidden />
           Seznam místností
-        </Link>
+        </ButtonLink>
       </div>
 
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="m-0 text-[14px] leading-5 font-bold text-[var(--mj-danger)]">
+          {error}
+        </p>
+      ) : null}
       {okMsg ? (
-        <p className="text-sm text-green-700">
+        <p role="status" className="m-0 text-[14px] leading-5 font-bold text-[var(--mj-success)]">
           {okMsg}{" "}
-          <button type="button" className="underline" onClick={() => setOkMsg("")}>
+          <button
+            type="button"
+            className="cursor-pointer border-0 bg-transparent p-0 font-bold text-[var(--mj-ink)] underline underline-offset-2"
+            onClick={() => setOkMsg("")}
+          >
             OK
           </button>
         </p>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        {plans.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => {
-              setPlanId(p.id);
+        {plans.length > 0 ? (
+          <Segmented
+            ariaLabel="Půdorysy"
+            onSelect={(value) => {
+              setPlanId(Number(value));
               setSelectedRoomId(null);
               setDraft([]);
               setScale(1);
               setOffset({ x: 0, y: 0 });
             }}
-            className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
-              planId === p.id
-                ? "border-red-300 bg-red-50 text-red-700"
-                : "border-gray-200 bg-white hover:bg-gray-50"
-            }`}
-          >
-            {p.floor_label}
-            <span className="ml-1 text-xs text-gray-500">({p._count?.rooms ?? 0})</span>
-          </button>
-        ))}
+            items={plans.map((p) => ({
+              value: String(p.id),
+              label: `${p.floor_label} (${p._count?.rooms ?? 0})`,
+              active: planId === p.id,
+            }))}
+          />
+        ) : null}
         {canAdmin ? (
-          <button
-            type="button"
-            onClick={() => setShowCreatePlan(true)}
-            className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700"
-          >
-            <Plus className="h-4 w-4" />
+          <Button onClick={() => setShowCreatePlan(true)}>
+            <Plus className="h-4 w-4" aria-hidden />
             Nahrát půdorys
-          </button>
+          </Button>
         ) : null}
       </div>
 
       {showCreatePlan && canAdmin ? (
-        <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
-          <h2 className="font-semibold">Nový půdorys (PDF / PNG / JPG)</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <input
-              className="rounded border px-3 py-2"
-              placeholder="Název (např. Hlavní budova 1NP)"
-              value={createPlanForm.name}
-              onChange={(e) => setCreatePlanForm({ ...createPlanForm, name: e.target.value })}
-            />
-            <input
-              className="rounded border px-3 py-2"
-              placeholder="Patro (1NP / 2NP)"
-              value={createPlanForm.floor_label}
-              onChange={(e) => setCreatePlanForm({ ...createPlanForm, floor_label: e.target.value })}
-            />
-            <input
-              className="rounded border px-3 py-2"
-              placeholder="Budova"
-              value={createPlanForm.building}
-              onChange={(e) => setCreatePlanForm({ ...createPlanForm, building: e.target.value })}
-            />
+        <Card title="Nový půdorys (PDF / PNG / JPG)">
+          <div className="flex flex-col gap-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Název" htmlFor="plan-create-name">
+                <Input
+                  placeholder="Název (např. Hlavní budova 1NP)"
+                  value={createPlanForm.name}
+                  onChange={(e) => setCreatePlanForm({ ...createPlanForm, name: e.target.value })}
+                />
+              </Field>
+              <Field label="Patro" htmlFor="plan-create-floor">
+                <Input
+                  placeholder="Patro (1NP / 2NP)"
+                  value={createPlanForm.floor_label}
+                  onChange={(e) => setCreatePlanForm({ ...createPlanForm, floor_label: e.target.value })}
+                />
+              </Field>
+              <Field label="Budova" htmlFor="plan-create-building">
+                <Input
+                  placeholder="Budova"
+                  value={createPlanForm.building}
+                  onChange={(e) => setCreatePlanForm({ ...createPlanForm, building: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Field label="Soubor půdorysu" htmlFor="plan-create-file">
+              <input
+                id="plan-create-file"
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*"
+                className={FILE_INPUT}
+                onChange={(e) => setCreateFile(e.target.files?.[0] ?? null)}
+              />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              {/* Jediná červená akce obrazovky: při otevřeném panelu přiřazení patří jeho tlačítku. */}
+              <Button
+                variant={showAssignPanel ? "secondary" : "primary"}
+                disabled={saving}
+                aria-busy={saving ? true : undefined}
+                onClick={() => void createPlan()}
+              >
+                <Upload className="h-4 w-4" aria-hidden />
+                {saving ? "Nahrávám…" : "Uložit půdorys"}
+              </Button>
+              <Button onClick={() => setShowCreatePlan(false)}>Zrušit</Button>
+            </div>
           </div>
-          <input
-            type="file"
-            accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*"
-            onChange={(e) => setCreateFile(e.target.files?.[0] ?? null)}
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void createPlan()}
-              className="rounded-lg bg-red-600 px-4 py-2 text-white disabled:opacity-50"
-            >
-              {saving ? "Nahrávám…" : "Uložit půdorys"}
-            </button>
-            <button type="button" className="rounded-lg border px-4 py-2" onClick={() => setShowCreatePlan(false)}>
-              Zrušit
-            </button>
-          </div>
-        </div>
+        </Card>
       ) : null}
 
       {!plan ? (
-        <div className="rounded-xl border bg-white p-8 text-center text-gray-500">
+        <div className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] px-4 py-10 text-center text-[var(--mj-ink-muted)]">
           {plans.length === 0
             ? "Zatím žádný půdorys. Nahrajte PDF 1NP / 2NP."
             : "Načítám plán…"}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="min-w-0 space-y-2">
+          <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex rounded-lg border bg-white p-1">
+              <div
+                role="group"
+                aria-label="Režim plánu"
+                className="inline-flex gap-0.5 rounded-[var(--mj-radius-md)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-0.5"
+              >
                 <button
                   type="button"
                   title="Výběr"
+                  aria-label="Výběr"
+                  aria-pressed={mode === "view"}
                   onClick={() => setMode("view")}
-                  className={`rounded px-2 py-1 ${mode === "view" ? "bg-red-600 text-white" : "text-gray-700"}`}
+                  className={segmentClasses(mode === "view")}
                 >
-                  <MousePointer2 className="h-4 w-4" />
+                  <MousePointer2 className="h-4 w-4" aria-hidden />
                 </button>
                 {canAdmin ? (
                   <button
                     type="button"
                     title="Kreslit místnost"
+                    aria-label="Kreslit místnost"
+                    aria-pressed={mode === "draw"}
                     onClick={() => {
                       setMode("draw");
                       setDraft([]);
                       setShowAssignPanel(false);
                       setSelectedRoomId(null);
                     }}
-                    className={`rounded px-2 py-1 ${mode === "draw" ? "bg-red-600 text-white" : "text-gray-700"}`}
+                    className={segmentClasses(mode === "draw")}
                   >
-                    <Pencil className="h-4 w-4" />
+                    <Pencil className="h-4 w-4" aria-hidden />
                   </button>
                 ) : null}
                 <button
                   type="button"
                   title="Posun (nebo mezerník)"
+                  aria-label="Posun (nebo mezerník)"
+                  aria-pressed={mode === "pan"}
                   onClick={() => setMode("pan")}
-                  className={`rounded px-2 py-1 ${mode === "pan" ? "bg-red-600 text-white" : "text-gray-700"}`}
+                  className={segmentClasses(mode === "pan")}
                 >
-                  <Hand className="h-4 w-4" />
+                  <Hand className="h-4 w-4" aria-hidden />
                 </button>
               </div>
-              <button type="button" className="rounded border bg-white p-1.5" onClick={() => setScale((s) => Math.min(4, s * 1.2))}>
-                <ZoomIn className="h-4 w-4" />
-              </button>
-              <button type="button" className="rounded border bg-white p-1.5" onClick={() => {
+              <Button
+                size="sm"
+                className={ICON_BUTTON}
+                title="Přiblížit"
+                aria-label="Přiblížit"
+                onClick={() => setScale((s) => Math.min(4, s * 1.2))}
+              >
+                <ZoomIn className="h-4 w-4" aria-hidden />
+              </Button>
+              <Button
+                size="sm"
+                className={ICON_BUTTON}
+                title="Oddálit"
+                aria-label="Oddálit"
+                onClick={() => {
                   const min = minScale();
                   setScale((s) => Math.max(min, s / 1.2));
-                }}>
-                <ZoomOut className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                className="rounded border bg-white px-2 py-1 text-xs"
-                onClick={() => fitToWidth(imgNatural.w)}
+                }}
               >
-                <Crosshair className="mr-1 inline h-3.5 w-3.5" />
+                <ZoomOut className="h-4 w-4" aria-hidden />
+              </Button>
+              <Button size="sm" onClick={() => fitToWidth(imgNatural.w)}>
+                <Crosshair className="h-3.5 w-3.5" aria-hidden />
                 Reset
-              </button>
+              </Button>
               {canAdmin ? (
-                <label className="inline-flex cursor-pointer items-center gap-1 rounded border bg-white px-2 py-1 text-xs hover:bg-gray-50">
-                  <Upload className="h-3.5 w-3.5" />
+                <label className={buttonClasses({ size: "sm" })}>
+                  <Upload className="h-3.5 w-3.5" aria-hidden />
                   Vyměnit obrázek
                   <input
                     type="file"
@@ -833,24 +882,17 @@ export default function FloorPlanClient({
                 </label>
               ) : null}
               {canAdmin && draft.length >= 3 && !showAssignPanel ? (
-                <button
-                  type="button"
-                  onClick={() => finishShape()}
-                  className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
-                >
+                <Button size="sm" onClick={() => finishShape()}>
+                  <Check className="h-3.5 w-3.5" aria-hidden />
                   Dokončit tvar ({draft.length} bodů)
-                </button>
+                </Button>
               ) : null}
               {draft.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={cancelDraft}
-                  className="rounded border bg-white px-2 py-1 text-xs text-gray-700 hover:bg-gray-50"
-                >
+                <Button size="sm" variant="ghost" onClick={cancelDraft}>
                   Zrušit kreslení
-                </button>
+                </Button>
               ) : null}
-              <span className="text-xs text-gray-500">
+              <span className="text-[12px] leading-4 text-[var(--mj-ink-muted)]">
                 {showAssignPanel
                   ? "Dokončete přiřazení v panelu vpravo: vytvořit novou nebo přiřadit existující."
                   : mode === "draw"
@@ -861,7 +903,7 @@ export default function FloorPlanClient({
 
             <div
               ref={viewportRef}
-              className="relative h-[min(70vh,720px)] overflow-hidden rounded-xl border bg-slate-100 shadow-sm"
+              className="relative h-[min(70vh,720px)] overflow-hidden rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)]"
               onWheel={onWheel}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
@@ -884,7 +926,7 @@ export default function FloorPlanClient({
                 }}
               >
                 {imageLoadError ? (
-                  <div className="flex h-full min-h-[240px] items-center justify-center bg-white p-6 text-center text-sm text-red-700">
+                  <div className="flex h-full min-h-[240px] items-center justify-center bg-[var(--mj-surface-raised)] p-6 text-center text-[14px] leading-5 text-[var(--mj-danger)]">
                     {imageLoadError}
                   </div>
                 ) : null}
@@ -949,7 +991,7 @@ export default function FloorPlanClient({
                           textAnchor="middle"
                           dominantBaseline="middle"
                           className="pointer-events-none select-none"
-                          fill="#111"
+                          fill={PLAN_LABEL_COLOR}
                           fontSize={12 / scale}
                           fontWeight={600}
                         >
@@ -966,16 +1008,16 @@ export default function FloorPlanClient({
                       <polyline
                         points={polyToSvg(draft)}
                         fill="none"
-                        stroke="#dc2626"
+                        stroke={PLAN_DRAFT_COLOR}
                         strokeWidth={2 / scale}
                         strokeDasharray={`${6 / scale} ${4 / scale}`}
                       />
                       {draft.length >= 3 ? (
                         <polygon
                           points={polyToSvg(draft)}
-                          fill="#dc2626"
+                          fill={PLAN_DRAFT_COLOR}
                           fillOpacity={0.15}
-                          stroke="#dc2626"
+                          stroke={PLAN_DRAFT_COLOR}
                           strokeWidth={2 / scale}
                         />
                       ) : null}
@@ -985,7 +1027,7 @@ export default function FloorPlanClient({
                           cx={p.x * imgNatural.w}
                           cy={p.y * imgNatural.h}
                           r={4 / scale}
-                          fill="#dc2626"
+                          fill={PLAN_DRAFT_COLOR}
                         />
                       ))}
                     </g>
@@ -994,26 +1036,26 @@ export default function FloorPlanClient({
               </div>
               {hoverRoom && hoverPos && mode === "view" && draggingItemId == null ? (
                 <div
-                  className="pointer-events-none absolute z-20 w-64 max-w-[calc(100%-16px)] rounded-lg border border-gray-200 bg-white/95 p-2.5 shadow-lg"
+                  className="pointer-events-none absolute z-20 w-64 max-w-[calc(100%-16px)] rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-2.5 text-[var(--mj-ink)] shadow-[var(--mj-shadow-pop)]"
                   style={{
                     left: Math.min(hoverPos.x + 14, Math.max(8, (viewportRef.current?.clientWidth ?? 320) - 272)),
                     top: Math.min(hoverPos.y + 14, Math.max(8, (viewportRef.current?.clientHeight ?? 240) - 180)),
                   }}
                 >
-                  <p className="text-sm font-semibold text-gray-900">
+                  <p className="m-0 text-[14px] leading-5 font-bold">
                     {hoverRoom.code} – {hoverRoom.name}
                   </p>
-                  <p className="mb-1.5 text-xs text-gray-500">
+                  <p className="m-0 mb-1.5 text-[12px] leading-4 tabular-nums text-[var(--mj-ink-muted)]">
                     Majetek: {hoverRoom._count?.equipment_items ?? hoverItems.length}
                   </p>
                   {hoverItems.length === 0 ? (
-                    <p className="text-xs text-gray-500">Žádný majetek v místnosti.</p>
+                    <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">Žádný majetek v místnosti.</p>
                   ) : (
-                    <ul className="max-h-44 space-y-1 overflow-y-auto text-xs">
+                    <ul className="m-0 flex max-h-44 list-none flex-col gap-1 overflow-y-auto p-0 text-[12px] leading-4">
                       {hoverItems.slice(0, 12).map((it) => (
-                        <li key={it.id} className="border-t border-gray-100 pt-1">
-                          <span className="font-medium text-gray-900">{it.name}</span>
-                          <span className="block text-gray-500">
+                        <li key={it.id} className="border-t border-[color:var(--mj-line)] pt-1">
+                          <span className="font-bold">{it.name}</span>
+                          <span className="block text-[var(--mj-ink-muted)]">
                             {it.asset_tag ?? "—"}
                             {it.equipment_categories?.name ? ` · ${it.equipment_categories.name}` : ""}
                           </span>
@@ -1022,7 +1064,7 @@ export default function FloorPlanClient({
                     </ul>
                   )}
                   {hoverItems.length > 12 ? (
-                    <p className="mt-1 text-[11px] text-gray-500">
+                    <p className="m-0 mt-1 text-[11px] leading-4 text-[var(--mj-ink-muted)]">
                       a dalších {hoverItems.length - 12}…
                     </p>
                   ) : null}
@@ -1031,206 +1073,194 @@ export default function FloorPlanClient({
             </div>
           </div>
 
-          <aside className="space-y-3">
+          <aside className="flex min-w-0 flex-col gap-3">
             {showAssignPanel && draft.length >= 3 && canAdmin ? (
-              <div className="rounded-xl border border-red-200 bg-white p-4 shadow-sm space-y-3">
-                <h2 className="font-semibold">
-                  {selectedRoomId && assignTab === "create" && mode === "draw"
+              <Card
+                title={
+                  selectedRoomId && assignTab === "create" && mode === "draw"
                     ? "Nahradit tvar místnosti"
-                    : "Přiřadit obkreslenou oblast"}
-                </h2>
-                <p className="text-xs text-gray-500">Bodů polygonu: {draft.length}</p>
+                    : "Přiřadit obkreslenou oblast"
+                }
+                className="p-4 border-[color:var(--mj-line-strong)]"
+              >
+                <div className="flex flex-col gap-3">
+                  <p className="m-0 text-[12px] leading-4 tabular-nums text-[var(--mj-ink-muted)]">
+                    Bodů polygonu: {draft.length}
+                  </p>
 
-                {selectedRoomId && selectedRoom ? (
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void replacePolygon()}
-                    className="w-full rounded-lg bg-red-600 py-2 text-sm text-white disabled:opacity-50"
-                  >
-                    Uložit jako nový tvar „{selectedRoom.code}“
-                  </button>
-                ) : null}
+                  {selectedRoomId && selectedRoom ? (
+                    <Button className="w-full" disabled={saving} onClick={() => void replacePolygon()}>
+                      Uložit jako nový tvar „{selectedRoom.code}“
+                    </Button>
+                  ) : null}
 
-                <div className="flex rounded-lg border p-0.5 text-sm">
-                  <button
-                    type="button"
-                    className={`flex-1 rounded-md px-2 py-1.5 ${
-                      assignTab === "create" ? "bg-red-600 text-white" : "text-gray-700"
-                    }`}
-                    onClick={() => setAssignTab("create")}
-                  >
-                    Vytvořit novou
-                  </button>
-                  <button
-                    type="button"
-                    className={`flex-1 rounded-md px-2 py-1.5 ${
-                      assignTab === "link" ? "bg-red-600 text-white" : "text-gray-700"
-                    }`}
-                    onClick={() => setAssignTab("link")}
-                  >
-                    Přiřadit existující
-                  </button>
+                  <Segmented
+                    ariaLabel="Způsob přiřazení"
+                    className="w-full [&>button]:flex-1 [&>button]:justify-center"
+                    onSelect={(value) => setAssignTab(value as "create" | "link")}
+                    items={[
+                      { value: "create", label: "Vytvořit novou", active: assignTab === "create" },
+                      { value: "link", label: "Přiřadit existující", active: assignTab === "link" },
+                    ]}
+                  />
+
+                  {assignTab === "create" ? (
+                    <div className="flex flex-col gap-3">
+                      <Field label="Název" htmlFor="plan-new-name">
+                        <Input
+                          className="text-[14px] leading-5"
+                          placeholder="Název"
+                          value={newRoomForm.name}
+                          onChange={(e) => setNewRoomForm({ ...newRoomForm, name: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="Kód" htmlFor="plan-new-code">
+                        <Input
+                          className="font-mono text-[14px] leading-5 uppercase"
+                          placeholder="Kód (např. V-ADM)"
+                          value={newRoomForm.code}
+                          onChange={(e) => setNewRoomForm({ ...newRoomForm, code: e.target.value })}
+                        />
+                      </Field>
+                      <Field label="Barva na plánu" htmlFor="plan-new-color">
+                        <input
+                          id="plan-new-color"
+                          type="color"
+                          className={COLOR_INPUT}
+                          value={newRoomForm.color || PLAN_COLOR_INPUT_FALLBACK}
+                          onChange={(e) => setNewRoomForm({ ...newRoomForm, color: e.target.value })}
+                        />
+                      </Field>
+                      <Button
+                        variant="primary"
+                        className="w-full"
+                        disabled={saving}
+                        onClick={() => void saveNewRoom()}
+                      >
+                        Vytvořit místnost
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      <Select
+                        aria-label="Existující místnost"
+                        value={linkRoomId}
+                        onChange={(nextId) => {
+                          setLinkRoomId(nextId);
+                          const room = linkableRooms.find((r) => String(r.id) === nextId);
+                          if (room) applyRoomToForm(room);
+                        }}
+                        allLabel="— Vyberte místnost —"
+                        options={linkableRooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+                      />
+                      {linkRoomPreview ? (
+                        <Alert tone="success" title={`${linkRoomPreview.code} – ${linkRoomPreview.name}`}>
+                          <p className="m-0 mt-1 text-[12px] leading-4">
+                            Název a kód zůstanou beze změny. Uloží se jen polygon na plánu.
+                          </p>
+                        </Alert>
+                      ) : null}
+                      {linkableRooms.length === 0 ? (
+                        <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
+                          Žádná místnost bez polygonu. Nejdřív ji vytvořte v seznamu místností, nebo použijte
+                          „Vytvořit novou“.
+                        </p>
+                      ) : null}
+                      <Field label="Barva na plánu" htmlFor="plan-link-color">
+                        <input
+                          id="plan-link-color"
+                          type="color"
+                          className={COLOR_INPUT}
+                          value={newRoomForm.color || PLAN_COLOR_INPUT_FALLBACK}
+                          onChange={(e) => setNewRoomForm({ ...newRoomForm, color: e.target.value })}
+                        />
+                      </Field>
+                      <Button
+                        variant="primary"
+                        className="w-full"
+                        disabled={saving || !linkRoomId}
+                        onClick={() => void linkExistingRoom()}
+                      >
+                        Přiřadit k polygonu
+                      </Button>
+                    </div>
+                  )}
+
+                  <Button variant="ghost" className="w-full" onClick={cancelDraft}>
+                    Zrušit
+                  </Button>
                 </div>
-
-                {assignTab === "create" ? (
-                  <div className="space-y-2">
-                    <input
-                      className="w-full rounded border px-2 py-1.5 text-sm"
-                      placeholder="Název"
-                      value={newRoomForm.name}
-                      onChange={(e) => setNewRoomForm({ ...newRoomForm, name: e.target.value })}
-                    />
-                    <input
-                      className="w-full rounded border px-2 py-1.5 font-mono text-sm uppercase"
-                      placeholder="Kód (např. V-ADM)"
-                      value={newRoomForm.code}
-                      onChange={(e) => setNewRoomForm({ ...newRoomForm, code: e.target.value })}
-                    />
-                    <label className="block text-xs text-gray-500">
-                      Barva na plánu
-                      <input
-                        type="color"
-                        className="mt-1 h-9 w-full cursor-pointer rounded border"
-                        value={newRoomForm.color || "#ef4444"}
-                        onChange={(e) => setNewRoomForm({ ...newRoomForm, color: e.target.value })}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void saveNewRoom()}
-                      className="w-full rounded-lg bg-red-600 py-2 text-sm text-white disabled:opacity-50"
-                    >
-                      Vytvořit místnost
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <Select
-                      aria-label="Existující místnost"
-                      value={linkRoomId}
-                      onChange={(nextId) => {
-                        setLinkRoomId(nextId);
-                        const room = linkableRooms.find((r) => String(r.id) === nextId);
-                        if (room) applyRoomToForm(room);
-                      }}
-                      allLabel="— Vyberte místnost —"
-                      options={linkableRooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
-                    />
-                    {linkRoomPreview ? (
-                      <div className="rounded-lg border border-green-200 bg-green-50 p-2 text-sm">
-                        <p className="font-medium text-green-900">
-                          {linkRoomPreview.code} – {linkRoomPreview.name}
-                        </p>
-                        <p className="mt-1 text-xs text-green-800">
-                          Název a kód zůstanou beze změny. Uloží se jen polygon na plánu.
-                        </p>
-                      </div>
-                    ) : null}
-                    {linkableRooms.length === 0 ? (
-                      <p className="text-xs text-gray-500">
-                        Žádná místnost bez polygonu. Nejdřív ji vytvořte v seznamu místností, nebo použijte
-                        „Vytvořit novou“.
-                      </p>
-                    ) : null}
-                    <label className="block text-xs text-gray-500">
-                      Barva na plánu
-                      <input
-                        type="color"
-                        className="mt-1 h-9 w-full cursor-pointer rounded border"
-                        value={newRoomForm.color || "#ef4444"}
-                        onChange={(e) => setNewRoomForm({ ...newRoomForm, color: e.target.value })}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      disabled={saving || !linkRoomId}
-                      onClick={() => void linkExistingRoom()}
-                      className="w-full rounded-lg bg-red-600 py-2 text-sm text-white disabled:opacity-50"
-                    >
-                      Přiřadit k polygonu
-                    </button>
-                  </div>
-                )}
-
-                <button type="button" className="w-full rounded border py-1.5 text-sm" onClick={cancelDraft}>
-                  Zrušit
-                </button>
-              </div>
+              </Card>
             ) : null}
 
             {selectedRoom && !(showAssignPanel && draft.length >= 3) ? (
-              <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
+              <section className={cn(PANEL_BOX, "flex flex-col gap-3")}>
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="font-semibold">{selectedRoom.name}</h2>
-                    <p className="font-mono text-sm text-gray-600">{selectedRoom.code}</p>
+                  <div className="min-w-0">
+                    <h2 className="m-0 [font-family:var(--mj-font-heading)] text-[17px] leading-6 font-bold lining-nums [overflow-wrap:anywhere]">
+                      {selectedRoom.name}
+                    </h2>
+                    <p className="m-0 font-mono text-[14px] leading-5 text-[var(--mj-ink-muted)]">{selectedRoom.code}</p>
                   </div>
-                  <Link
-                    href={`/equipment/rooms/${selectedRoom.id}`}
-                    className="text-xs text-red-700 hover:underline"
-                  >
+                  <Link href={`/equipment/rooms/${selectedRoom.id}`} className={cn(TEXT_LINK, "text-[13px] leading-[18px]")}>
                     Detail
                   </Link>
                 </div>
 
                 {canAdmin ? (
-                  <div className="space-y-2 border-t pt-2">
-                    <input
-                      className="w-full rounded border px-2 py-1.5 text-sm"
-                      value={newRoomForm.name}
-                      onChange={(e) => setNewRoomForm({ ...newRoomForm, name: e.target.value })}
-                    />
-                    <input
-                      className="w-full rounded border px-2 py-1.5 font-mono text-sm"
-                      value={newRoomForm.code}
-                      onChange={(e) => setNewRoomForm({ ...newRoomForm, code: e.target.value })}
-                    />
-                    <input
-                      type="color"
-                      className="h-8 w-full cursor-pointer rounded border"
-                      value={newRoomForm.color || defaultPlanColor(selectedRoom.id)}
-                      onChange={(e) => setNewRoomForm({ ...newRoomForm, color: e.target.value })}
-                    />
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void updateSelectedRoom()}
-                      className="w-full rounded bg-gray-800 py-1.5 text-sm text-white"
-                    >
+                  <div className="flex flex-col gap-2 border-t border-[color:var(--mj-line)] pt-3">
+                    <Field label="Název" htmlFor="plan-room-name">
+                      <Input
+                        className="text-[14px] leading-5"
+                        value={newRoomForm.name}
+                        onChange={(e) => setNewRoomForm({ ...newRoomForm, name: e.target.value })}
+                      />
+                    </Field>
+                    <Field label="Kód" htmlFor="plan-room-code">
+                      <Input
+                        className="font-mono text-[14px] leading-5"
+                        value={newRoomForm.code}
+                        onChange={(e) => setNewRoomForm({ ...newRoomForm, code: e.target.value })}
+                      />
+                    </Field>
+                    <Field label="Barva na plánu" htmlFor="plan-room-color">
+                      <input
+                        id="plan-room-color"
+                        type="color"
+                        className={COLOR_INPUT}
+                        value={newRoomForm.color || defaultPlanColor(selectedRoom.id)}
+                        onChange={(e) => setNewRoomForm({ ...newRoomForm, color: e.target.value })}
+                      />
+                    </Field>
+                    <Button className="w-full" disabled={saving} onClick={() => void updateSelectedRoom()}>
                       Uložit údaje
-                    </button>
-                    <button
-                      type="button"
-                      className="w-full rounded border py-1.5 text-sm"
+                    </Button>
+                    <Button
+                      className="w-full"
                       onClick={() => {
                         setMode("draw");
                         setDraft(selectedRoom.polygon ?? []);
                         setShowAssignPanel(false);
                       }}
                     >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden />
                       Překreslit tvar
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex w-full items-center justify-center gap-1 rounded border border-red-200 py-1.5 text-sm text-red-700"
-                      onClick={() => void clearPolygon()}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button variant="danger" className="w-full" onClick={() => void clearPolygon()}>
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
                       Odebrat z plánu
-                    </button>
+                    </Button>
                   </div>
                 ) : null}
 
-                <div className="border-t pt-2">
-                  <h3 className="mb-2 text-sm font-medium text-gray-700">
+                <div className="border-t border-[color:var(--mj-line)] pt-3">
+                  <h3 className="m-0 mb-2 text-[14px] leading-5 font-bold tabular-nums">
                     Majetek ({roomItems.length})
                   </h3>
                   {roomItems.length === 0 ? (
-                    <p className="text-xs text-gray-500">Prázdná místnost.</p>
+                    <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">Prázdná místnost.</p>
                   ) : (
-                    <ul className="max-h-64 space-y-1 overflow-y-auto text-sm">
+                    <ul className="m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0 text-[14px] leading-5">
                       {roomItems.map((it) => (
                         <li
                           key={it.id}
@@ -1240,14 +1270,15 @@ export default function FloorPlanClient({
                             setDraggingItemId(it.id);
                           }}
                           onDragEnd={() => setDraggingItemId(null)}
-                          className={`rounded border px-2 py-1.5 ${
-                            canWrite ? "cursor-grab active:cursor-grabbing hover:bg-gray-50" : ""
-                          }`}
+                          className={cn(
+                            "rounded-[var(--mj-radius-md)] border border-[color:var(--mj-line)] px-2 py-1.5",
+                            canWrite && "cursor-grab hover:bg-[var(--mj-surface-sunken)] active:cursor-grabbing",
+                          )}
                         >
-                          <Link href={`/equipment/${it.id}`} className="font-medium text-red-700 hover:underline">
+                          <Link href={`/equipment/${it.id}`} className={cn(TEXT_LINK, "font-bold")}>
                             {it.name}
                           </Link>
-                          <p className="text-xs text-gray-500">
+                          <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
                             {it.asset_tag ?? "—"} · {it.status ?? "—"}
                           </p>
                         </li>
@@ -1255,31 +1286,31 @@ export default function FloorPlanClient({
                     </ul>
                   )}
                   {canWrite ? (
-                    <p className="mt-2 text-xs text-gray-500">
+                    <p className="m-0 mt-2 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
                       Přetáhněte položku na jinou místnost na plánu.
                     </p>
                   ) : null}
                 </div>
-              </div>
+              </section>
             ) : (
-              <div className="rounded-xl border bg-white p-4 text-sm text-gray-600 shadow-sm">
-                <p className="font-medium text-gray-900">{plan.name}</p>
-                <p className="mt-1">
+              <section className={cn(PANEL_BOX, "text-[14px] leading-5 text-[var(--mj-ink-muted)]")}>
+                <p className="m-0 font-bold text-[var(--mj-ink)]">{plan.name}</p>
+                <p className="m-0 mt-1">
                   {plan.floor_label}
                   {plan.building ? ` · ${plan.building}` : ""}
                 </p>
-                <p className="mt-3 text-xs text-gray-500">
+                <p className="m-0 mt-3 text-[12px] leading-4">
                   Klikněte na vybarvenou místnost pro detail a majetek.
                   {canAdmin ? " Tužkou nakreslíte novou místnost." : ""}
                 </p>
-                <ul className="mt-3 max-h-80 space-y-1 overflow-y-auto text-xs">
+                <ul className="m-0 mt-3 flex max-h-80 list-none flex-col gap-1 overflow-y-auto p-0 text-[12px] leading-4">
                   {plan.rooms
                     .filter((r) => r.polygon)
                     .map((r) => (
                       <li key={r.id}>
                         <button
                           type="button"
-                          className="text-left text-red-700 hover:underline"
+                          className={cn(TEXT_LINK, "cursor-pointer border-0 bg-transparent p-0 text-left")}
                           onClick={() => setSelectedRoomId(r.id)}
                         >
                           {r.code} – {r.name}
@@ -1290,7 +1321,7 @@ export default function FloorPlanClient({
                       </li>
                     ))}
                 </ul>
-              </div>
+              </section>
             )}
           </aside>
         </div>
