@@ -3,9 +3,20 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, Camera, CameraOff, CheckCheck, DoorOpen, Search, Send } from "lucide-react";
+import { Camera, CameraOff, CheckCheck, ChevronLeft, CircleAlert, DoorOpen, Search, Send } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { EQUIPMENT_MANUAL_CODE_HINT_WITH_ROOM } from "../../_components/EquipmentCodeBadge";
+import { DIALOG_TOUCH } from "../../_components/EquipmentDialog";
 import { QrCameraReader } from "../../_components/QrCameraReader";
+import {
+  TERRAIN_HINT,
+  TERRAIN_INPUT,
+  TERRAIN_LABEL,
+  TERRAIN_OUTLINE,
+  TERRAIN_PRIMARY,
+} from "../../_components/TerrainScreen";
+import { Button } from "../../_components/ui/Button";
+import { Input, Label } from "../../_components/ui/Field";
 import {
   fieldCounters,
   groupLinesByRoom,
@@ -29,7 +40,7 @@ import {
   SubmitDialog,
   type RoomSummary,
 } from "./FieldDialogs";
-import { FieldLineRow, LineRooms, StatusMessage, primaryButton, secondaryButton, type FieldMessage } from "./FieldUi";
+import { FieldLineRow, LineRooms, StatusMessage, TERRAIN_ROW_BUTTON, type FieldMessage } from "./FieldUi";
 import { RoomsPanel } from "./RoomsPanel";
 import { postInventoryAction, vibrate, type InventoryActionResult } from "./field-api";
 
@@ -112,6 +123,15 @@ function statusBanner(inventory: FieldInventoryInfo): FieldMessage | null {
  * Terénní obrazovka inventury skupiny (mobil): sken místnosti → očekávané položky s fotkou → sken
  * položek → Hotovo v místnosti; rozdíly s vysvětlením; odevzdání. Čtení dat dělá server (page.tsx),
  * změny jdou přes API a `router.refresh()`; mezitím se seznam upraví podle odpovědi.
+ *
+ * Vzhled (Task 14, artboard Inventura-teren): terénní jsou jen panely práce v místnostech (paleta B,
+ * `data-module-variant="teren"`, vždy světlé, akce modré, červená jen „Chybí“, cíle ≥ 44 px, vstupy 16 px):
+ * - horní panel inventury skenem (hlavička s proužkem značky, počítadla, hlášení, záložky, místnost, kamera,
+ *   ruční kód, Má tu být, Místnosti skupiny),
+ * - spodní lišta Hotovo v místnosti / Odevzdat… / Skenovat,
+ * - terénní dialogy (zjištěný počet, najít ručně, souhrn místnosti).
+ * Kancelářská část má běžné téma (následuje i tmavý režim): rozdíly (`DifferencesPanel`), inventura dokladem
+ * (`DocumentPanel`, celá obrazovka bez terénu), vysvětlení rozdílu (revize) a odevzdání.
  */
 export function InventoryFieldClient({
   inventory,
@@ -514,307 +534,378 @@ export function InventoryFieldClient({
   };
 
   const banner = statusBanner(inventory);
+  /** Inventura skenem = práce v místnostech (terén, paleta B); inventura dokladem je kancelářská (běžné téma). */
+  const terrain = !isDocument;
+  const openSubmit = () => {
+    setSubmitError("");
+    setSubmitBlockers([]);
+    setSubmitOpen(true);
+  };
   const lineActions = (line: FieldViewLine) => {
     if (readOnly) return null;
     if (line.status === "missing") {
       return (
-        <button
-          type="button"
-          className={secondaryButton}
+        <Button
+          size="lg"
+          className={TERRAIN_ROW_BUTTON}
           disabled={manualBusyId != null}
           onClick={() => void manualFound(line)}
         >
           {manualBusyId === line.id ? "Ukládám…" : line.isCounted ? "Zadat počet" : "Nalezeno ručně"}
-        </button>
+        </Button>
       );
     }
     if (line.isCounted) {
       return (
-        <button type="button" className={secondaryButton} onClick={() => openCount(line)}>
+        <Button size="lg" className={TERRAIN_ROW_BUTTON} onClick={() => openCount(line)}>
           {line.countedQty == null ? "Zadat počet" : "Změnit počet"}
-        </button>
+        </Button>
       );
     }
     return null;
   };
 
   return (
-    <div className="mx-auto max-w-lg space-y-4">
-      <div className="space-y-1">
-        <Link
-          href="/equipment/inventura"
-          className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+    <div className="mx-auto flex max-w-lg flex-col">
+      {/* Horní panel: u inventury skenem terén (vždy světlý), u inventury dokladem běžné téma. */}
+      <div data-module-variant={terrain ? "teren" : undefined} className="flex flex-col">
+        <header
+          className={cn(
+            "border-b bg-[var(--mj-surface-raised)]",
+            terrain ? "border-[color:var(--mj-ink)]" : "border-[color:var(--mj-line)]"
+          )}
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden />
-          Inventury
-        </Link>
-        <h1 className="text-xl font-bold break-words">Inventura: {inventory.categoryName}</h1>
-        {inventory.campaignName ? <p className="text-sm text-muted-foreground">{inventory.campaignName}</p> : null}
-        <p className="text-base">
-          Nalezeno{" "}
-          <strong>
-            {counters.found} / {counters.expected}
-          </strong>{" "}
-          · zbývá {counters.remaining}
-          {!isDocument && counters.roomsTotal > 0 ? ` · místností ${counters.roomsDone}/${counters.roomsTotal}` : ""}
-          {counters.extra > 0 ? ` · navíc ${counters.extra}` : ""}
-        </p>
-      </div>
-
-      {banner ? <StatusMessage message={banner} /> : null}
-      {!readOnly && inventory.returnedNote ? (
-        <StatusMessage message={{ tone: "warning", text: `Vráceno k doplnění: ${inventory.returnedNote}` }} />
-      ) : null}
-
-      <div ref={scanAreaRef} role="tablist" aria-label="Části inventury" className="grid scroll-mt-2 grid-cols-2 gap-2">
-        {(
-          [
-            ["rooms", isDocument ? "Položky" : "Místnosti"],
-            ["differences", `Rozdíly (${differences})`],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3 font-medium aria-selected:border-primary aria-selected:bg-secondary aria-selected:text-secondary-foreground"
-          >
-            {label}
-            {key === "differences" && unexplained + uncounted > 0 && !readOnly ? (
-              <AlertCircle
-                className="h-4 w-4 text-primary dark:text-destructive"
-                aria-label={uncounted > 0 ? "chybí vysvětlení nebo počet" : "chybí vysvětlení"}
-              />
-            ) : null}
-          </button>
-        ))}
-      </div>
-
-      {/* Stav nad kamerou — se zapnutou kamerou je vše pod ní na telefonu mimo obrazovku. */}
-      {status ? (
-        <StatusMessage message={status}>
-          {status.assignLineId != null && !readOnly ? (
-            <button
-              type="button"
-              className={secondaryButton}
-              disabled={assignBusyId != null}
-              onClick={() => void assignRoom(status.assignLineId!)}
+          {terrain ? <div aria-hidden="true" data-terrain-stripe="" className="h-1.5 bg-[var(--mj-primary)]" /> : null}
+          <div className="flex min-h-[52px] items-center px-2">
+            <Link
+              href="/equipment/inventura"
+              className="inline-flex min-h-11 items-center gap-1 rounded-[var(--mj-radius-md)] pr-2 pl-1 text-[15px] leading-5 font-bold text-[var(--mj-ink)] no-underline hover:bg-[var(--mj-surface-sunken)]"
             >
-              {assignBusyId === status.assignLineId ? "Zapisuji…" : "Zapsat místnost"}
-            </button>
+              <ChevronLeft size={22} strokeWidth={2.25} aria-hidden="true" />
+              Inventury
+            </Link>
+          </div>
+        </header>
+
+        <div className="flex flex-col gap-3 px-4 pt-3.5 pb-4">
+          <div className="flex flex-col gap-1">
+            <h1 className="m-0 text-[20px] leading-[26px] font-extrabold break-words text-[var(--mj-ink)]">
+              Inventura: {inventory.categoryName}
+            </h1>
+            {inventory.campaignName ? (
+              <p className="m-0 text-[14px] leading-[19px] text-[var(--mj-ink-muted)]">{inventory.campaignName}</p>
+            ) : null}
+            <p className="m-0 text-[15px] leading-5 tabular-nums text-[var(--mj-ink)]">
+              Nalezeno{" "}
+              <strong>
+                {counters.found} / {counters.expected}
+              </strong>{" "}
+              · zbývá {counters.remaining}
+              {!isDocument && counters.roomsTotal > 0 ? ` · místností ${counters.roomsDone}/${counters.roomsTotal}` : ""}
+              {counters.extra > 0 ? ` · navíc ${counters.extra}` : ""}
+            </p>
+          </div>
+
+          {banner ? <StatusMessage terrain={terrain} message={banner} /> : null}
+          {!readOnly && inventory.returnedNote ? (
+            <StatusMessage
+              terrain={terrain}
+              message={{ tone: "warning", text: `Vráceno k doplnění: ${inventory.returnedNote}` }}
+            />
           ) : null}
-        </StatusMessage>
-      ) : null}
 
-      {tab === "rooms" ? (
-        isDocument ? (
-          <DocumentPanel lines={lines} readOnly={readOnly} onVerify={verifyDocuments} />
-        ) : (
-          <div className="space-y-4">
-            {!readOnly ? (
-              <>
-                {openRoom ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-primary/40 bg-card p-3">
-                    <DoorOpen className="h-6 w-6 shrink-0" aria-hidden />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-muted-foreground">Otevřená místnost</p>
-                      <p className="font-semibold break-words">
-                        {openRoom.name}
-                        {openRoom.code ? <span className="font-normal text-muted-foreground"> ({openRoom.code})</span> : null}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {roomLines.length === 0 ? "Z vaší skupiny tu nic být nemá" : `Zbývá ${roomRemaining} z ${roomLines.length}`}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">
-                    Naskenujte QR kód místnosti — uvidíte, co tu z vaší skupiny má být. Opětovný sken místnosti ji
-                    uzavře.
-                  </p>
-                )}
-
-                {cameraOn ? (
-                  <QrCameraReader
-                    onCode={(code) => {
-                      if (busyRef.current) return false;
-                      void handleCode(code);
-                    }}
-                    paused={dialogOpen}
-                    onError={(text) => show({ tone: "error", text })}
+          <div
+            ref={scanAreaRef}
+            role="tablist"
+            aria-label="Části inventury"
+            className="flex scroll-mt-2 gap-6 border-b border-[color:var(--mj-line-strong)]"
+          >
+            {(
+              [
+                ["rooms", isDocument ? "Položky" : "Místnosti"],
+                ["differences", `Rozdíly (${differences})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className="-mb-px inline-flex min-h-12 cursor-pointer items-center gap-1.5 border-b-4 border-transparent bg-transparent px-1 text-[16px] leading-5 font-bold text-[var(--mj-ink-muted)] hover:text-[var(--mj-ink)] aria-selected:border-[color:var(--mj-action)] aria-selected:text-[var(--mj-ink)]"
+              >
+                {label}
+                {key === "differences" && unexplained + uncounted > 0 && !readOnly ? (
+                  <CircleAlert
+                    className="h-[18px] w-[18px] shrink-0 text-[var(--mj-warning)]"
+                    aria-label={uncounted > 0 ? "chybí vysvětlení nebo počet" : "chybí vysvětlení"}
                   />
                 ) : null}
+              </button>
+            ))}
+          </div>
 
-                <form
-                  className="space-y-1"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (busyRef.current) return;
-                    void handleCode(manual);
-                    setManual("");
-                  }}
+          {/* Stav nad kamerou — se zapnutou kamerou je vše pod ní na telefonu mimo obrazovku. */}
+          {status ? (
+            <StatusMessage terrain={terrain} message={status}>
+              {status.assignLineId != null && !readOnly ? (
+                <Button
+                  size={terrain ? "lg" : "md"}
+                  className={terrain ? TERRAIN_ROW_BUTTON : DIALOG_TOUCH}
+                  disabled={assignBusyId != null}
+                  onClick={() => void assignRoom(status.assignLineId!)}
                 >
-                  <label htmlFor="inv-manual" className="block text-sm font-medium">
-                    Ruční zadání kódu
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="inv-manual"
-                      className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 font-mono"
-                      value={manual}
-                      onChange={(e) => setManual(e.target.value)}
-                      autoComplete="off"
-                      autoCorrect="off"
-                      autoCapitalize="characters"
-                      spellCheck={false}
+                  {assignBusyId === status.assignLineId ? "Zapisuji…" : "Zapsat místnost"}
+                </Button>
+              ) : null}
+            </StatusMessage>
+          ) : null}
+
+          {tab === "rooms" && !isDocument ? (
+            <>
+              {!readOnly ? (
+                <>
+                  {openRoom ? (
+                    <div className="flex items-center gap-3 rounded-[var(--mj-radius-lg)] border-2 border-[color:var(--mj-ink)] bg-[var(--mj-surface-raised)] p-3">
+                      <DoorOpen className="h-7 w-7 shrink-0 text-[var(--mj-ink)]" aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <p className="m-0 text-[13px] leading-[18px] font-bold text-[var(--mj-ink-muted)]">Otevřená místnost</p>
+                        <p className="m-0 text-[18px] leading-6 font-black break-words text-[var(--mj-ink)]">
+                          {openRoom.name}
+                          {openRoom.code ? (
+                            <span className="font-normal text-[var(--mj-ink-muted)]"> ({openRoom.code})</span>
+                          ) : null}
+                        </p>
+                        <p className="m-0 text-[15px] leading-5 font-bold tabular-nums text-[var(--mj-ink)]">
+                          {roomLines.length === 0 ? "Z vaší skupiny tu nic být nemá" : `Zbývá ${roomRemaining} z ${roomLines.length}`}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p
+                      className={cn(
+                        TERRAIN_HINT,
+                        "rounded-[var(--mj-radius-lg)] border-2 border-[color:var(--mj-line-strong)] bg-[var(--mj-surface-raised)] p-3"
+                      )}
+                    >
+                      Naskenujte QR kód místnosti — uvidíte, co tu z vaší skupiny má být. Opětovný sken místnosti ji
+                      uzavře.
+                    </p>
+                  )}
+
+                  {cameraOn ? (
+                    <QrCameraReader
+                      onCode={(code) => {
+                        if (busyRef.current) return false;
+                        void handleCode(code);
+                      }}
+                      paused={dialogOpen}
+                      onError={(text) => show({ tone: "error", text })}
                     />
-                    <button type="submit" disabled={scanBusy} className={primaryButton}>
-                      {scanBusy ? "…" : "OK"}
-                    </button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{EQUIPMENT_MANUAL_CODE_HINT_WITH_ROOM}</p>
-                </form>
-                <button
-                  type="button"
-                  className={`${secondaryButton} w-full`}
-                  onClick={() => {
-                    setManualError("");
-                    setManualOpen(true);
-                  }}
-                >
-                  <Search className="h-4 w-4" aria-hidden />
-                  Najít ručně (položka bez štítku)
-                </button>
-              </>
-            ) : null}
+                  ) : null}
 
-            {openRoom && !readOnly ? (
-              <section aria-labelledby="inv-room-heading" className="space-y-2">
-                <h2 id="inv-room-heading" className="text-lg font-semibold">
-                  Má tu být ({roomLines.length})
-                </h2>
-                {roomLines.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Z vaší skupiny tu nic být nemá.</p>
-                ) : (
-                  <ul className="divide-y divide-border rounded-xl border border-border bg-card px-3">
-                    {roomLines.map((line) => (
-                      <FieldLineRow
-                        key={line.id}
-                        line={line}
-                        detail={<LineRooms line={line} />}
-                        actions={lineActions(line)}
+                  <form
+                    className="flex flex-col gap-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (busyRef.current) return;
+                      void handleCode(manual);
+                      setManual("");
+                    }}
+                  >
+                    <Label htmlFor="inv-manual" className={TERRAIN_LABEL}>
+                      Ruční zadání kódu
+                    </Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="inv-manual"
+                        className={cn(TERRAIN_INPUT, "min-w-0 flex-1 font-mono")}
+                        value={manual}
+                        onChange={(e) => setManual(e.target.value)}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
                       />
-                    ))}
-                  </ul>
-                )}
-                {foundHereFromElsewhere.length > 0 ? (
-                  <>
-                    <h3 className="pt-2 font-semibold">Nalezeno tu navíc ({foundHereFromElsewhere.length})</h3>
-                    <ul className="divide-y divide-border rounded-xl border border-border bg-card px-3">
-                      {foundHereFromElsewhere.map((line) => (
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="lg"
+                        disabled={scanBusy}
+                        className={cn("w-[72px] shrink-0 px-0", TERRAIN_PRIMARY)}
+                      >
+                        {scanBusy ? "…" : "OK"}
+                      </Button>
+                    </div>
+                    <p className={TERRAIN_HINT}>{EQUIPMENT_MANUAL_CODE_HINT_WITH_ROOM}</p>
+                  </form>
+                  <Button
+                    size="lg"
+                    className={cn("w-full", TERRAIN_OUTLINE)}
+                    onClick={() => {
+                      setManualError("");
+                      setManualOpen(true);
+                    }}
+                  >
+                    <Search className="h-[18px] w-[18px]" aria-hidden />
+                    Najít ručně (položka bez štítku)
+                  </Button>
+                </>
+              ) : null}
+
+              {openRoom && !readOnly ? (
+                <section aria-labelledby="inv-room-heading" className="flex flex-col">
+                  <h2
+                    id="inv-room-heading"
+                    className="m-0 mt-1.5 mb-1 text-[17px] leading-6 font-extrabold text-[var(--mj-ink)]"
+                  >
+                    Má tu být ({roomLines.length})
+                  </h2>
+                  {roomLines.length === 0 ? (
+                    <p className={TERRAIN_HINT}>Z vaší skupiny tu nic být nemá.</p>
+                  ) : (
+                    <ul className="m-0 list-none border-b border-[color:var(--mj-line-strong)] p-0">
+                      {roomLines.map((line) => (
                         <FieldLineRow
                           key={line.id}
+                          terrain
                           line={line}
-                          detail={<LineRooms line={line} />}
+                          detail={<LineRooms terrain line={line} />}
                           actions={lineActions(line)}
                         />
                       ))}
                     </ul>
-                  </>
-                ) : null}
+                  )}
+                  {foundHereFromElsewhere.length > 0 ? (
+                    <>
+                      <h3 className="m-0 mt-2.5 mb-1 text-[16px] leading-[22px] font-extrabold text-[var(--mj-ink)]">
+                        Nalezeno tu navíc ({foundHereFromElsewhere.length})
+                      </h3>
+                      <ul className="m-0 list-none border-b border-[color:var(--mj-line-strong)] p-0">
+                        {foundHereFromElsewhere.map((line) => (
+                          <FieldLineRow
+                            key={line.id}
+                            terrain
+                            line={line}
+                            detail={<LineRooms terrain line={line} />}
+                            actions={lineActions(line)}
+                          />
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </section>
+              ) : null}
+
+              <section aria-labelledby="inv-rooms-heading" className="flex flex-col gap-2">
+                <h2 id="inv-rooms-heading" className="m-0 mt-1.5 text-[17px] leading-6 font-extrabold text-[var(--mj-ink)]">
+                  Místnosti skupiny
+                </h2>
+                <RoomsPanel groups={groups} openRoomId={openRoom?.id ?? null} />
               </section>
-            ) : null}
-
-            <section aria-labelledby="inv-rooms-heading" className="space-y-2">
-              <h2 id="inv-rooms-heading" className="text-lg font-semibold">
-                Místnosti skupiny
-              </h2>
-              <RoomsPanel groups={groups} openRoomId={openRoom?.id ?? null} />
-            </section>
-          </div>
-        )
-      ) : (
-        <DifferencesPanel
-          lines={lines}
-          rooms={rooms}
-          readOnly={readOnly}
-          busyLineId={assignBusyId}
-          onExplain={(line) => {
-            setExplainError("");
-            setExplainLine(line);
-          }}
-          onAssignRoom={(line) => void assignRoom(line.id)}
-          onCount={openCount}
-        />
-      )}
-
-      {!readOnly ? (
-        <div className="sticky bottom-0 z-10 -mx-2 flex gap-2 border-t border-border bg-card p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          {!isDocument && openRoom && tab === "rooms" ? (
-            <button
-              type="button"
-              className={`${secondaryButton} flex-1`}
-              disabled={scanBusy}
-              onClick={() => void closeRoom()}
-            >
-              <CheckCheck className="h-5 w-5" aria-hidden />
-              Hotovo v místnosti
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`${isDocument ? primaryButton : secondaryButton} flex-1`}
-              onClick={() => {
-                setSubmitError("");
-                setSubmitBlockers([]);
-                setSubmitOpen(true);
-              }}
-            >
-              <Send className="h-5 w-5" aria-hidden />
-              Odevzdat…
-            </button>
-          )}
-          {!isDocument ? (
-            <button
-              type="button"
-              className={`${primaryButton} flex-1`}
-              aria-pressed={cameraOn}
-              onClick={() => {
-                if (!cameraOn) {
-                  setTab("rooms");
-                  // Stav a kamera pod záložkami — na telefonu je posunout na obrazovku.
-                  requestAnimationFrame(() => scanAreaRef.current?.scrollIntoView({ block: "start" }));
-                }
-                setCameraOn(!cameraOn);
-              }}
-            >
-              {cameraOn ? <CameraOff className="h-5 w-5" aria-hidden /> : <Camera className="h-5 w-5" aria-hidden />}
-              {cameraOn ? "Vypnout kameru" : "Skenovat"}
-            </button>
+            </>
           ) : null}
+        </div>
+      </div>
+
+      {/* Kancelářská část (běžné téma): inventura dokladem a rozdíly. */}
+      {tab === "rooms" && isDocument ? (
+        <div className="px-4 pb-4">
+          <DocumentPanel lines={lines} readOnly={readOnly} onVerify={verifyDocuments} />
+        </div>
+      ) : null}
+      {tab === "differences" ? (
+        <div className="px-4 pt-1 pb-4">
+          <DifferencesPanel
+            lines={lines}
+            rooms={rooms}
+            readOnly={readOnly}
+            busyLineId={assignBusyId}
+            onExplain={(line) => {
+              setExplainError("");
+              setExplainLine(line);
+            }}
+            onAssignRoom={(line) => void assignRoom(line.id)}
+            onCount={openCount}
+          />
         </div>
       ) : null}
 
-      <CountDialog
-        key={countLine ? `count-${countLine.id}` : "count-none"}
-        line={countLine}
-        busy={countBusy}
-        error={countError}
-        onSave={(value) => void saveCount(value)}
-        onCancel={() => setCountLine(null)}
-      />
-      <ManualFindDialog
-        open={manualOpen}
-        lines={lines}
-        openRoomName={openRoom?.name ?? null}
-        busyLineId={manualBusyId}
-        error={manualError}
-        onFound={(line) => void manualFound(line)}
-        onCancel={() => setManualOpen(false)}
-      />
-      <RoomSummaryDialog summary={roomSummary} onClose={() => setRoomSummary(null)} />
+      {!readOnly ? (
+        <div data-module-variant={terrain ? "teren" : undefined} className="sticky bottom-0 z-10">
+          <div
+            className={cn(
+              "flex gap-2.5 border-t bg-[var(--mj-surface-raised)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+              terrain ? "border-[color:var(--mj-ink)]" : "border-[color:var(--mj-line)]"
+            )}
+          >
+            {!isDocument && openRoom && tab === "rooms" ? (
+              <Button
+                size="lg"
+                className={cn("flex-[1.3] px-2.5", TERRAIN_OUTLINE)}
+                disabled={scanBusy}
+                onClick={() => void closeRoom()}
+              >
+                <CheckCheck className="h-5 w-5" aria-hidden />
+                Hotovo v místnosti
+              </Button>
+            ) : terrain ? (
+              <Button size="lg" className={cn("flex-[1.3] px-2.5", TERRAIN_OUTLINE)} onClick={openSubmit}>
+                <Send className="h-5 w-5" aria-hidden />
+                Odevzdat…
+              </Button>
+            ) : (
+              // Inventura dokladem: jediná červená hlavní akce obrazovky je „Ověřit dokladem“ v panelu.
+              <Button className={cn("flex-1", DIALOG_TOUCH)} onClick={openSubmit}>
+                <Send className="h-4 w-4" aria-hidden />
+                Odevzdat…
+              </Button>
+            )}
+            {!isDocument ? (
+              <Button
+                variant="primary"
+                size="lg"
+                className={cn("flex-1 px-2.5", TERRAIN_PRIMARY)}
+                aria-pressed={cameraOn}
+                onClick={() => {
+                  if (!cameraOn) {
+                    setTab("rooms");
+                    // Stav a kamera pod záložkami — na telefonu je posunout na obrazovku.
+                    requestAnimationFrame(() => scanAreaRef.current?.scrollIntoView({ block: "start" }));
+                  }
+                  setCameraOn(!cameraOn);
+                }}
+              >
+                {cameraOn ? <CameraOff className="h-5 w-5" aria-hidden /> : <Camera className="h-5 w-5" aria-hidden />}
+                {cameraOn ? "Vypnout kameru" : "Skenovat"}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Terénní dialogy práce v místnostech: vždy pod variantou terénu (světlé, 44px tlačítka, vstupy 16 px). */}
+      <div data-module-variant="teren">
+        <CountDialog
+          key={countLine ? `count-${countLine.id}` : "count-none"}
+          line={countLine}
+          busy={countBusy}
+          error={countError}
+          onSave={(value) => void saveCount(value)}
+          onCancel={() => setCountLine(null)}
+        />
+        <ManualFindDialog
+          open={manualOpen}
+          lines={lines}
+          openRoomName={openRoom?.name ?? null}
+          busyLineId={manualBusyId}
+          error={manualError}
+          onFound={(line) => void manualFound(line)}
+          onCancel={() => setManualOpen(false)}
+        />
+        <RoomSummaryDialog summary={roomSummary} onClose={() => setRoomSummary(null)} />
+      </div>
+      {/* Kancelářské dialogy (revize a odevzdání): běžné téma. */}
       <ExplainDialog
         key={explainLine ? `explain-${explainLine.id}` : "explain-none"}
         line={explainLine}

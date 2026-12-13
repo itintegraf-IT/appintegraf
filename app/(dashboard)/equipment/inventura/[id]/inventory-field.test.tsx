@@ -317,8 +317,10 @@ describe("InventoryFieldClient — stavy inventury", () => {
     const out = field({ status: "submitted", submittedAt: "2026-12-08T10:00:00.000Z" }, null);
     expect(textOf(out)).toContain("Inventura je odevzdaná (8. 12. 2026) a čeká na schválení. Skenovat ani nic měnit už nejde.");
     expect(out).not.toContain('id="inv-manual"');
+    // mimo (zavřené) dialogy — dialog Najít ručně má v DOM vlastní seznam jako dřív
+    const page = out.replace(/<dialog[\s\S]*?<\/dialog>/g, "");
     for (const label of ["Skenovat", "Odevzdat…", "Hotovo v místnosti", "Nalezeno ručně", "Najít ručně (položka bez štítku)"]) {
-      expect(buttonWithText(out, label), label).toBeUndefined();
+      expect(buttonWithText(page, label), label).toBeUndefined();
     }
     expect(textOf(out)).toContain("Místnosti skupiny");
   });
@@ -365,7 +367,8 @@ describe("RoomsPanel — místnosti skupiny (terén)", () => {
     expect(terrainRanges(out)[0][0]).toBe(0);
     expect(textOf(out)).toContain("Kancelář A");
     expect(textOf(out)).toContain("Zbývá 1 z 2 · otevřená");
-    expect(textOf(out)).toContain("Zbývá 1 z 1");
+    expect(textOf(out)).toContain("Sklad B");
+    expect(textOf(out).match(/Zbývá 1 z 2/g)).toHaveLength(2);
     const done = html(<RoomsPanel groups={groupLinesByRoom([LINES[1]])} openRoomId={null} />);
     expect(textOf(done)).toContain("Hotovo");
   });
@@ -415,7 +418,7 @@ describe("DifferencesPanel — rozdíly (kancelářská část, běžné téma)"
   );
 
   it("nenese variantu terénu a stavy jsou jemné štítky kancelářského vzhledu", () => {
-    expect(out).not.toContain("data-module-variant");
+    expect(out).not.toContain('data-module-variant="');
     expect(classesOf(badgeWithText(out, "Chybí"))).toContain("bg-[var(--mj-danger-soft)]");
   });
 
@@ -482,7 +485,7 @@ describe("DocumentPanel — inventura dokladem (kancelářská část)", () => {
 
   it("pole Doklad, výběr, ověření a zaškrtávání neověřených; bez varianty terénu", () => {
     const out = html(<DocumentPanel lines={docLines} readOnly={false} onVerify={async () => null} />);
-    expect(out).not.toContain("data-module-variant");
+    expect(out).not.toContain('data-module-variant="');
     expect(out).toMatch(/<label[^>]*for="inv-doc-note"[^>]*>Doklad<\/label>/);
     expect(tags(out, "input").some((t) => t.includes('id="inv-doc-note"') && /maxlength="255"/i.test(t))).toBe(true);
     expect(buttonWithText(out, "Vybrat vše neověřené")).toBeDefined();

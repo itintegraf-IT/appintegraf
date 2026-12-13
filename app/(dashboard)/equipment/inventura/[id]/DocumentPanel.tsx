@@ -1,15 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { AlertCircle, FileCheck2 } from "lucide-react";
+import { FileCheck2 } from "lucide-react";
 import type { FieldViewLine } from "@/lib/equipment/inventory-field-view";
-import { FieldLineRow, primaryButton, secondaryButton } from "./FieldUi";
+import { cn } from "@/lib/utils";
+import { DIALOG_TOUCH } from "../../_components/EquipmentDialog";
+import { CHOICE } from "../../_components/FormLayout";
+import { Button } from "../../_components/ui/Button";
+import { Input, Label } from "../../_components/ui/Field";
+import { FieldLineRow, InlineError } from "./FieldUi";
 
 const NOTE_MAX = 255;
 
 /**
  * Inventura dokladem (skupiny bez štítků — auta, budovy, software): místo kamery seznam se zaškrtnutím
  * a pole „Doklad“. Ověřené řádky ukazují doklad.
+ *
+ * Kancelářská část (běžné téma, prvky sady, variantu terénu nenese). „Ověřit dokladem“ je jediná červená
+ * hlavní akce obrazovky inventury dokladem; tlačítka mají na telefonu 44 px (`DIALOG_TOUCH`).
  */
 export function DocumentPanel({
   lines,
@@ -65,51 +73,51 @@ export function DocumentPanel({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {!readOnly ? (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-3">
-          <p className="text-sm text-muted-foreground">
+        <div className="flex flex-col gap-3 rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-4">
+          <p className="m-0 text-[14px] leading-5 text-[var(--mj-ink-muted)]">
             Skupina se inventarizuje podle dokladů. Zaškrtněte položky, které doklad ověřuje, a zapište doklad.
             Co ověřit nejde, vysvětlete v Rozdílech.
           </p>
-          <label htmlFor="inv-doc-note" className="block text-sm font-medium">
-            Doklad
-          </label>
-          <input
-            id="inv-doc-note"
-            value={note}
-            maxLength={NOTE_MAX}
-            onChange={(e) => setNote(e.target.value)}
-            aria-invalid={error?.field === "note" ? true : undefined}
-            className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
-            placeholder="např. technický průkaz, faktura 2026/123"
-          />
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="inv-doc-note">Doklad</Label>
+            <Input
+              id="inv-doc-note"
+              value={note}
+              maxLength={NOTE_MAX}
+              onChange={(e) => setNote(e.target.value)}
+              aria-invalid={error?.field === "note" ? true : undefined}
+              className="max-sm:h-11"
+              placeholder="např. technický průkaz, faktura 2026/123"
+            />
+          </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={secondaryButton}
+            <Button
+              className={DIALOG_TOUCH}
               disabled={unverified.length === 0}
               onClick={() =>
                 setSelected(selectedIds.length === unverified.length ? new Set() : new Set(unverified.map((l) => l.id)))
               }
             >
               {selectedIds.length === unverified.length && unverified.length > 0 ? "Zrušit výběr" : "Vybrat vše neověřené"}
-            </button>
-            <button type="button" className={primaryButton} disabled={busy} onClick={() => void submit()}>
-              <FileCheck2 className="h-5 w-5" aria-hidden />
+            </Button>
+            <Button
+              variant="primary"
+              className={DIALOG_TOUCH}
+              disabled={busy}
+              aria-busy={busy || undefined}
+              onClick={() => void submit()}
+            >
+              <FileCheck2 className="h-4 w-4" aria-hidden />
               {busy ? "Ukládám…" : `Ověřit dokladem (${selectedIds.length})`}
-            </button>
+            </Button>
           </div>
-          {error ? (
-            <p role="alert" className="flex items-start gap-2 text-sm font-medium text-primary dark:text-destructive">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              {error.error}
-            </p>
-          ) : null}
+          {error ? <InlineError text={error.error} /> : null}
         </div>
       ) : null}
 
-      <ul className="divide-y divide-border rounded-xl border border-border bg-card px-3">
+      <ul className="m-0 list-none divide-y divide-[color:var(--mj-line)] rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] px-4 py-0">
         {sorted.map((line) => {
           const selectable = !readOnly && line.status === "missing";
           return (
@@ -118,17 +126,17 @@ export function DocumentPanel({
               line={line}
               detail={
                 line.foundMethod === "document" && line.note ? (
-                  <p className="text-sm break-words">
-                    <span className="text-muted-foreground">Doklad:</span> {line.note}
+                  <p className="m-0 text-[13px] leading-[18px] break-words text-[var(--mj-ink)]">
+                    <span className="text-[var(--mj-ink-muted)]">Doklad:</span> {line.note}
                   </p>
                 ) : null
               }
               actions={
                 selectable ? (
-                  <label className="flex min-h-11 items-center gap-3 text-sm">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[14px] leading-5 text-[var(--mj-ink)] sm:min-h-9">
                     <input
                       type="checkbox"
-                      className="h-5 w-5"
+                      className={cn(CHOICE, "h-5 w-5")}
                       checked={selected.has(line.id)}
                       onChange={() => toggle(line.id)}
                     />

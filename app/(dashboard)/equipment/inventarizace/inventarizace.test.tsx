@@ -148,7 +148,9 @@ const GROUP: CampaignGroup = {
   differences: 2,
 };
 
-const CAMPAIGN = {
+type Campaign = Parameters<typeof CampaignClient>[0]["campaign"];
+
+const CAMPAIGN: Campaign = {
   id: 3,
   name: "Inventarizace 2026",
   asOfDate: "2026-12-31",
@@ -159,7 +161,7 @@ const CAMPAIGN = {
   notes: "Pozor na sklad.",
 };
 
-const detail = (over: Partial<typeof CAMPAIGN> = {}, groups: CampaignGroup[] = [GROUP], otherActive: { id: number; name: string } | null = null) =>
+const detail = (over: Partial<Campaign> = {}, groups: CampaignGroup[] = [GROUP], otherActive: { id: number; name: string } | null = null) =>
   html(<CampaignClient campaign={{ ...CAMPAIGN, ...over }} groups={groups} otherActive={otherActive} canAdminister />);
 
 describe("CampaignClient — detail inventarizace podle stavu", () => {
