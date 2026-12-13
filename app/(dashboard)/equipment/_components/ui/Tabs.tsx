@@ -44,7 +44,8 @@ export type TabsProps = {
   linkCurrent?: "page" | "true";
 };
 
-const itemKey = (item: TabItem, i: number) => item.href ?? item.value ?? `${item.label}-${i}`;
+/** Klíč položky: dvě záložky smí mít stejný `href` (Přehled na záložce Požadavky vede obě na `/equipment`). */
+export const itemKey = (item: TabItem, i: number) => `${item.href ?? item.value ?? item.label}-${i}`;
 
 function Count({ value }: { value: number }) {
   return (

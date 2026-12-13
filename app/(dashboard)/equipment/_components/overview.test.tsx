@@ -25,7 +25,7 @@ import { SKLADEM_HREF } from "./module-nav";
 import { equipmentListPath, legacyOverviewTiles, tilesOutsideNav } from "./overview-links";
 import { equipmentStatusTone, requestStatusTone } from "./status-tone";
 import { Segmented } from "./ui/Segmented";
-import { Tabs } from "./ui/Tabs";
+import { itemKey, Tabs } from "./ui/Tabs";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 
@@ -289,5 +289,18 @@ describe("EquipmentListClient: tabulka (Review Focus 5)", () => {
     expect(attrOf(a!, "title")).toBe(longName);
     expect(a).toMatch(/\btruncate\b/);
     expect(out).toContain("Filtry:");
+  });
+});
+
+describe("Tabs: dvě záložky se stejným href (Požadavky → zpět na Vybavení)", () => {
+  it("klíče položek jsou různé i při stejném href", () => {
+    const items = [
+      { href: "/equipment", label: "Vybavení", active: false },
+      { href: "/equipment", label: "Požadavky", active: true },
+    ];
+    const keys = items.map((item, i) => itemKey(item, i));
+    expect(new Set(keys).size).toBe(2);
+    const out = html(<Tabs ariaLabel="Majetek" linkCurrent="true" items={items} />);
+    expect(out.match(/<a /g)).toHaveLength(2);
   });
 });
