@@ -287,8 +287,12 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
               if (Number.isInteger(value) && value >= 1 && value <= perPage) setStart(value);
             }}
             className="w-24 tabular-nums"
+            aria-describedby="label-start-of"
           />
-          <span className="text-[var(--mj-ink-muted)]">z {perPage}</span>
+          {/* „z N“ patří k poli i pro čtečku (dřív bylo uvnitř <label>). */}
+          <span id="label-start-of" className="text-[var(--mj-ink-muted)]">
+            z {perPage}
+          </span>
         </div>
         {spec ? <SheetPicker spec={spec} start={start} count={ids.length} onPick={setStart} /> : null}
         <p className="m-0 flex items-start gap-2">
