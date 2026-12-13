@@ -2,7 +2,20 @@ import { auth } from "@/auth";
 import { hasModuleAccess } from "@/lib/auth-utils";
 import { prisma } from "@/lib/db";
 import Link from "next/link";
-import { Laptop, Plus, ClipboardList, UserCheck, DoorOpen, QrCode, ArrowRightLeft, ClipboardCheck, BarChart3, Map, Upload, Package } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  ArrowRightLeft,
+  BarChart3,
+  ClipboardCheck,
+  DoorOpen,
+  Map,
+  Package,
+  Plus,
+  QrCode,
+  Upload,
+  UserCheck,
+  type LucideIcon,
+} from "lucide-react";
 import { equipmentAgeFromRecord } from "@/lib/equipment-age";
 import {
   parseEquipmentListDir,
@@ -21,34 +34,30 @@ import {
 import { canAdministerEquipment, canManageRegister } from "@/lib/equipment/access";
 import { buildLabelMissingWhere } from "@/lib/equipment/label-filters";
 import type { Prisma } from "@prisma/client";
+import { equipmentListPath, tilesOutsideNav, type OverviewTileIcon } from "./_components/overview-links";
+import { equipmentStatusTone } from "./_components/status-tone";
+import { Badge } from "./_components/ui/Badge";
+import { ButtonLink } from "./_components/ui/Button";
+import { Segmented } from "./_components/ui/Segmented";
+import { Table, TBody, TD, TH, THead, TR } from "./_components/ui/Table";
+import { Tabs } from "./_components/ui/Tabs";
 
 const EQUIPMENT_LIST_TAKE = 2000;
 
-/** Zachová `tab`, `scope` a řazení při přepínání záložek. */
-function equipmentListPath(opts: {
-  tab?: "requests";
-  scope?: "all";
-  sort?: string;
-  dir?: string;
-  view?: string;
-  /** Bez místnosti (`room_id` null). */
-  unassigned?: boolean;
-  /** Bez aktivního držitele (skladem). */
-  noHolder?: boolean;
-  /** Bez potvrzeného štítku. */
-  labelMissing?: boolean;
-}) {
-  const q = new URLSearchParams();
-  if (opts.tab === "requests") q.set("tab", "requests");
-  if (opts.scope === "all") q.set("scope", "all");
-  if (opts.sort) q.set("sort", opts.sort);
-  if (opts.dir) q.set("dir", opts.dir);
-  if (opts.view) q.set("view", opts.view);
-  if (opts.unassigned) q.set("unassigned", "1");
-  if (opts.noHolder) q.set("no_holder", "1");
-  if (opts.labelMissing) q.set("label", "missing");
-  const s = q.toString();
-  return s ? `/equipment?${s}` : "/equipment";
+const TILE_ICONS: Record<OverviewTileIcon, LucideIcon> = {
+  rooms: DoorOpen,
+  plan: Map,
+  scan: QrCode,
+  presun: ArrowRightLeft,
+  inventura: ClipboardCheck,
+  prirazeni: UserCheck,
+  skladem: Package,
+  reporty: BarChart3,
+};
+
+/** Vysvětlivka pod rychlým filtrem (text beze změny). */
+function FilterHint({ children }: { children: ReactNode }) {
+  return <p className="m-0 max-w-[60rem] text-[14px] leading-5 text-[var(--mj-ink-muted)]">{children}</p>;
 }
 
 export default async function EquipmentPage({
@@ -219,136 +228,162 @@ export default async function EquipmentPage({
       })
     : [];
 
+  // R33: dlaždice z artboardu Main zmizely, cíle jsou v navigaci modulu. Zůstává jen ta, kterou
+  // navigace pro dané oprávnění neukazuje (Skladem pro správce evidence bez práv administrátora).
+  const fallbackTiles =
+    tab === "equipment" && equipmentRead
+      ? tilesOutsideNav({ registerManager, canAdmin: canAdminEquipment, canSeeRequests: equipmentRead })
+      : [];
+
   return (
-    <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
-            <Laptop className="h-7 w-7 text-red-600" />
-            Majetek
-          </h1>
-          <p className="mt-1 text-gray-600">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="m-0 text-[28px] leading-9 font-extrabold text-[var(--mj-ink)]">Majetek</h1>
+          <p className="m-0 text-[15px] leading-[22px] text-[var(--mj-ink-muted)]">
             {tab === "requests" ? "Požadavky na techniku" : "Evidence vybavení"}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {equipmentRead && (
-            <div className="flex rounded-lg border border-gray-200 bg-gray-50 p-1">
-              <Link
-                href={equipmentListPath({
-                  tab: onRequestsTab ? undefined : "requests",
-                  scope: scopeAll,
-                  sort: params.sort,
-                  dir: params.dir,
-                  view: params.view,
-                  unassigned,
-                  noHolder,
-                })}
-                className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-                  tab === "requests"
-                    ? "bg-white text-gray-900 shadow-sm"
-                    : "text-gray-600 hover:text-gray-900"
-                }`}
-              >
-                <ClipboardList className="h-4 w-4" />
-                Požadavky
-              </Link>
-              <Link
-                href={equipmentListPath({
-                  scope: scopeAll,
-                  sort: params.sort,
-                  dir: params.dir,
-                  view: params.view,
-                  unassigned,
-                  noHolder,
-                })}
-                className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-                  tab === "equipment"
-                    ? "bg-white text-gray-900 shadow-sm"
-                    : "text-gray-600 hover:text-gray-900"
-                }`}
-              >
-                <Laptop className="h-4 w-4" />
-                Vybavení
-              </Link>
-            </div>
-          )}
-          {registerManager && tab === "equipment" && (
-            <>
-              <Link
-                href={equipmentListPath({
-                  tab: onRequestsTab ? "requests" : undefined,
-                  scope: scope === "all" ? undefined : "all",
-                  unassigned: scope === "all" ? unassigned : false,
-                  noHolder: scope === "all" ? noHolder : false,
-                })}
-                className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              >
-                {scope === "all" ? "Moje vybavení" : "Všechno vybavení"}
-              </Link>
-              {canAdminEquipment ? (
-                <Link
-                  href="/equipment/import"
-                  className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                >
-                  <Upload className="h-4 w-4" />
-                  Import Excel
-                </Link>
-              ) : null}
-              <Link
-                href="/equipment/add"
-                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700"
-              >
-                <Plus className="h-4 w-4" />
-                Přidat vybavení
-              </Link>
-            </>
-          )}
-        </div>
+        {registerManager && tab === "equipment" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink
+              href={equipmentListPath({
+                tab: onRequestsTab ? "requests" : undefined,
+                scope: scope === "all" ? undefined : "all",
+                unassigned: scope === "all" ? unassigned : false,
+                noHolder: scope === "all" ? noHolder : false,
+              })}
+            >
+              {scope === "all" ? "Moje vybavení" : "Všechno vybavení"}
+            </ButtonLink>
+            {canAdminEquipment ? (
+              <ButtonLink href="/equipment/import">
+                <Upload className="h-4 w-4" aria-hidden />
+                Import Excel
+              </ButtonLink>
+            ) : null}
+            <ButtonLink href="/equipment/add" variant="primary">
+              <Plus className="h-4 w-4" aria-hidden />
+              Přidat vybavení
+            </ButtonLink>
+          </div>
+        ) : null}
       </div>
 
-      {tab === "equipment" && equipmentRead ? (
-        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {(
-            [
-              { href: "/equipment/rooms", icon: DoorOpen, label: "Místnosti", hint: "Umístění majetku" },
-              { href: "/equipment/plan", icon: Map, label: "Půdorys", hint: "Interaktivní plán" },
-              { href: "/equipment/scan", icon: QrCode, label: "Skenovat", hint: "QR a ruční kód" },
-              { href: "/equipment/presun", icon: ArrowRightLeft, label: "Přesun", hint: "Mezi místnostmi" },
-              { href: "/equipment/inventura", icon: ClipboardCheck, label: "Inventura", hint: "Kontrola stavu" },
-              { href: "/equipment/prirazeni", icon: UserCheck, label: "Přiřazení", hint: "Uživatelům" },
-              ...(registerManager
-                ? [
-                    {
-                      href: "/equipment?scope=all&no_holder=1",
-                      icon: Package,
-                      label: "Skladem",
-                      hint: "Nepřiřazené kusy",
-                    },
-                  ]
-                : []),
-              { href: "/equipment/reporty", icon: BarChart3, label: "Reporty", hint: "Přehledy" },
-            ] as {
-              href: string;
-              icon: typeof DoorOpen;
-              label: string;
-              hint: string;
-            }[]
-          ).map(({ href, icon: Icon, label, hint }) => (
-            <Link
-              key={href}
-              href={href}
-              className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-red-200 hover:bg-red-50/50"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-100 text-red-600">
-                <Icon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-gray-900">{label}</p>
-                <p className="text-xs text-gray-500">{hint}</p>
-              </div>
-            </Link>
-          ))}
+      {fallbackTiles.length > 0 ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {fallbackTiles.map(({ href, icon, label, hint }) => {
+            const Icon = TILE_ICONS[icon];
+            return (
+              <Link
+                key={href}
+                href={href}
+                className="flex items-center gap-3 rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-4 text-[var(--mj-ink)] no-underline hover:bg-[var(--mj-surface-sunken)]"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--mj-radius-md)] bg-[var(--mj-surface-sunken)]">
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[14px] leading-5 font-bold">{label}</span>
+                  <span className="block text-[12px] leading-4 text-[var(--mj-ink-muted)]">{hint}</span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {equipmentRead || (showAdminList && tab !== "requests") ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          {equipmentRead ? (
+            <Tabs
+              ariaLabel="Majetek"
+              linkCurrent="true"
+              items={[
+                {
+                  href: equipmentListPath({
+                    scope: scopeAll,
+                    sort: params.sort,
+                    dir: params.dir,
+                    view: params.view,
+                    unassigned,
+                    noHolder,
+                  }),
+                  label: "Vybavení",
+                  active: tab === "equipment",
+                },
+                {
+                  // Odkaz beze změny: na záložce Požadavky vede zpět na Vybavení (jako před redesignem).
+                  href: equipmentListPath({
+                    tab: onRequestsTab ? undefined : "requests",
+                    scope: scopeAll,
+                    sort: params.sort,
+                    dir: params.dir,
+                    view: params.view,
+                    unassigned,
+                    noHolder,
+                  }),
+                  label: "Požadavky",
+                  active: tab === "requests",
+                },
+              ]}
+            />
+          ) : (
+            <span />
+          )}
+          {showAdminList && tab !== "requests" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Segmented
+                ariaLabel="Rychlý filtr"
+                items={[
+                  {
+                    href: equipmentListPath({ scope: "all", sort: params.sort, dir: params.dir, view: params.view }),
+                    label: "Vše",
+                    active: !unassigned && !noHolder && !labelMissing,
+                  },
+                  {
+                    href: equipmentListPath({
+                      scope: "all",
+                      sort: params.sort,
+                      dir: params.dir,
+                      view: params.view,
+                      noHolder: true,
+                    }),
+                    label: "Nepřiřazené",
+                    active: noHolder,
+                  },
+                  {
+                    href: equipmentListPath({
+                      scope: "all",
+                      sort: params.sort,
+                      dir: params.dir,
+                      view: params.view,
+                      unassigned: true,
+                    }),
+                    label: "Bez místnosti",
+                    active: unassigned,
+                  },
+                  {
+                    href: equipmentListPath({
+                      scope: "all",
+                      sort: params.sort,
+                      dir: params.dir,
+                      view: params.view,
+                      labelMissing: true,
+                    }),
+                    label: "Bez štítku",
+                    active: labelMissing,
+                  },
+                ]}
+              />
+              {unassigned ? (
+                <ButtonLink href="/equipment/scan" size="sm">
+                  <QrCode className="h-4 w-4" aria-hidden />
+                  Spárovat s místností (sken)
+                </ButtonLink>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -356,97 +391,23 @@ export default async function EquipmentPage({
         <EquipmentRequestsTab />
       ) : showAdminList ? (
         <>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <Link
-              href={equipmentListPath({
-                scope: "all",
-                sort: params.sort,
-                dir: params.dir,
-                view: params.view,
-              })}
-              className={`rounded-full border px-3 py-1 text-sm ${
-                !unassigned && !noHolder && !labelMissing
-                  ? "border-red-200 bg-red-50 text-red-700"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              Vše
-            </Link>
-            <Link
-              href={equipmentListPath({
-                scope: "all",
-                sort: params.sort,
-                dir: params.dir,
-                view: params.view,
-                noHolder: true,
-              })}
-              className={`rounded-full border px-3 py-1 text-sm ${
-                noHolder
-                  ? "border-red-200 bg-red-50 text-red-700"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              Nepřiřazené
-            </Link>
-            <Link
-              href={equipmentListPath({
-                scope: "all",
-                sort: params.sort,
-                dir: params.dir,
-                view: params.view,
-                unassigned: true,
-              })}
-              className={`rounded-full border px-3 py-1 text-sm ${
-                unassigned
-                  ? "border-red-200 bg-red-50 text-red-700"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              Bez místnosti
-            </Link>
-            <Link
-              href={equipmentListPath({
-                scope: "all",
-                sort: params.sort,
-                dir: params.dir,
-                view: params.view,
-                labelMissing: true,
-              })}
-              className={`rounded-full border px-3 py-1 text-sm ${
-                labelMissing
-                  ? "border-red-200 bg-red-50 text-red-700"
-                  : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              Bez štítku
-            </Link>
-            {unassigned ? (
-              <Link
-                href="/equipment/scan"
-                className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-3 py-1 text-sm text-gray-700 hover:bg-gray-50"
-              >
-                <QrCode className="h-3.5 w-3.5" />
-                Spárovat s místností (sken)
-              </Link>
-            ) : null}
-          </div>
           {noHolder ? (
-            <p className="mb-3 text-sm text-gray-600">
+            <FilterHint>
               Položky skladem bez držitele. Vyberte je v tabulce a přiřaďte uživateli (hromadně nebo
               jednotlivě).
-            </p>
+            </FilterHint>
           ) : null}
           {labelMissing ? (
-            <p className="mb-3 text-sm text-gray-600">
+            <FilterHint>
               Položky, jejichž štítek ještě nikdo nepotvrdil jako vytištěný (skupiny bez štítků se nepočítají). Vyberte
               je a dejte Tisk štítků — PDF se seřadí po místnostech.
-            </p>
+            </FilterHint>
           ) : null}
           {unassigned ? (
-            <p className="mb-3 text-sm text-gray-600">
+            <FilterHint>
               Položky bez místnosti. Vyberte je v tabulce a umístěte, přiřaďte držiteli, nebo
               naskenujte nejdřív QR místnosti a potom QR majetku.
-            </p>
+            </FilterHint>
           ) : null}
           <EquipmentListClient
             rows={adminListRows}
@@ -460,87 +421,83 @@ export default async function EquipmentPage({
           />
         </>
       ) : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="border-b border-gray-200 bg-gray-50">
-                <tr>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Název</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Značka / Model</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Sériové č.</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Kategorie</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Zodpovědná osoba</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Status</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Nákup</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Cena</th>
-                  <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Stáří</th>
-                  <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">Akce</th>
-                </tr>
-              </thead>
-              <tbody>
-                {equipment.length === 0 ? (
-                  <tr>
-                    <td colSpan={10} className="px-4 py-8 text-center text-gray-500">
-                      Žádné vybavení
-                    </td>
-                  </tr>
-                ) : (
-                  (equipment as EquipmentRow[]).map((e) => {
-                    const age = equipmentAgeFromRecord(e.purchase_date, e.created_at);
-                    return (
-                      <tr key={e.id} className="border-b border-gray-100 hover:bg-gray-50">
-                        <td className="px-4 py-3 font-medium text-gray-900">{e.name}</td>
-                        <td className="px-4 py-3">
-                          {[e.brand, e.model].filter(Boolean).join(" / ") || "-"}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-sm">{e.serial_number ?? "-"}</td>
-                        <td className="px-4 py-3">{e.equipment_categories?.name ?? "-"}</td>
-                        <td className="px-4 py-3 text-sm">
-                          {e.equipment_categories?.users_responsible
-                            ? `${e.equipment_categories.users_responsible.last_name} ${e.equipment_categories.users_responsible.first_name}`.trim()
-                            : "—"}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-col gap-1">
-                            <span className="w-fit rounded bg-gray-100 px-2 py-0.5 text-sm">
-                              {e.status ?? "-"}
-                            </span>
-                            {scope === "all" &&
-                            (e.assigned_to_name || isEquipmentAssignedStatus(e.status)) ? (
-                              <span className="max-w-[14rem] text-xs leading-snug text-gray-600">
-                                <span className="text-gray-400">Uživatel: </span>
-                                {e.assigned_to_name ?? "—"}
-                              </span>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">{formatDate(e.purchase_date)}</td>
-                        <td className="px-4 py-3 font-medium">{formatEquipmentPrice(e.purchase_price)}</td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-col gap-0.5">
-                            <span className="text-sm text-gray-900">{age.text}</span>
-                            {age.source === "record" ? (
-                              <span className="text-xs text-gray-500">od zápisu (chybí nákup)</span>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <EquipmentTableActions
-                            equipmentId={e.id}
-                            assignmentId={e.assignment_id ?? null}
-                            canEdit={registerManager}
-                            canAssign={registerManager && scope === "all"}
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table dense aria-label="Moje vybavení">
+          <THead>
+            <TR>
+              <TH className="w-[24%] min-w-[14rem]">Název</TH>
+              <TH className="min-w-[9rem]">Značka / Model</TH>
+              <TH>Sériové č.</TH>
+              <TH>Kategorie</TH>
+              <TH>Zodpovědná osoba</TH>
+              <TH>Status</TH>
+              <TH numeric>Nákup</TH>
+              <TH numeric>Cena</TH>
+              <TH>Stáří</TH>
+              <TH className="text-right">Akce</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {equipment.length === 0 ? (
+              <TR>
+                <TD colSpan={10} className="py-8 text-center text-[var(--mj-ink-muted)]">
+                  Žádné vybavení
+                </TD>
+              </TR>
+            ) : (
+              (equipment as EquipmentRow[]).map((e) => {
+                const age = equipmentAgeFromRecord(e.purchase_date, e.created_at);
+                return (
+                  <TR key={e.id}>
+                    <TD truncate className="font-bold">
+                      {e.name}
+                    </TD>
+                    <TD truncate>{[e.brand, e.model].filter(Boolean).join(" / ") || "-"}</TD>
+                    <TD className="font-mono text-[13px] whitespace-nowrap">{e.serial_number ?? "-"}</TD>
+                    <TD>{e.equipment_categories?.name ?? "-"}</TD>
+                    <TD>
+                      {e.equipment_categories?.users_responsible
+                        ? `${e.equipment_categories.users_responsible.last_name} ${e.equipment_categories.users_responsible.first_name}`.trim()
+                        : "—"}
+                    </TD>
+                    <TD>
+                      <div className="flex flex-col items-start gap-0.5">
+                        <Badge tone={equipmentStatusTone(e.status)}>{e.status ?? "-"}</Badge>
+                        {scope === "all" && (e.assigned_to_name || isEquipmentAssignedStatus(e.status)) ? (
+                          <span className="max-w-[14rem] text-[12px] leading-4 text-[var(--mj-ink-muted)]">
+                            Uživatel: <span className="text-[var(--mj-ink)]">{e.assigned_to_name ?? "—"}</span>
+                          </span>
+                        ) : null}
+                      </div>
+                    </TD>
+                    <TD numeric className="whitespace-nowrap">
+                      {formatDate(e.purchase_date)}
+                    </TD>
+                    <TD numeric className="font-bold whitespace-nowrap">
+                      {formatEquipmentPrice(e.purchase_price)}
+                    </TD>
+                    <TD>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="whitespace-nowrap">{age.text}</span>
+                        {age.source === "record" ? (
+                          <span className="text-[12px] leading-4 text-[var(--mj-ink-muted)]">od zápisu (chybí nákup)</span>
+                        ) : null}
+                      </div>
+                    </TD>
+                    <TD>
+                      <EquipmentTableActions
+                        equipmentId={e.id}
+                        assignmentId={e.assignment_id ?? null}
+                        canEdit={registerManager}
+                        canAssign={registerManager && scope === "all"}
+                      />
+                    </TD>
+                  </TR>
+                );
+              })
+            )}
+          </TBody>
+        </Table>
       )}
-    </>
+    </div>
   );
 }

@@ -36,6 +36,12 @@ export type TabsProps = {
   ariaLabel: string;
   onSelect?: (value: string) => void;
   className?: string;
+  /**
+   * Hodnota `aria-current` aktivního odkazu (jen položky s `href`). Výchozí `"page"`; záložky uvnitř
+   * stránky (např. Vybavení / Požadavky na Přehledu) dají `"true"`, protože „page“ patří navigaci modulu
+   * a aktivní odkaz navigace se hledá jednoznačně (`nav a[aria-current="page"]`).
+   */
+  linkCurrent?: "page" | "true";
 };
 
 const itemKey = (item: TabItem, i: number) => item.href ?? item.value ?? `${item.label}-${i}`;
@@ -100,7 +106,7 @@ export function handleTablistKeyDown(event: TablistKeyEvent) {
   tabs[next].focus();
 }
 
-export function Tabs({ items, ariaLabel, onSelect, className }: TabsProps) {
+export function Tabs({ items, ariaLabel, onSelect, className, linkCurrent = "page" }: TabsProps) {
   const asLinks = items.some((item) => item.href !== undefined);
 
   if (asLinks) {
@@ -110,7 +116,7 @@ export function Tabs({ items, ariaLabel, onSelect, className }: TabsProps) {
           <Link
             key={itemKey(item, i)}
             href={item.href ?? "#"}
-            aria-current={item.active ? "page" : undefined}
+            aria-current={item.active ? linkCurrent : undefined}
             className={tabClasses(item.active)}
           >
             {item.label}
