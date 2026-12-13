@@ -455,6 +455,71 @@ test.describe("DateInput", () => {
   });
 });
 
+test.describe("Formulář: přilepená lišta akcí nezakryje pole s fokusem (WCAG 2.2, 2.4.11)", () => {
+  const ADD_URL = "/equipment/add";
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 600 });
+    await page.goto(ADD_URL);
+    await expect(page.locator("[data-form-actions]")).toBeVisible();
+  });
+
+  const bar = (page: Page) => page.locator("[data-form-actions]");
+
+  /** Posune stránku tak, aby pole `selector` leželo celé pod přilepenou lištou (výchozí stav pro test). */
+  const scrollUnderBar = (page: Page, selector: string) =>
+    page.evaluate((sel) => {
+      const el = document.querySelector<HTMLElement>(sel)!;
+      const actions = document.querySelector<HTMLElement>("[data-form-actions]")!;
+      const target = el.getBoundingClientRect();
+      const strip = actions.getBoundingClientRect();
+      // Spodní hrana pole 8 px nad spodní hranou lišty (lišta je přilepená ke spodku okna).
+      window.scrollBy(0, target.bottom - (strip.bottom - 8));
+    }, selector);
+
+  /** Pole leží celé nad horní hranou lišty. */
+  const expectAboveBar = async (page: Page, selector: string) => {
+    const box = await page.locator(selector).boundingBox();
+    const strip = await bar(page).boundingBox();
+    expect(box).not.toBeNull();
+    expect(strip).not.toBeNull();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(strip!.y);
+  };
+
+  /** Pole je pod lištou (kontrola, že test opravdu začíná ze zakrytého stavu). */
+  const expectUnderBar = async (page: Page, selector: string) => {
+    const box = await page.locator(selector).boundingBox();
+    const strip = await bar(page).boundingBox();
+    expect(box!.y + box!.height).toBeGreaterThan(strip!.y);
+  };
+
+  test("Tab na „Poznámky“ posune pole nad lištu", async ({ page }) => {
+    // Fokus na předchozí pole bez posunu stránky, pak „Poznámky“ schovat pod lištu a přejít na ně Tabem.
+    await page.locator("#eq-description").evaluate((node) => (node as HTMLElement).focus({ preventScroll: true }));
+    await scrollUnderBar(page, "#eq-notes");
+    await expectUnderBar(page, "#eq-notes");
+
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#eq-notes")).toBeFocused();
+    await expectAboveBar(page, "#eq-notes");
+  });
+
+  test("fokus z DateInput onInvalid (neplatná „Záruka do“ při odeslání) skončí nad lištou", async ({ page }) => {
+    const warranty = page.locator("#eq-warranty");
+    await warranty.fill("31.2.2026");
+    await page.keyboard.press("Tab");
+    await expect(warranty).toHaveAttribute("aria-invalid", "true");
+
+    await scrollUnderBar(page, "#eq-warranty");
+    await expectUnderBar(page, "#eq-warranty");
+    await bar(page).getByRole("button", { name: /^Zařadit/ }).click();
+
+    await expect(warranty).toBeFocused();
+    await expect(page).toHaveURL(/\/equipment\/add(\?|$)/);
+    await expectAboveBar(page, "#eq-warranty");
+  });
+});
+
 test.describe("Snímky", () => {
   /**
    * Snímkovací běh pro vizuální ověření redesignu (po každé vlně ho controller ukáže Vojtovi).
