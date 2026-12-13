@@ -878,6 +878,12 @@ test.describe("Snímky", () => {
 
     const vyfotit = async (page: Page, slug: string, tema: Tema, sirka: { width: number; height: number }) => {
       await page.setViewportSize(sirka);
+      // Lišta akcí formuláře (`FormActions`) je `sticky bottom-0`; ve snímku celé stránky by se vykreslila tam,
+      // kde byl spodek viewportu (uprostřed formuláře přes pole). Jen pro snímek ji dáme do toku na konec
+      // formuláře, jak ji uživatel uvidí po odrolování dolů. Styl platí jen na této stránce do další navigace;
+      // produktové CSS ani ostatní e2e testy (přilepená lišta, WCAG 2.4.11) se nemění. Před měřením výšky,
+      // protože lišta v toku stránku prodlouží.
+      await page.addStyleTag({ content: "[data-form-actions] { position: static !important; }" });
       await ustalit(page);
       const vyska = await page.evaluate(() =>
         Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0),
