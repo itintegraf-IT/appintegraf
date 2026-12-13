@@ -56,6 +56,14 @@ const REBUILT_FILES: Record<string, string[]> = {
     "plan/FloorPlanClient.tsx",
     "plan/assign-panel.ts",
   ],
+  "Task 12 — Terénní obrazovky (Sken, Přesun, /q)": [
+    "scan/page.tsx",
+    "presun/page.tsx",
+    "../q/[code]/page.tsx",
+    "_components/QrCameraReader.tsx",
+    "_components/MovementNotifyCheckbox.tsx",
+    "_components/TerrainScreen.tsx",
+  ],
 };
 
 describe("findForbiddenClasses", () => {

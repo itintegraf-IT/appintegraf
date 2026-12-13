@@ -534,3 +534,71 @@ describe("veřejná stránka požadavku — obal tématu (bez vlastního pozadí
     expect(src).not.toContain("data-module-surface");
   });
 });
+
+/**
+ * Task 12 — terénní obrazovky v paletě B (Sken, Přesun, /q/[code]).
+ *
+ * Terén je vždy světlý a hlavní akce je modrá. Hlídá se:
+ * - že stránky nesou variantu `data-module-variant="teren"` (a /q, mimo layout modulu, i obal a písma),
+ * - že tlačítko `primary` ze sady se v terénu vyhodnotí na `--mj-field-action` (#0054B3), ne na `--mj-primary`,
+ * - že terénní soubory nepoužívají třídy tokenů IGIS (`text-foreground`, `bg-card`, `border-border`…):
+ *   ty následují tmavý režim IGIS a v tmavém režimu by terén ztmavily.
+ */
+describe("terénní obrazovky (Task 12) — paleta B", () => {
+  const MODULE_DIR = path.join(THEME_DIR, "..");
+  const read = (rel: string) => readFileSync(path.join(MODULE_DIR, rel), "utf8");
+  const TERRAIN_PAGES = ["scan/page.tsx", "presun/page.tsx", "../q/[code]/page.tsx"];
+  /** Terénní stránky a komponenty, které se kreslí jen nebo hlavně v terénu. */
+  const TERRAIN_FILES = [
+    ...TERRAIN_PAGES,
+    "_components/QrCameraReader.tsx",
+    "_components/MovementNotifyCheckbox.tsx",
+    "_components/TerrainScreen.tsx",
+  ];
+  const rules = parseRules(readFileSync(CSS_PATH, "utf8"));
+  const terenRule = rules.find(
+    (r) => r.selectors.includes(TEREN) && declarations(r.body).has("--mj-surface"),
+  );
+
+  it.each(TERRAIN_PAGES)("%s nese variantu data-module-variant=\"teren\"", (rel) => {
+    expect(read(rel)).toContain('data-module-variant="teren"');
+  });
+
+  it("/q/[code] (mimo layout modulu) si přidá obal modulu, variantu terénu, CSS tématu a třídu písem", () => {
+    const src = read("../q/[code]/page.tsx");
+    expect(src).toMatch(/import\s+["']@\/app\/\(dashboard\)\/equipment\/_theme\/majetek-theme\.css["']/);
+    expect(src).toMatch(/import\s*\{\s*majetekFontClass\s*\}\s*from\s*["']@\/app\/\(dashboard\)\/equipment\/_theme\/fonts["']/);
+    // obal i varianta na stejném prvku (CSS má pro to selektor [data-module][data-module-variant])
+    const wrapper = src.match(/<div\s+data-module="majetek"\s+data-module-variant="teren"[^>]*>/);
+    expect(wrapper, 'chybí <div data-module="majetek" data-module-variant="teren" …>').not.toBeNull();
+    expect(wrapper![0]).toContain("majetekFontClass");
+  });
+
+  it("CSS terénu nastavuje --mj-field-action #0054B3", () => {
+    expect(terenRule).toBeDefined();
+    expect(declarations(terenRule!.body).get("--mj-field-action")?.toUpperCase()).toBe("#0054B3");
+  });
+
+  it("tlačítko primary se v terénu vyhodnotí na --mj-field-action (#0054B3), ne na --mj-primary", async () => {
+    const { buttonClasses } = await import("../_components/ui/Button");
+    const classes = buttonClasses({ variant: "primary", size: "lg" }).split(/\s+/);
+    const bg = classes.find((c) => c.startsWith("bg-["));
+    expect(bg, "primary: chybí třída pozadí").toBeDefined();
+    // první proměnná v pozadí tlačítka (náhrada za čárkou platí jen mimo obal modulu)
+    const used = bg!.match(/^bg-\[var\((--[\w-]+)/)?.[1];
+    expect(used).toBe("--mj-action");
+    const decl = declarations(terenRule!.body);
+    expect(decl.get(used!)).toBe("var(--mj-field-action)");
+    expect(decl.get("--mj-field-action")?.toUpperCase()).toBe("#0054B3");
+    expect(decl.get("--mj-field-action")?.toUpperCase()).not.toBe(decl.get("--mj-primary")?.toUpperCase());
+  });
+
+  it.each(TERRAIN_FILES)("%s nepoužívá třídy tokenů IGIS (tmavý režim by terén ztmavil)", (rel) => {
+    const code = read(rel)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+    const IGIS_TOKEN_CLASS =
+      /(?<![\w-])(?:[\w-]+:)*(?:bg|text|border|ring|divide|outline|fill|stroke|placeholder|accent)-(?:foreground|background|card|card-foreground|muted|muted-foreground|border|input|primary|primary-foreground|secondary|secondary-foreground|accent|accent-foreground|destructive|destructive-foreground|popover|popover-foreground)(?:\/\d{1,3})?(?![\w-])|var\(--(?:success|warning|foreground|background|primary|muted|card|border|destructive)\)|\(--(?:success|warning)\)/g;
+    expect(code.match(IGIS_TOKEN_CLASS) ?? []).toEqual([]);
+  });
+});
