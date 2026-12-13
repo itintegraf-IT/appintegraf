@@ -4,6 +4,7 @@ import path from "path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { assignPanelVariants } from "./assign-panel";
 import { PLAN_COLOR_INPUT_FALLBACK, PLAN_DRAFT_COLOR, PLAN_LABEL_COLOR } from "./canvas-colors";
 import FloorPlanClient from "./FloorPlanClient";
 
@@ -55,5 +56,33 @@ describe("plátno půdorysu beze změny", () => {
     expect(source.match(/stroke=\{PLAN_DRAFT_COLOR\}/g)).toHaveLength(2);
     expect(source.match(/fill=\{PLAN_DRAFT_COLOR\}/g)).toHaveLength(2);
     expect(source.match(/PLAN_COLOR_INPUT_FALLBACK\}/g)).toHaveLength(2);
+  });
+});
+
+describe("panel přiřazení obkreslené oblasti — jediná primární akce", () => {
+  const primaries = (variants: string[]) => variants.filter((v) => v === "primary").length;
+
+  it("nahrazení tvaru vybrané místnosti: primární je Uložit jako nový tvar, Vytvořit / Přiřadit sekundární", () => {
+    const v = assignPanelVariants(true);
+    expect(v.replace).toBe("primary");
+    // Záložky se vylučují: vidět je „Uložit jako nový tvar“ + buď Vytvořit, nebo Přiřadit.
+    expect(primaries([v.replace, v.create])).toBe(1);
+    expect(primaries([v.replace, v.link])).toBe(1);
+  });
+
+  it("bez vybrané místnosti (tlačítko nahrazení není vidět): primární je odeslání aktivní záložky", () => {
+    const v = assignPanelVariants(false);
+    expect(v.create).toBe("primary");
+    expect(v.link).toBe("primary");
+    expect(primaries([v.create])).toBe(1);
+    expect(primaries([v.link])).toBe(1);
+  });
+
+  it("FloorPlanClient bere varianty všech tří tlačítek z assignPanelVariants podle vybrané místnosti", () => {
+    const source = readFileSync(path.join(__dirname, "FloorPlanClient.tsx"), "utf8");
+    expect(source).toContain("assignPanelVariants(Boolean(selectedRoomId && selectedRoom))");
+    expect(source).toMatch(/variant=\{assignVariants\.replace\}[\s\S]*?replacePolygon\(\)/);
+    expect(source).toMatch(/variant=\{assignVariants\.create\}[\s\S]*?saveNewRoom\(\)/);
+    expect(source).toMatch(/variant=\{assignVariants\.link\}[\s\S]*?linkExistingRoom\(\)/);
   });
 });

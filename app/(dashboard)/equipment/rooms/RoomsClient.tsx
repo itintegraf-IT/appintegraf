@@ -391,19 +391,7 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
                       </TD>
                     ) : null}
                     <TD className="font-mono text-[13px] whitespace-nowrap">{r.code}</TD>
-                    <TD truncate title={r.name}>
-                      <Link
-                        href={`/equipment/rooms/${r.id}`}
-                        className="font-bold text-[var(--mj-ink)] no-underline hover:underline"
-                      >
-                        {r.name}
-                      </Link>
-                      {!active ? (
-                        <Badge tone="neutral" className="ml-2 align-middle">
-                          neaktivní
-                        </Badge>
-                      ) : null}
-                    </TD>
+                    <RoomNameCell id={r.id} name={r.name} active={active} />
                     <TD>{r.building ?? "—"}</TD>
                     <TD numeric>{itemCount}</TD>
                     <TD className="whitespace-nowrap">
@@ -457,5 +445,30 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
         }}
       />
     </div>
+  );
+}
+
+/**
+ * Buňka Název v seznamu místností: odkaz na detail, u neaktivní místnosti štítek „neaktivní“.
+ * Zkracuje se jen název (`truncate`, plný název v `title` buňky); štítek má `shrink-0`, takže zůstane
+ * vidět i u dlouhého názvu. `max-w-0` nechá šířku sloupce na ostatních sloupcích (jako `TD truncate`).
+ */
+export function RoomNameCell({ id, name, active }: { id: number; name: string; active: boolean }) {
+  return (
+    <TD title={name} className="max-w-0">
+      <div className="flex min-w-0 items-center gap-2">
+        <Link
+          href={`/equipment/rooms/${id}`}
+          className="min-w-0 truncate font-bold text-[var(--mj-ink)] no-underline hover:underline"
+        >
+          {name}
+        </Link>
+        {!active ? (
+          <Badge tone="neutral" className="shrink-0">
+            neaktivní
+          </Badge>
+        ) : null}
+      </div>
+    </TD>
   );
 }

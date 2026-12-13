@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
 import { RoomDetailView, type RoomDetail } from "./[id]/RoomDetailView";
 import RoomDetailPage from "./[id]/page";
 import { RoomRowActions } from "./RoomRowActions";
-import RoomsClient from "./RoomsClient";
+import RoomsClient, { RoomNameCell } from "./RoomsClient";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 
@@ -99,6 +99,36 @@ describe("seznam místností (RoomsClient)", () => {
     const headers = [...out.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)].map(([, inner]) => inner.replace(/<[^>]+>/g, "").trim());
     expect(headers).toEqual(["", "Kód", "Název", "Budova", "Položek", "Štítek", "Akce"]);
     expect(out).toMatch(/<th[^>]*class="[^"]*text-right tabular-nums[^"]*"[^>]*>Položek<\/th>/);
+  });
+});
+
+describe("buňka Název (RoomNameCell)", () => {
+  const LONG = "Velmi dlouhý název místnosti ".repeat(5).trim();
+  const cell = (active: boolean) =>
+    html(
+      <table>
+        <tbody>
+          <tr>
+            <RoomNameCell id={7} name={LONG} active={active} />
+          </tr>
+        </tbody>
+      </table>,
+    );
+
+  it("zkracuje se jen odkaz s názvem, buňka sama ne; plný název v title buňky", () => {
+    const out = cell(true);
+    const td = /<td\b[^>]*>/.exec(out)?.[0] ?? "";
+    expect(td).toContain(`title="${LONG}"`);
+    expect(td).toContain("max-w-0");
+    expect(td).not.toMatch(/class="[^"]*\btruncate\b/);
+    expect(out).toMatch(/<a[^>]*class="[^"]*\btruncate\b[^"]*"[^>]*href="\/equipment\/rooms\/7"/);
+    expect(out).not.toContain("neaktivní");
+  });
+
+  it("neaktivní místnost: štítek „neaktivní“ mimo zkracovaný odkaz a se shrink-0 (vidět i u dlouhého názvu)", () => {
+    const out = cell(false);
+    expect(out).toMatch(/<\/a><span[^>]*class="[^"]*\bshrink-0\b[^"]*"[^>]*>[\s\S]*?neaktivní/);
+    expect(out).toMatch(/<div class="flex min-w-0 items-center gap-2">/);
   });
 });
 

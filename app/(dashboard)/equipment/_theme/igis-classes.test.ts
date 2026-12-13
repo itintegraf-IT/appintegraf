@@ -54,6 +54,7 @@ const REBUILT_FILES: Record<string, string[]> = {
     "rooms/[id]/RoomDetailView.tsx",
     "plan/page.tsx",
     "plan/FloorPlanClient.tsx",
+    "plan/assign-panel.ts",
   ],
 };
 

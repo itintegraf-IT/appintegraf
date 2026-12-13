@@ -31,6 +31,7 @@ import { Card } from "../_components/ui/Card";
 import { Field, Input } from "../_components/ui/Field";
 import { Segmented, segmentClasses } from "../_components/ui/Segmented";
 import { Select } from "../_components/ui/Select";
+import { assignPanelVariants } from "./assign-panel";
 import { PLAN_COLOR_INPUT_FALLBACK, PLAN_DRAFT_COLOR, PLAN_LABEL_COLOR } from "./canvas-colors";
 
 type PlanSummary = {
@@ -677,6 +678,9 @@ export default function FloorPlanClient({
     setSelectedRoomId(room.id);
   };
 
+  /** Jediná primární akce panelu přiřazení: při nahrazení tvaru vybrané místnosti je to „Uložit jako nový tvar“. */
+  const assignVariants = assignPanelVariants(Boolean(selectedRoomId && selectedRoom));
+
   const polyToSvg = (poly: PlanPoint[]) =>
     poly.map((p) => `${p.x * imgNatural.w},${p.y * imgNatural.h}`).join(" ");
 
@@ -1089,7 +1093,12 @@ export default function FloorPlanClient({
                   </p>
 
                   {selectedRoomId && selectedRoom ? (
-                    <Button className="w-full" disabled={saving} onClick={() => void replacePolygon()}>
+                    <Button
+                      variant={assignVariants.replace}
+                      className="w-full"
+                      disabled={saving}
+                      onClick={() => void replacePolygon()}
+                    >
                       Uložit jako nový tvar „{selectedRoom.code}“
                     </Button>
                   ) : null}
@@ -1132,7 +1141,7 @@ export default function FloorPlanClient({
                         />
                       </Field>
                       <Button
-                        variant="primary"
+                        variant={assignVariants.create}
                         className="w-full"
                         disabled={saving}
                         onClick={() => void saveNewRoom()}
@@ -1176,7 +1185,7 @@ export default function FloorPlanClient({
                         />
                       </Field>
                       <Button
-                        variant="primary"
+                        variant={assignVariants.link}
                         className="w-full"
                         disabled={saving || !linkRoomId}
                         onClick={() => void linkExistingRoom()}
