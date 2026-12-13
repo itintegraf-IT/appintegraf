@@ -314,11 +314,11 @@ export function EquipmentListClient({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="název, inv. číslo, S/N…"
-            className="h-8 pl-8 text-[14px] leading-5"
+            className="pl-8 text-[14px] leading-5"
           />
         </label>
         <span className="flex-1" />
-        <ButtonLink href="/equipment/scan" size="sm">
+        <ButtonLink href="/equipment/scan">
           <QrCode className="h-4 w-4" aria-hidden />
           {unassigned ? "Spárovat s místností" : "Skenovat a spárovat"}
         </ButtonLink>
@@ -346,7 +346,6 @@ export function EquipmentListClient({
           </div>
         </div>
         <Button
-          size="sm"
           onClick={() => navigate(sort, dir === "asc" ? "desc" : "asc", view)}
           title={dir === "asc" ? "Vzestupně" : "Sestupně"}
         >
@@ -370,21 +369,6 @@ export function EquipmentListClient({
               <input type="checkbox" checked={allSelected} onChange={toggleAll} className={CHECKBOX} />
               Vybrat vše
             </label>
-            <p className="m-0 text-[13px] leading-[18px] tabular-nums text-[var(--mj-ink-muted)]">
-              Položek vybavení: <strong className="text-[var(--mj-ink)]">{rows.length}</strong>
-              {filtersActive ? (
-                <>
-                  {" "}
-                  · zobrazeno <strong className="text-[var(--mj-ink)]">{filteredRows.length}</strong>
-                </>
-              ) : null}
-              {visibleSelected.length > 0 ? (
-                <>
-                  {" "}
-                  · vybráno <strong className="text-[var(--mj-ink)]">{visibleSelected.length}</strong>
-                </>
-              ) : null}
-            </p>
             <span className="flex-1" />
             <div className="flex flex-wrap items-center gap-2">
               <div className="w-56">
@@ -397,7 +381,6 @@ export function EquipmentListClient({
                 />
               </div>
               <Button
-                size="sm"
                 disabled={visibleSelected.length === 0 || !toRoom || busy != null}
                 onClick={() => void placeToRoom()}
               >
@@ -417,7 +400,6 @@ export function EquipmentListClient({
                   />
                 </div>
                 <Button
-                  size="sm"
                   disabled={visibleSelected.length === 0 || !toUser || busy != null}
                   onClick={() => void assignHolder()}
                 >
@@ -427,7 +409,6 @@ export function EquipmentListClient({
               </div>
             ) : null}
             <Button
-              size="sm"
               disabled={visibleSelected.length === 0 || busy != null}
               onClick={() => setLabelIds(visibleSelected)}
             >
@@ -539,7 +520,8 @@ export function EquipmentListClient({
       ) : (
         <Table dense aria-label="Vybavení">
           <THead>
-            <TR>
+            {/* Hlavičky se sloupcovými filtry jsou vyšší: popisky všech sloupců zarovnané nahoru. */}
+            <TR className="[&>th]:align-top">
               <TH className="w-10">
                 <input
                   type="checkbox"
@@ -553,7 +535,7 @@ export function EquipmentListClient({
               <TH>Inv. číslo</TH>
               <TH className="min-w-[9rem]">Značka / Model</TH>
               <TH>Sériové č.</TH>
-              <TH className="align-top">
+              <TH>
                 <div className="flex flex-col gap-1.5">
                   <span>Kategorie</span>
                   <EquipmentFilterCombobox
@@ -564,7 +546,7 @@ export function EquipmentListClient({
                   />
                 </div>
               </TH>
-              <TH className="align-top">
+              <TH>
                 <div className="flex flex-col gap-1.5">
                   <span>Zodpovědná osoba</span>
                   <EquipmentFilterCombobox
@@ -579,7 +561,7 @@ export function EquipmentListClient({
               <TH numeric>Nákup</TH>
               <TH numeric>Cena</TH>
               <TH>Stáří</TH>
-              <TH numeric>Akce</TH>
+              <TH className="text-right">Akce</TH>
             </TR>
           </THead>
           <TBody>
@@ -596,13 +578,8 @@ export function EquipmentListClient({
                       className={CHECKBOX}
                     />
                   </TD>
-                  <TD truncate>
-                    <Link
-                      href={`/equipment/${row.id}`}
-                      className="font-bold text-[var(--mj-ink)] no-underline hover:underline"
-                    >
-                      {row.name}
-                    </Link>
+                  <TD truncate title={row.name} className="font-bold">
+                    {row.name}
                     {row.quantity != null && row.quantity > 1 ? (
                       <span className="ml-2 text-[12px] font-normal tabular-nums text-[var(--mj-ink-muted)]">
                         Ks: {row.quantity}
@@ -653,6 +630,21 @@ export function EquipmentListClient({
           </TBody>
         </Table>
       )}
+      <p className="m-0 text-[13px] leading-[18px] tabular-nums text-[var(--mj-ink-muted)]">
+        Položek vybavení: <strong className="text-[var(--mj-ink)]">{rows.length}</strong>
+        {filtersActive ? (
+          <>
+            {" "}
+            · zobrazeno <strong className="text-[var(--mj-ink)]">{filteredRows.length}</strong>
+          </>
+        ) : null}
+        {visibleSelected.length > 0 ? (
+          <>
+            {" "}
+            · vybráno <strong className="text-[var(--mj-ink)]">{visibleSelected.length}</strong>
+          </>
+        ) : null}
+      </p>
       <LabelPrintDialog
         open={labelIds != null}
         kind="item"
