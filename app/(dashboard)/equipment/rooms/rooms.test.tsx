@@ -196,7 +196,7 @@ describe("detail místnosti (RoomDetailView)", () => {
     expect(out).toContain("RM-R01");
     expect(out).toContain("/api/equipment/qr?code=RM-R01&amp;type=rm");
     expect(out).toContain("Tento kód zadejte ručně při skenování, pokud nelze naskenovat QR.");
-    for (const label of ["Budova", "Patro", "Položek"]) expect(out).toContain(`>${label}</dt>`);
+    for (const label of ["Kód", "Budova", "Patro", "Položek"]) expect(out).toContain(`>${label}</dt>`);
   });
 
   it("tabulka majetku: odkazy na karty položek, inv. č. nebo pomlčka, skupina, zaškrtávátko s názvem", () => {

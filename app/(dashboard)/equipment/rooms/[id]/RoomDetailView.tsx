@@ -71,7 +71,7 @@ export function RoomDetailView({
   const items = room.items ?? [];
 
   const infoRows: KeyValueRow[] = [
-    { label: "Kód místnosti", value: <span className="font-mono">{room.code}</span> },
+    { label: "Kód", value: <span className="font-mono">{room.code}</span> },
     { label: "Budova", value: room.building ?? "—" },
     { label: "Patro", value: room.floor ?? "—" },
     { label: "Položek", value: items.length },
