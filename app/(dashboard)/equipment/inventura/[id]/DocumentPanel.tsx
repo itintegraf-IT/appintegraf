@@ -106,7 +106,6 @@ export function DocumentPanel({
               variant="primary"
               className={DIALOG_TOUCH}
               disabled={busy}
-              aria-busy={busy || undefined}
               onClick={() => void submit()}
             >
               <FileCheck2 className="h-4 w-4" aria-hidden />

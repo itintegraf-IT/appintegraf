@@ -3,13 +3,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Circle, Info, XCircle } from "lucide-react";
+import { ArrowLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   EQUIPMENT_MANUAL_CODE_HINT,
   EQUIPMENT_MANUAL_CODE_PLACEHOLDER,
 } from "../_components/EquipmentCodeBadge";
-import { EquipmentDialog } from "../_components/EquipmentDialog";
+import { DIALOG_TOUCH, EquipmentDialog } from "../_components/EquipmentDialog";
+import { Alert, type AlertTone } from "../_components/ui/Alert";
+import { Badge } from "../_components/ui/Badge";
+import { Button, ButtonLink } from "../_components/ui/Button";
+import { Field, Input, Label } from "../_components/ui/Field";
 import { Select } from "../_components/ui/Select";
+import { TBody, TD, TH, THead, TR, Table } from "../_components/ui/Table";
+import { InlineError } from "./[id]/FieldUi";
 import { fieldFetch, fieldFetchErrorMessage } from "@/lib/equipment/field-fetch";
 import { summarizeInventoryLines } from "@/lib/equipment/inventory-rules";
 import {
@@ -48,15 +55,17 @@ type Detail = { id: number; name: string; status: string; lines: Line[] };
 type Feedback = { tone: "success" | "error" | "info"; text: string } | null;
 
 const LOAD_ERROR = "Inventuru se nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.";
-const errorTextClass = "flex items-start gap-2 text-sm font-medium text-primary dark:text-destructive";
 
-function ToneIcon({ tone }: { tone: StatusTone }) {
-  const cls = "h-4 w-4 shrink-0";
-  if (tone === "success") return <CheckCircle2 className={`${cls} text-(--success)`} aria-hidden />;
-  if (tone === "danger") return <XCircle className={`${cls} text-primary dark:text-destructive`} aria-hidden />;
-  if (tone === "warning") return <AlertTriangle className={cls} aria-hidden />;
-  return <Circle className={`${cls} text-muted-foreground`} aria-hidden />;
-}
+/*
+ * Vzhled (Task 14, vzor Main): hlavička stránky, karty s linkou (`--mj-line`, rohy 8 px), stavy jako štítky
+ * sady, hlášení `Alert`, tabulka sady. Jediná červená hlavní akce je Spustit inventuru; tlačítka mají na
+ * telefonu 44 px (`DIALOG_TOUCH`), od šířky sm velikost sady.
+ */
+const HEADING = "m-0 [font-family:var(--mj-font-heading)] text-[17px] leading-6 font-bold lining-nums text-[var(--mj-ink)]";
+const MUTED = "m-0 text-[14px] leading-5 text-[var(--mj-ink-muted)]";
+const LIST =
+  "m-0 list-none divide-y divide-[color:var(--mj-line)] overflow-hidden rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-0";
+const FEEDBACK_TONE: Record<NonNullable<Feedback>["tone"], AlertTone> = { success: "success", error: "danger", info: "info" };
 
 type Props = {
   /** Smí založit inventuru místnosti (správa evidence). */
@@ -267,46 +276,48 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
   const shown = detail && detail.id === activeId ? detail : null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Inventura</h1>
-          <p className="text-muted-foreground">Seznam položek místnosti nebo skupiny — každou naskenujte.</p>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="m-0 text-[28px] leading-9 font-extrabold text-[var(--mj-ink)]">Inventura</h1>
+          <p className="m-0 text-[15px] leading-[22px] text-[var(--mj-ink-muted)]">
+            Seznam položek místnosti nebo skupiny — každou naskenujte.
+          </p>
         </div>
-        <Link href="/equipment" className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm hover:bg-muted">
+        <ButtonLink href="/equipment" className={DIALOG_TOUCH}>
+          <ArrowLeft className="h-4 w-4" aria-hidden />
           Zpět
-        </Link>
+        </ButtonLink>
       </div>
 
       {campaignInventories.length > 0 ? (
-        <section aria-labelledby="inv-mine-heading" className="space-y-2">
-          <h2 id="inv-mine-heading" className="text-lg font-semibold">
+        <section aria-labelledby="inv-mine-heading" className="flex flex-col gap-2">
+          <h2 id="inv-mine-heading" className={HEADING}>
             Moje inventury
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className={MUTED}>
             Inventury skupin z probíhající inventarizace — skenování po místnostech, rozdíly a odevzdání.
           </p>
-          <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          <ul className={LIST}>
             {campaignInventories.map((inv) => (
               <li key={inv.id}>
                 <Link
                   href={`/equipment/inventura/${inv.id}`}
-                  className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-muted"
+                  className="flex min-h-14 items-center gap-3 px-4 py-2.5 text-[var(--mj-ink)] no-underline hover:bg-[var(--mj-surface)]"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium break-words">{inv.categoryName}</span>
-                    <span className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5">
-                        <ToneIcon tone={campaignStatusTone(inv.status)} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="block text-[14px] leading-5 font-bold break-words">{inv.categoryName}</span>
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-[18px] text-[var(--mj-ink-muted)]">
+                      <Badge tone={campaignStatusTone(inv.status)}>
                         {INVENTORY_STATUS_LABELS[inv.status] ?? "Neznámý stav"}
-                      </span>
-                      <span>
+                      </Badge>
+                      <span className="tabular-nums">
                         Nalezeno {inv.found} / {inv.expected}
                       </span>
                       {inv.campaignName ? <span>{inv.campaignName}</span> : null}
                     </span>
                   </span>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                  <ChevronRight className="h-5 w-5 shrink-0 text-[var(--mj-ink-muted)]" aria-hidden />
                 </Link>
               </li>
             ))}
@@ -315,45 +326,41 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
       ) : null}
 
       {campaignActive ? (
-        <p className="flex items-start gap-2 rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span>
-            Probíhá inventarizace „{activeCampaignName}“ — inventury skupin se dělají v ní
-            {campaignInventories.length > 0 ? " (Moje inventury výše)" : ""}. Inventuru skupiny ani celé firmy teď
-            založit nejde{canManageRegister ? ", inventuru místnosti ano" : ""}.
-          </span>
-        </p>
+        // Statický popis situace, ne živé hlášení (dřív prostý odstavec bez role).
+        <Alert tone="info" role="note">
+          Probíhá inventarizace „{activeCampaignName}“ — inventury skupin se dělají v ní
+          {campaignInventories.length > 0 ? " (Moje inventury výše)" : ""}. Inventuru skupiny ani celé firmy teď
+          založit nejde{canManageRegister ? ", inventuru místnosti ano" : ""}.
+        </Alert>
       ) : null}
 
       {showCreateForm ? (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-          <label htmlFor="inv-name" className="block text-sm font-medium">
-            Název inventury
-          </label>
-          <input
-            id="inv-name"
-            className="min-h-11 w-full rounded-lg border border-border bg-background px-3"
-            placeholder="např. Kancelář DTP – říjen"
-            maxLength={200}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <label htmlFor="inv-scope" className="block text-sm font-medium">
-            Rozsah
-          </label>
-          <Select
-            id="inv-scope"
-            value={scope}
-            onChange={(value) => {
-              setScope(value as typeof scope);
-              setScopeId("");
-            }}
-            options={[
-              ...(canManageRegister ? [{ value: "room", label: "Místnost" }] : []),
-              ...(!campaignActive ? [{ value: "category", label: "Skupina" }] : []),
-              ...(canAdminister && !campaignActive ? [{ value: "all", label: "Celá firma" }] : []),
-            ]}
-          />
+        <div className="flex flex-col gap-3 rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-5">
+          <Field label="Název inventury" htmlFor="inv-name">
+            <Input
+              id="inv-name"
+              className="max-sm:h-11"
+              placeholder="např. Kancelář DTP – říjen"
+              maxLength={200}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Field label="Rozsah" htmlFor="inv-scope">
+            <Select
+              id="inv-scope"
+              value={scope}
+              onChange={(value) => {
+                setScope(value as typeof scope);
+                setScopeId("");
+              }}
+              options={[
+                ...(canManageRegister ? [{ value: "room", label: "Místnost" }] : []),
+                ...(!campaignActive ? [{ value: "category", label: "Skupina" }] : []),
+                ...(canAdminister && !campaignActive ? [{ value: "all", label: "Celá firma" }] : []),
+              ]}
+            />
+          </Field>
           {scope === "category" ? (
             <Select
               aria-label="Skupina"
@@ -372,30 +379,28 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
               options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
             />
           ) : null}
-          <button
-            type="button"
-            onClick={() => void create()}
-            disabled={!canCreate || creating}
-            className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-          >
-            {creating ? "Zakládám…" : "Spustit inventuru"}
-          </button>
-          {createError ? (
-            <p role="alert" className={errorTextClass}>
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              {createError}
-            </p>
-          ) : null}
+          <div>
+            <Button
+              variant="primary"
+              className={DIALOG_TOUCH}
+              onClick={() => void create()}
+              disabled={!canCreate || creating}
+             
+            >
+              {creating ? "Zakládám…" : "Spustit inventuru"}
+            </Button>
+          </div>
+          {createError ? <Alert tone="danger">{createError}</Alert> : null}
         </div>
       ) : null}
 
-      <ul className="space-y-1 text-sm">
+      <ul className="m-0 flex list-none flex-col p-0 text-[14px] leading-5">
         {list.map((inv) => (
           <li key={inv.id}>
             <button
               type="button"
               aria-current={inv.id === activeId ? "true" : undefined}
-              className="min-h-11 text-left text-primary hover:underline aria-[current=true]:font-semibold"
+              className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-left text-[var(--mj-primary-text)] hover:underline aria-[current=true]:font-bold sm:min-h-8"
               onClick={() => void selectInventory(inv.id)}
             >
               {inv.name} — {INVENTORY_STATUS_LABELS[inv.status] ?? "Neznámý stav"},{" "}
@@ -405,20 +410,15 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
         ))}
       </ul>
 
-      {detailError ? (
-        <p role="alert" className={errorTextClass}>
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          {detailError}
-        </p>
-      ) : null}
+      {detailError ? <Alert tone="danger">{detailError}</Alert> : null}
 
       {activeId !== null ? (
         <div ref={cardRef} className="scroll-mt-4">
           {shown ? (
-            <div className="space-y-4 rounded-xl border border-border bg-card p-4">
-              <div>
-                <h2 className="text-lg font-semibold">{shown.name}</h2>
-                <p className="text-sm text-muted-foreground">
+            <div className="flex flex-col gap-4 rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-5">
+              <div className="flex flex-col gap-1">
+                <h2 className={HEADING}>{shown.name}</h2>
+                <p className={cn(MUTED, "tabular-nums")}>
                   {INVENTORY_STATUS_LABELS[shown.status] ?? "Neznámý stav"} · Nalezeno {summary.foundExpected} z{" "}
                   {summary.expected}
                   {summary.unexpected ? ` · evidováno jinde ${summary.unexpected}` : ""}
@@ -428,19 +428,17 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
 
               {!completed ? (
                 <form
-                  className="space-y-1"
+                  className="flex flex-col gap-1.5"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void scan();
                   }}
                 >
-                  <label htmlFor="inv-scan" className="block text-sm font-medium">
-                    Sken / ruční kód
-                  </label>
+                  <Label htmlFor="inv-scan">Sken / ruční kód</Label>
                   <div className="flex gap-2">
-                    <input
+                    <Input
                       id="inv-scan"
-                      className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 font-mono"
+                      className="min-w-0 flex-1 font-mono max-sm:h-11"
                       placeholder={EQUIPMENT_MANUAL_CODE_PLACEHOLDER}
                       value={scanCode}
                       onChange={(e) => setScanCode(e.target.value)}
@@ -449,83 +447,63 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
                       autoCapitalize="characters"
                       spellCheck={false}
                     />
-                    <button
-                      type="submit"
-                      disabled={scanning}
-                      className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50"
-                    >
+                    {/* Červená hlavní akce obrazovky je Spustit inventuru; sken je vedlejší tlačítko. */}
+                    <Button type="submit" className={DIALOG_TOUCH} disabled={scanning}>
                       {scanning ? "Ukládám…" : "Sken"}
-                    </button>
+                    </Button>
                   </div>
-                  <p className="text-xs text-muted-foreground">{EQUIPMENT_MANUAL_CODE_HINT} Potvrďte Enterem.</p>
+                  <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
+                    {EQUIPMENT_MANUAL_CODE_HINT} Potvrďte Enterem.
+                  </p>
                 </form>
               ) : null}
 
-              {feedback ? (
-                <p
-                  role={feedback.tone === "error" ? "alert" : "status"}
-                  className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${
-                    feedback.tone === "error"
-                      ? "border-primary/40 font-medium text-primary dark:text-destructive"
-                      : "border-border"
-                  }`}
-                >
-                  {feedback.tone === "error" ? (
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  ) : feedback.tone === "info" ? (
-                    <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  ) : (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-(--success)" aria-hidden />
-                  )}
-                  {feedback.text}
-                </p>
-              ) : null}
+              {feedback ? <Alert tone={FEEDBACK_TONE[feedback.tone]}>{feedback.text}</Alert> : null}
 
-              <table className="min-w-full text-sm">
-                <thead>
-                  <tr className="text-left text-muted-foreground">
-                    <th className="py-1 font-medium">Položka</th>
-                    <th className="font-medium">Stav</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table dense>
+                <THead>
+                  <TR>
+                    <TH>Položka</TH>
+                    <TH>Stav</TH>
+                  </TR>
+                </THead>
+                <TBody>
                   {shown.lines.map((l) => {
                     const status = inventoryLineLabel(l.line_status, completed);
                     return (
-                      <tr key={l.id} className="border-t border-border">
-                        <td className="py-1.5 pr-2">
+                      <TR key={l.id}>
+                        <TD>
                           {l.equipment_items.name}{" "}
-                          <span className="font-mono text-xs text-muted-foreground">{l.equipment_items.asset_tag}</span>
-                        </td>
-                        <td>
-                          <span className="inline-flex items-center gap-1.5">
-                            <ToneIcon tone={status.tone} />
-                            {status.label}
-                          </span>
-                        </td>
-                      </tr>
+                          <span className="font-mono text-[12px] text-[var(--mj-ink-muted)]">{l.equipment_items.asset_tag}</span>
+                        </TD>
+                        <TD>
+                          <Badge tone={status.tone}>{status.label}</Badge>
+                        </TD>
+                      </TR>
                     );
                   })}
-                </tbody>
-              </table>
+                </TBody>
+              </Table>
 
               {!completed ? (
-                <div className="border-t border-border pt-4">
-                  <button
-                    type="button"
+                <div className="border-t border-[color:var(--mj-line)] pt-4">
+                  <Button
+                    className={DIALOG_TOUCH}
                     onClick={() => {
                       setCloseError("");
                       setCloseOpen(true);
                     }}
-                    className="min-h-11 rounded-lg border border-border px-4 font-medium hover:bg-muted"
                   >
                     Uzavřít inventuru…
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </div>
           ) : detailLoading ? (
-            <p role="status" className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+            <p
+              role="status"
+              className="m-0 rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-4 text-[14px] leading-5 text-[var(--mj-ink-muted)]"
+            >
               Načítám inventuru…
             </p>
           ) : null}
@@ -541,26 +519,22 @@ export function InventuraClient({ canManageRegister, canAdminister, campaignInve
         onConfirm={() => void complete()}
         onCancel={() => setCloseOpen(false)}
       >
-        <p>
+        <p className="m-0">
           Ze seznamu nalezeno {summary.foundExpected} z {summary.expected}.
           {summary.extra ? ` Navíc naskenováno: ${summary.extra}.` : ""}
         </p>
-        <p className="mt-2">
+        <p className="m-0 mt-2">
           {summary.missing === 0 ? (
             "Všechny položky ze seznamu jsou naskenované."
           ) : (
             <>
-              Bez skenu: {summary.missing} — po uzavření budou vedeny jako <strong>Chybí</strong>.
+              Bez skenu: {summary.missing} — po uzavření budou vedeny jako{" "}
+              <strong className="text-[var(--mj-ink)]">Chybí</strong>.
             </>
           )}{" "}
           Uzavření nelze vrátit.
         </p>
-        {closeError ? (
-          <p role="alert" className={`mt-3 ${errorTextClass}`}>
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            {closeError}
-          </p>
-        ) : null}
+        <InlineError text={closeError} className="mt-3" />
       </EquipmentDialog>
     </div>
   );
