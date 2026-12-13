@@ -12,6 +12,10 @@ export type EquipmentFilterOption = { value: string; label: string };
  * - První volba je vždy `allLabel` (výchozí „Vše“) s hodnotou `""`, `onChange` dostává stejné hodnoty.
  * - Hledání je zapnuté vždy (dřív textové pole), bez diakritiky; `placeholder` je popisek pole pro čtečku
  *   a zástupný text hledání.
+ * - Aktivní filtr (vybraná hodnota, ne „Vše“) je vidět jako `Chip active` z artboardu Main: obal nese
+ *   `data-active="true"` a spouštěč dostane plný okraj v barvě textu, tučné písmo a podbarvení `sunken`.
+ *   Neutrální, ne červený. Hodnota a chování výběru se nemění.
+ * - Písmo spouštěče se nedědí z hlavičky tabulky (`normal-case`, bez prostrkání), filtr stojí i v `TH`.
  */
 export function EquipmentFilterCombobox({
   options,
@@ -27,7 +31,15 @@ export function EquipmentFilterCombobox({
   placeholder?: string;
 }) {
   return (
-    <div className="min-w-[9.5rem] font-normal">
+    <div
+      data-active={value ? "true" : undefined}
+      className={
+        "min-w-[9.5rem] font-normal normal-case tracking-normal " +
+        "data-[active=true]:[&_[role=combobox]]:border-[color:var(--mj-ink)] " +
+        "data-[active=true]:[&_[role=combobox]]:bg-[var(--mj-surface-sunken)] " +
+        "data-[active=true]:[&_[role=combobox]]:font-bold"
+      }
+    >
       <Select
         options={options}
         value={value}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,7 +22,13 @@ import type {
 import { formatEquipmentPrice } from "@/lib/equipment/format-price";
 import { EquipmentTableActions } from "./EquipmentTableActions";
 import { LabelPrintDialog } from "./_components/LabelPrintDialog";
+import { equipmentStatusTone } from "./_components/status-tone";
+import { Badge } from "./_components/ui/Badge";
+import { Button, ButtonLink } from "./_components/ui/Button";
+import { Input } from "./_components/ui/Field";
+import { Segmented } from "./_components/ui/Segmented";
 import { Select } from "./_components/ui/Select";
+import { Table, TBody, TD, TH, THead, TR } from "./_components/ui/Table";
 import { labelsCountLabel } from "@/lib/equipment/label-text";
 import { isEquipmentAssignedStatus } from "@/lib/equipment-status";
 import {
@@ -90,6 +96,9 @@ function personLabel(u: UserOpt) {
 }
 
 const RESPONSIBLE_NONE = "__none__";
+
+/** Nativní zaškrtávátko v barvě textu (neutrální, ne červené); fokus kreslí téma. */
+const CHECKBOX = "h-4 w-4 cursor-pointer accent-[var(--mj-ink)]";
 
 function rowMatchesSearch(row: EquipmentListRow, q: string): boolean {
   if (!q) return true;
@@ -292,103 +301,91 @@ export function EquipmentListClient({
   };
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-gray-200 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-gray-600">
-          Položek vybavení: <strong>{rows.length}</strong>
-          {filtersActive ? (
-            <>
-              {" "}
-              · zobrazeno <strong>{filteredRows.length}</strong>
-            </>
-          ) : null}
-          {visibleSelected.length > 0 ? (
-            <>
-              {" "}
-              · vybráno <strong>{visibleSelected.length}</strong>
-            </>
-          ) : null}
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="název, inv. číslo, S/N…"
-              className="w-56 rounded-lg border border-gray-300 bg-white py-1.5 pl-8 pr-2.5 text-sm"
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative w-[300px] max-w-full">
+          <span className="sr-only">Hledat</span>
+          <Search
+            className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-[var(--mj-ink-muted)]"
+            aria-hidden
+          />
+          <Input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="název, inv. číslo, S/N…"
+            className="h-8 pl-8 text-[14px] leading-5"
+          />
+        </label>
+        <span className="flex-1" />
+        <ButtonLink href="/equipment/scan" size="sm">
+          <QrCode className="h-4 w-4" aria-hidden />
+          {unassigned ? "Spárovat s místností" : "Skenovat a spárovat"}
+        </ButtonLink>
+        <div className="flex items-center gap-2 text-[13px] leading-[18px] text-[var(--mj-ink-muted)]">
+          <span className="font-bold" aria-hidden="true">
+            Řadit podle:
+          </span>
+          <div className="w-44">
+            <Select
+              aria-label="Řadit podle"
+              value={sort}
+              onChange={(value) => {
+                const next = value as EquipmentListSortKey;
+                const defaultDir: EquipmentListSortDir = next === "zapis" ? "desc" : "asc";
+                navigate(next, defaultDir, view);
+              }}
+              options={[
+                { value: "zapis", label: "Zápis (ID)" },
+                { value: "nazev", label: "Název" },
+                { value: "znacka", label: "Značka / Model" },
+                { value: "kategorie", label: "Kategorie" },
+                { value: "uzivatel", label: "Uživatel" },
+              ]}
             />
-          </label>
-          <Link
-            href="/equipment/scan"
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-700 hover:bg-gray-100"
-          >
-            <QrCode className="h-4 w-4" />
-            {unassigned ? "Spárovat s místností" : "Skenovat a spárovat"}
-          </Link>
-          <div className="flex items-center gap-2 text-sm text-gray-700">
-            <span className="font-medium" aria-hidden="true">Řadit podle:</span>
-            <div className="w-44">
-              <Select
-                aria-label="Řadit podle"
-                value={sort}
-                onChange={(value) => {
-                  const next = value as EquipmentListSortKey;
-                  const defaultDir: EquipmentListSortDir = next === "zapis" ? "desc" : "asc";
-                  navigate(next, defaultDir, view);
-                }}
-                options={[
-                  { value: "zapis", label: "Zápis (ID)" },
-                  { value: "nazev", label: "Název" },
-                  { value: "znacka", label: "Značka / Model" },
-                  { value: "kategorie", label: "Kategorie" },
-                  { value: "uzivatel", label: "Uživatel" },
-                ]}
-              />
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate(sort, dir === "asc" ? "desc" : "asc", view)}
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-700 hover:bg-gray-100"
-            title={dir === "asc" ? "Vzestupně" : "Sestupně"}
-          >
-            {dir === "asc" ? <ArrowUpAZ className="h-4 w-4" /> : <ArrowDownAZ className="h-4 w-4" />}
-            {dir === "asc" ? "Vzestupně" : "Sestupně"}
-          </button>
-          <div className="flex rounded-lg border border-gray-200 bg-white p-1">
-            <button
-              type="button"
-              onClick={() => navigate(sort, dir, "table")}
-              className={`flex items-center gap-1 rounded px-3 py-1 text-sm ${
-                view === "table" ? "bg-red-600 text-white" : "text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              <List className="h-4 w-4" />
-              Seznam
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate(sort, dir, "cards")}
-              className={`flex items-center gap-1 rounded px-3 py-1 text-sm ${
-                view === "cards" ? "bg-red-600 text-white" : "text-gray-600 hover:bg-gray-100"
-              }`}
-            >
-              <LayoutGrid className="h-4 w-4" />
-              Karty
-            </button>
           </div>
         </div>
+        <Button
+          size="sm"
+          onClick={() => navigate(sort, dir === "asc" ? "desc" : "asc", view)}
+          title={dir === "asc" ? "Vzestupně" : "Sestupně"}
+        >
+          {dir === "asc" ? <ArrowUpAZ className="h-4 w-4" aria-hidden /> : <ArrowDownAZ className="h-4 w-4" aria-hidden />}
+          {dir === "asc" ? "Vzestupně" : "Sestupně"}
+        </Button>
+        <Segmented
+          ariaLabel="Zobrazení"
+          onSelect={(value) => navigate(sort, dir, value as EquipmentListView)}
+          items={[
+            { value: "table", label: "Seznam", active: view === "table", icon: <List className="h-4 w-4" aria-hidden /> },
+            { value: "cards", label: "Karty", active: view === "cards", icon: <LayoutGrid className="h-4 w-4" aria-hidden /> },
+          ]}
+        />
       </div>
 
       {canEdit || canAssign ? (
-        <div className="flex flex-col gap-2 border-b border-gray-100 px-4 py-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex items-center gap-2 text-sm text-gray-700">
-              <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+        <div className="flex flex-col gap-2 rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex items-center gap-2 text-[14px] leading-5 font-bold text-[var(--mj-ink)]">
+              <input type="checkbox" checked={allSelected} onChange={toggleAll} className={CHECKBOX} />
               Vybrat vše
             </label>
+            <p className="m-0 text-[13px] leading-[18px] tabular-nums text-[var(--mj-ink-muted)]">
+              Položek vybavení: <strong className="text-[var(--mj-ink)]">{rows.length}</strong>
+              {filtersActive ? (
+                <>
+                  {" "}
+                  · zobrazeno <strong className="text-[var(--mj-ink)]">{filteredRows.length}</strong>
+                </>
+              ) : null}
+              {visibleSelected.length > 0 ? (
+                <>
+                  {" "}
+                  · vybráno <strong className="text-[var(--mj-ink)]">{visibleSelected.length}</strong>
+                </>
+              ) : null}
+            </p>
+            <span className="flex-1" />
             <div className="flex flex-wrap items-center gap-2">
               <div className="w-56">
                 <Select
@@ -399,15 +396,14 @@ export function EquipmentListClient({
                   options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
                 />
               </div>
-              <button
-                type="button"
+              <Button
+                size="sm"
                 disabled={visibleSelected.length === 0 || !toRoom || busy != null}
                 onClick={() => void placeToRoom()}
-                className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
               >
-                <MapPin className="h-4 w-4" />
+                <MapPin className="h-4 w-4" aria-hidden />
                 {busy === "room" ? "Umísťuji…" : "Umístit do místnosti"}
-              </button>
+              </Button>
             </div>
             {canAssign ? (
               <div className="flex flex-wrap items-center gap-2">
@@ -420,39 +416,33 @@ export function EquipmentListClient({
                     options={users.map((u) => ({ value: String(u.id), label: personLabel(u) }))}
                   />
                 </div>
-                <button
-                  type="button"
+                <Button
+                  size="sm"
                   disabled={visibleSelected.length === 0 || !toUser || busy != null}
                   onClick={() => void assignHolder()}
-                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm disabled:opacity-50 ${
-                    noHolder
-                      ? "bg-red-600 font-medium text-white hover:bg-red-700"
-                      : "border border-gray-300 bg-white text-gray-800 hover:bg-gray-50"
-                  }`}
                 >
-                  <UserPlus className="h-4 w-4" />
+                  <UserPlus className="h-4 w-4" aria-hidden />
                   {busy === "user" ? "Přiřazuji…" : "Přiřadit držiteli"}
-                </button>
+                </Button>
               </div>
             ) : null}
-            <button
-              type="button"
+            <Button
+              size="sm"
               disabled={visibleSelected.length === 0 || busy != null}
               onClick={() => setLabelIds(visibleSelected)}
-              className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-50"
             >
-              <Printer className="h-4 w-4" />
+              <Printer className="h-4 w-4" aria-hidden />
               Tisk štítků
-            </button>
+            </Button>
           </div>
-          {msg ? <p className="text-sm text-green-700">{msg}</p> : null}
-          {err ? <p className="text-sm text-red-600">{err}</p> : null}
+          {msg ? <p className="m-0 text-[14px] leading-5 font-bold text-[var(--mj-success)]">{msg}</p> : null}
+          {err ? <p className="m-0 text-[14px] leading-5 font-bold text-[var(--mj-danger)]">{err}</p> : null}
         </div>
       ) : null}
 
       {view === "cards" && rows.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-2">
-          <span className="text-xs text-gray-500">Filtry:</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[13px] leading-[18px] font-bold text-[var(--mj-ink-muted)]">Filtry:</span>
           <EquipmentFilterCombobox
             options={categoryOptions}
             value={categoryFilter}
@@ -469,54 +459,66 @@ export function EquipmentListClient({
       ) : null}
 
       {rows.length === 0 ? (
-        <div className="px-4 py-10 text-center text-gray-500">Žádné vybavení</div>
+        <EmptyState>Žádné vybavení</EmptyState>
       ) : filteredRows.length === 0 ? (
-        <div className="px-4 py-10 text-center text-gray-500">
-          Žádné položky neodpovídají hledání nebo filtru.
-        </div>
+        <EmptyState>Žádné položky neodpovídají hledání nebo filtru.</EmptyState>
       ) : view === "cards" ? (
-        <div className="grid gap-4 p-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
           {groupByUser(filteredRows).map((group) => (
-            <div key={group.key} className="rounded-lg border border-gray-200 bg-white shadow-sm">
-              <div className="border-b border-gray-100 bg-gray-50 px-4 py-3">
-                <h3 className="font-semibold text-gray-900">{group.userName}</h3>
-                <p className="mt-1 text-xs text-gray-500">
+            <section
+              key={group.key}
+              className="min-w-0 overflow-hidden rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)]"
+            >
+              <div className="border-b border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] px-4 py-3">
+                <h3 className="m-0 text-[15px] leading-[22px] font-bold text-[var(--mj-ink)]">{group.userName}</h3>
+                <p className="m-0 mt-1 text-[12px] leading-4 tabular-nums text-[var(--mj-ink-muted)]">
                   {group.items.length}{" "}
                   {group.items.length === 1 ? "položka" : group.items.length < 5 ? "položky" : "položek"}
                 </p>
               </div>
-              <ul className="divide-y divide-gray-100">
+              <ul className="m-0 list-none p-0">
                 {group.items.map((row) => (
-                  <li key={row.id} className="px-4 py-3">
+                  <li
+                    key={row.id}
+                    data-selected={selected.includes(row.id) ? "true" : undefined}
+                    className="border-b border-[color:var(--mj-line)] px-4 py-3 last:border-b-0 data-[selected=true]:bg-[var(--mj-primary-soft)]"
+                  >
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex min-w-0 items-start gap-2">
                         <input
                           type="checkbox"
-                          className="mt-1"
+                          className={`mt-1 ${CHECKBOX}`}
+                          aria-label={`Vybrat ${row.name}`}
                           checked={selected.includes(row.id)}
                           onChange={() => toggle(row.id)}
                         />
                         <div className="min-w-0">
-                          <Link href={`/equipment/${row.id}`} className="font-medium text-red-700 hover:underline">
+                          <Link
+                            href={`/equipment/${row.id}`}
+                            title={row.name}
+                            className="block truncate font-bold text-[var(--mj-ink)] no-underline hover:underline"
+                          >
                             {row.name}
                             {row.quantity != null && row.quantity > 1 ? (
-                              <span className="ml-2 text-xs font-normal text-gray-500">Ks: {row.quantity}</span>
+                              <span className="ml-2 text-[12px] font-normal tabular-nums text-[var(--mj-ink-muted)]">
+                                Ks: {row.quantity}
+                              </span>
                             ) : null}
                           </Link>
                           {row.assetTag ? (
-                            <p className="font-mono text-xs text-gray-500">Inv. {row.assetTag}</p>
+                            <p className="m-0 font-mono text-[12px] leading-4 text-[var(--mj-ink-muted)]">Inv. {row.assetTag}</p>
                           ) : null}
-                          {row.brandModel ? <p className="text-xs text-gray-500">{row.brandModel}</p> : null}
-                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-600">
-                            {row.categoryName ? (
-                              <span className="rounded bg-gray-100 px-1.5 py-0.5">{row.categoryName}</span>
-                            ) : null}
+                          {row.brandModel ? (
+                            <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">{row.brandModel}</p>
+                          ) : null}
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
+                            {row.categoryName ? <Badge tone="neutral">{row.categoryName}</Badge> : null}
                             <span>Zodp.: {row.responsibleName ?? "—"}</span>
                             <span className="font-mono">S/N: {row.serialNumber ?? "—"}</span>
-                            <span className="rounded bg-gray-100 px-1.5 py-0.5">{row.status ?? "—"}</span>
+                            <Badge tone={equipmentStatusTone(row.status)}>{row.status ?? "—"}</Badge>
                             <span>Stáří: {row.ageText}</span>
-                            <span>Nákup: {formatDate(row.purchaseDate)}</span>
-                            <span>Cena: {formatEquipmentPrice(row.purchasePrice)}</span>
+                            <span className="tabular-nums">Nákup: {formatDate(row.purchaseDate)}</span>
+                            <span className="whitespace-nowrap tabular-nums">Cena: {formatEquipmentPrice(row.purchasePrice)}</span>
                           </div>
                         </div>
                       </div>
@@ -531,93 +533,112 @@ export function EquipmentListClient({
                   </li>
                 ))}
               </ul>
-            </div>
+            </section>
           ))}
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="border-b border-gray-200 bg-gray-50">
-              <tr>
-                <th className="px-3 py-3">
-                  <input type="checkbox" checked={allSelected} onChange={toggleAll} />
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Název</th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Inv. číslo</th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Značka / Model</th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Sériové č.</th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                  <div className="flex flex-col gap-1.5">
-                    <span>Kategorie</span>
-                    <EquipmentFilterCombobox
-                      options={categoryOptions}
-                      value={categoryFilter}
-                      onChange={setCategoryFilter}
-                      placeholder="Skupina…"
-                    />
-                  </div>
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">
-                  <div className="flex flex-col gap-1.5">
-                    <span>Zodpovědná osoba</span>
-                    <EquipmentFilterCombobox
-                      options={responsibleOptions}
-                      value={responsibleFilter}
-                      onChange={setResponsibleFilter}
-                      placeholder="Osoba…"
-                    />
-                  </div>
-                </th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Status</th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Nákup</th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Cena</th>
-                <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Stáří</th>
-                <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">Akce</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredRows.map((row) => (
-                <tr key={row.id} className="border-b border-gray-100 hover:bg-gray-50">
-                  <td className="px-3 py-3">
+        <Table dense aria-label="Vybavení">
+          <THead>
+            <TR>
+              <TH className="w-10">
+                <input
+                  type="checkbox"
+                  aria-label="Vybrat vše"
+                  checked={allSelected}
+                  onChange={toggleAll}
+                  className={CHECKBOX}
+                />
+              </TH>
+              <TH className="w-[22%] min-w-[14rem]">Název</TH>
+              <TH>Inv. číslo</TH>
+              <TH className="min-w-[9rem]">Značka / Model</TH>
+              <TH>Sériové č.</TH>
+              <TH className="align-top">
+                <div className="flex flex-col gap-1.5">
+                  <span>Kategorie</span>
+                  <EquipmentFilterCombobox
+                    options={categoryOptions}
+                    value={categoryFilter}
+                    onChange={setCategoryFilter}
+                    placeholder="Skupina…"
+                  />
+                </div>
+              </TH>
+              <TH className="align-top">
+                <div className="flex flex-col gap-1.5">
+                  <span>Zodpovědná osoba</span>
+                  <EquipmentFilterCombobox
+                    options={responsibleOptions}
+                    value={responsibleFilter}
+                    onChange={setResponsibleFilter}
+                    placeholder="Osoba…"
+                  />
+                </div>
+              </TH>
+              <TH>Status</TH>
+              <TH numeric>Nákup</TH>
+              <TH numeric>Cena</TH>
+              <TH>Stáří</TH>
+              <TH numeric>Akce</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {filteredRows.map((row) => {
+              const isSelected = selected.includes(row.id);
+              return (
+                <TR key={row.id} aria-selected={isSelected ? true : undefined}>
+                  <TD>
                     <input
                       type="checkbox"
-                      checked={selected.includes(row.id)}
+                      aria-label={`Vybrat ${row.name}`}
+                      checked={isSelected}
                       onChange={() => toggle(row.id)}
+                      className={CHECKBOX}
                     />
-                  </td>
-                  <td className="px-4 py-3 font-medium text-gray-900">
-                    {row.name}
+                  </TD>
+                  <TD truncate>
+                    <Link
+                      href={`/equipment/${row.id}`}
+                      className="font-bold text-[var(--mj-ink)] no-underline hover:underline"
+                    >
+                      {row.name}
+                    </Link>
                     {row.quantity != null && row.quantity > 1 ? (
-                      <span className="ml-2 text-xs font-normal text-gray-500">Ks: {row.quantity}</span>
+                      <span className="ml-2 text-[12px] font-normal tabular-nums text-[var(--mj-ink-muted)]">
+                        Ks: {row.quantity}
+                      </span>
                     ) : null}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-sm">{row.assetTag ?? "—"}</td>
-                  <td className="px-4 py-3">{row.brandModel || "-"}</td>
-                  <td className="px-4 py-3 font-mono text-sm">{row.serialNumber ?? "-"}</td>
-                  <td className="px-4 py-3">{row.categoryName ?? "-"}</td>
-                  <td className="px-4 py-3 text-sm">{row.responsibleName ?? "—"}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-col gap-1">
-                      <span className="w-fit rounded bg-gray-100 px-2 py-0.5 text-sm">{row.status ?? "-"}</span>
+                  </TD>
+                  <TD className="font-mono text-[13px] whitespace-nowrap">{row.assetTag ?? "—"}</TD>
+                  <TD truncate>{row.brandModel || "-"}</TD>
+                  <TD className="font-mono text-[13px] whitespace-nowrap">{row.serialNumber ?? "-"}</TD>
+                  <TD>{row.categoryName ?? "-"}</TD>
+                  <TD>{row.responsibleName ?? "—"}</TD>
+                  <TD>
+                    <div className="flex flex-col items-start gap-0.5">
+                      <Badge tone={equipmentStatusTone(row.status)}>{row.status ?? "-"}</Badge>
                       {row.assignedToName || isEquipmentAssignedStatus(row.status) ? (
-                        <span className="max-w-[14rem] text-xs leading-snug text-gray-600">
-                          <span className="text-gray-400">Držitel: </span>
-                          {row.assignedToName ?? "—"}
+                        <span className="max-w-[14rem] text-[12px] leading-4 text-[var(--mj-ink-muted)]">
+                          Držitel: <span className="text-[var(--mj-ink)]">{row.assignedToName ?? "—"}</span>
                         </span>
                       ) : null}
                     </div>
-                  </td>
-                  <td className="px-4 py-3">{formatDate(row.purchaseDate)}</td>
-                  <td className="px-4 py-3 font-medium">{formatEquipmentPrice(row.purchasePrice)}</td>
-                  <td className="px-4 py-3">
+                  </TD>
+                  <TD numeric className="whitespace-nowrap">
+                    {formatDate(row.purchaseDate)}
+                  </TD>
+                  <TD numeric className="font-bold whitespace-nowrap">
+                    {formatEquipmentPrice(row.purchasePrice)}
+                  </TD>
+                  <TD>
                     <div className="flex flex-col gap-0.5">
-                      <span className="text-sm text-gray-900">{row.ageText}</span>
+                      <span className="whitespace-nowrap">{row.ageText}</span>
                       {row.ageFromRecord ? (
-                        <span className="text-xs text-gray-500">od zápisu (chybí nákup)</span>
+                        <span className="text-[12px] leading-4 text-[var(--mj-ink-muted)]">od zápisu (chybí nákup)</span>
                       ) : null}
                     </div>
-                  </td>
-                  <td className="px-4 py-3">
+                  </TD>
+                  <TD>
                     <EquipmentTableActions
                       equipmentId={row.id}
                       assignmentId={row.assignmentId}
@@ -625,12 +646,12 @@ export function EquipmentListClient({
                       canAssign={canAssign}
                       onPrintLabel={() => setLabelIds([row.id])}
                     />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </TD>
+                </TR>
+              );
+            })}
+          </TBody>
+        </Table>
       )}
       <LabelPrintDialog
         open={labelIds != null}
@@ -644,6 +665,15 @@ export function EquipmentListClient({
           router.refresh();
         }}
       />
+    </div>
+  );
+}
+
+/** Prázdný stav seznamu (karta se ztlumeným textem). */
+function EmptyState({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] px-4 py-10 text-center text-[var(--mj-ink-muted)]">
+      {children}
     </div>
   );
 }
