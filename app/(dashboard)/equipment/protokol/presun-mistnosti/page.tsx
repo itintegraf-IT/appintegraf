@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { canReadEquipment } from "@/lib/equipment/access";
 import { getRoomTransferProtocolById } from "@/lib/equipment/room-transfer-protocol-data";
-import { ProtocolPrintBar } from "../ProtocolPrintBar";
+import { ProtocolToolbar } from "../ProtocolToolbar";
 import { ProtocolAutoPrint } from "../ProtocolAutoPrint";
 import { transferHasProtocol, transferSourceLabel } from "@/lib/equipment/transfer-source";
 
@@ -41,9 +41,8 @@ export default async function PrintPresunMistnostiPage({
   return (
     <>
       <ProtocolAutoPrint />
+      <ProtocolToolbar backHref={`/equipment/${eq.id}`} />
       <div className="equipment-protocol-print mx-auto px-2 py-4">
-        <ProtocolPrintBar backHref={`/equipment/${eq.id}`} />
-
         <div className="ep-header">
           <h1>PROTOKOL O PŘESUNU MAJETKU</h1>
           <p style={{ margin: "5px 0", fontSize: "11px" }}>

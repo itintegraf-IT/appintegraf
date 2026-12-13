@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { hasModuleAccess } from "@/lib/auth-utils";
 import { getAssignmentProtocolById } from "@/lib/equipment-protocol-data";
-import { ProtocolPrintBar } from "../ProtocolPrintBar";
+import { ProtocolToolbar } from "../ProtocolToolbar";
 import { ProtocolAutoPrint } from "../ProtocolAutoPrint";
 
 function fmtDate(d: Date | null) {
@@ -41,9 +41,8 @@ export default async function PrintPredaniPage({
   return (
     <>
       <ProtocolAutoPrint />
+      <ProtocolToolbar backHref={`/equipment/${equipment.id}`} />
       <div className="equipment-protocol-print mx-auto px-2 py-4">
-        <ProtocolPrintBar backHref={`/equipment/${equipment.id}`} />
-
         <div className="ep-header">
           <h1>PŘEDÁVACÍ PROTOKOL</h1>
           <p style={{ margin: "5px 0", fontSize: "11px" }}>Přiřazení majetku zaměstnanci</p>

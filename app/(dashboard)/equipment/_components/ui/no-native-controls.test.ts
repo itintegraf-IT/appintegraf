@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { readdirSync, readFileSync, statSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
@@ -65,5 +66,18 @@ describe("modul Majetek bez nativních výběrů a kalendářů", () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("tištěný protokol se nemění (Task 13)", () => {
+  /**
+   * SHA-256 souboru `protokol/protocol-print.css` ve výchozím commitu plánu redesignu (ac651ac).
+   * Vytištěné protokoly se redesignem nemění; jakákoli úprava stylu listu tento test rozbije.
+   */
+  const PROTOCOL_PRINT_CSS_SHA256 = "8a5c2d6e053d3a1d3bebbeed9fa1908469e2517350adfb2d27c44d2200e4930e";
+
+  it("protokol/protocol-print.css má stejný SHA-256 jako ve výchozím commitu plánu", () => {
+    const css = readFileSync(path.join(ROOT, "app/(dashboard)/equipment/protokol/protocol-print.css"));
+    expect(createHash("sha256").update(css).digest("hex")).toBe(PROTOCOL_PRINT_CSS_SHA256);
   });
 });

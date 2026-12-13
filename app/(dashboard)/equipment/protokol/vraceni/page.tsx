@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { hasModuleAccess } from "@/lib/auth-utils";
 import { getAssignmentProtocolById } from "@/lib/equipment-protocol-data";
-import { ProtocolPrintBar } from "../ProtocolPrintBar";
+import { ProtocolToolbar } from "../ProtocolToolbar";
 import { ProtocolAutoPrint } from "../ProtocolAutoPrint";
 
 export default async function PrintVraceniPage({
@@ -32,9 +32,8 @@ export default async function PrintVraceniPage({
   return (
     <>
       <ProtocolAutoPrint />
+      <ProtocolToolbar backHref={`/equipment/${equipment.id}`} />
       <div className="equipment-protocol-print mx-auto px-2 py-4">
-        <ProtocolPrintBar backHref={`/equipment/${equipment.id}`} />
-
         <div className="ep-header">
           <h1>PROTOKOL O VRÁCENÍ</h1>
           <p style={{ margin: "5px 0", fontSize: "11px" }}>Vrácení majetku na sklad</p>

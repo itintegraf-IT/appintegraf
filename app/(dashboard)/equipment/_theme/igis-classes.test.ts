@@ -64,6 +64,16 @@ const REBUILT_FILES: Record<string, string[]> = {
     "_components/MovementNotifyCheckbox.tsx",
     "_components/TerrainScreen.tsx",
   ],
+  // `protokol/presun-mistnosti/page.tsx` v seznamu záměrně není: tištěný list (beze změny, otisk hlídá
+  // protokol/protokol.test.tsx) má v inline stylu podpisových linek `#000`. Starší `protokol/ProtocolPrintBar.tsx`
+  // zůstává beze změny pro Personalistiku (mimo obal Majetku) a do seznamu také nepatří.
+  "Task 13 — Přiřazení a obrazovky protokolů": [
+    "prirazeni/page.tsx",
+    "EquipmentPrirazeniClient.tsx",
+    "protokol/ProtocolToolbar.tsx",
+    "protokol/predani/page.tsx",
+    "protokol/vraceni/page.tsx",
+  ],
 };
 
 describe("findForbiddenClasses", () => {
