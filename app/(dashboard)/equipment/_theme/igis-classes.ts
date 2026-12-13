@@ -35,3 +35,16 @@ export function findForbiddenClasses(source: string): string[] {
   const found = [PALETTE_CLASS, DARK_VARIANT, FOCUS_RING, HEX].flatMap((re) => code.match(re) ?? []);
   return [...new Set(found)];
 }
+
+/**
+ * Zakázané třídy v daných souborech (sdílený pomocník strážních testů jednotlivých tasků).
+ * `read` dostává cestu souboru (v testu `readFileSync(…, "utf8")`); vrací jen soubory s nálezem.
+ */
+export function forbiddenClassesInFiles(
+  files: readonly string[],
+  read: (file: string) => string,
+): { file: string; found: string[] }[] {
+  return files
+    .map((file) => ({ file, found: findForbiddenClasses(read(file)) }))
+    .filter((entry) => entry.found.length > 0);
+}

@@ -1,0 +1,81 @@
+import { readFileSync } from "fs";
+import path from "path";
+import { describe, expect, it } from "vitest";
+
+import { findForbiddenClasses, forbiddenClassesInFiles, stripComments } from "./igis-classes";
+
+/**
+ * Strážní test přestavěných stránek: žádné třídy, které `app/globals.css` přemapuje na barvy IGIS
+ * (`bg-white`, `bg-gray-*`, `text-gray-*`, `border-gray-*`, `red-*`…), žádné `dark:`, `focus:ring` ani hex.
+ *
+ * Každý task redesignu přidá do `REBUILT_FILES` soubory, které přestavěl.
+ */
+
+const MODULE_DIR = path.resolve(__dirname, "..");
+
+/** Přestavěné soubory (cesty od `app/(dashboard)/equipment`). */
+const REBUILT_FILES: Record<string, string[]> = {
+  "Task 8 — Přehled evidence": [
+    "page.tsx",
+    "EquipmentListClient.tsx",
+    "EquipmentRequestsTab.tsx",
+    "EquipmentTableActions.tsx",
+    "_components/EquipmentCodeBadge.tsx",
+    "_components/EquipmentFilterCombobox.tsx",
+    "_components/overview-links.ts",
+    "_components/status-tone.ts",
+    "_components/ui/Segmented.tsx",
+  ],
+};
+
+describe("findForbiddenClasses", () => {
+  it("najde barvy palety Tailwindu i s variantami a průhledností", () => {
+    expect(findForbiddenClasses('className="bg-white text-gray-700 hover:bg-gray-50"')).toEqual([
+      "bg-white",
+      "text-gray-700",
+      "hover:bg-gray-50",
+    ]);
+    expect(findForbiddenClasses('"border-red-200 bg-red-50/50 ring-2 ring-blue-200"')).toEqual([
+      "border-red-200",
+      "bg-red-50/50",
+      "ring-blue-200",
+    ]);
+    expect(findForbiddenClasses('"text-amber-600 bg-green-600 divide-gray-100 border-t-gray-100"')).toEqual([
+      "text-amber-600",
+      "bg-green-600",
+      "divide-gray-100",
+      "border-t-gray-100",
+    ]);
+  });
+
+  it("najde dark:, focus:ring a hex barvy", () => {
+    expect(findForbiddenClasses('"dark:bg-zinc-900 focus:ring-2 bg-[#FFFFFF] text-[#fff]"')).toEqual(
+      expect.arrayContaining(["dark:bg-zinc-900", "focus:ring-2", "#FFFFFF", "#fff"]),
+    );
+  });
+
+  it("propustí proměnné --mj-*, neutrální utility a komentáře", () => {
+    expect(
+      findForbiddenClasses(
+        '"bg-[var(--mj-surface-raised)] border-[color:var(--mj-line)] text-[var(--mj-ink-muted)] whitespace-nowrap text-right"',
+      ),
+    ).toEqual([]);
+    expect(findForbiddenClasses('/** dřív `bg-white text-gray-600` */\n// hover:bg-gray-50\nconst x = 1;')).toEqual([]);
+    expect(findForbiddenClasses("<span>#{r.id}</span>")).toEqual([]);
+  });
+
+  it("stripComments ponechá kód kolem komentářů", () => {
+    expect(stripComments('a /* b */ c\n  // d\ne')).toBe("a  c\n\ne");
+  });
+});
+
+describe("přestavěné stránky modulu bez barev IGIS", () => {
+  for (const [task, files] of Object.entries(REBUILT_FILES)) {
+    it(`${task}: žádná zakázaná třída ani barva`, () => {
+      const offenders = forbiddenClassesInFiles(files.map((f) => path.join(MODULE_DIR, f)), (file) =>
+        readFileSync(file, "utf8"),
+      );
+      expect(offenders.map((o) => `${path.relative(MODULE_DIR, o.file)}: ${o.found.join(", ")}`)).toEqual([]);
+    });
+  }
+});
