@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
 import { hasModuleAccess, isAdmin } from "@/lib/auth-utils";
 import { prisma } from "@/lib/db";
-import { Laptop, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { equipmentAgeFromRecord } from "@/lib/equipment-age";
 import {
   parseAssignmentDir,
@@ -12,6 +11,7 @@ import {
   sortAssignmentRows,
 } from "@/lib/equipment-assignments-sort";
 import { EquipmentPrirazeniClient } from "../EquipmentPrirazeniClient";
+import { ButtonLink } from "../_components/ui/Button";
 
 export default async function EquipmentPrirazeniPage({
   searchParams,
@@ -84,29 +84,23 @@ export default async function EquipmentPrirazeniPage({
   });
 
   return (
-    <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
-            <Laptop className="h-7 w-7 text-red-600" />
-            Přiřazení majetku
-          </h1>
-          <p className="mt-1 text-gray-600">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="m-0 text-[28px] leading-9 font-extrabold text-[var(--mj-ink)]">Přiřazení majetku</h1>
+          <p className="m-0 text-[15px] leading-[22px] text-[var(--mj-ink-muted)]">
             {seeAll
               ? "Všechna aktivní přiřazení – tisk předávacího protokolu a protokolu o vrácení"
               : "Vaše aktivní přiřazení – tisk protokolů"}
           </p>
         </div>
-        <Link
-          href="/equipment?scope=all"
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          <ArrowLeft className="h-4 w-4" />
+        <ButtonLink href="/equipment?scope=all">
+          <ArrowLeft className="h-4 w-4" aria-hidden />
           Evidence vybavení
-        </Link>
+        </ButtonLink>
       </div>
 
       <EquipmentPrirazeniClient rows={rows} seeAll={seeAll} sort={sort} dir={dir} view={view} />
-    </>
+    </div>
   );
 }
