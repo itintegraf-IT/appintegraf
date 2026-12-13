@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Label } from "./ui/Field";
 import { Select } from "./ui/Select";
 
 type UserOpt = { id: number; first_name: string; last_name: string };
@@ -75,17 +76,15 @@ export function EquipmentResponsibleEditor({
   if (!canEdit) {
     return (
       <div>
-        <p className="text-sm text-gray-500">Zodpovědná osoba (skupina)</p>
-        <p className="font-medium">{shown}</p>
+        <p className="m-0 text-[13px] leading-[18px] font-bold text-[var(--mj-ink-muted)]">Zodpovědná osoba (skupina)</p>
+        <p className="m-0 mt-1 text-[14px] leading-5 font-bold text-[var(--mj-ink)]">{shown}</p>
       </div>
     );
   }
 
   return (
-    <div>
-      <label htmlFor={`responsible-${categoryId}`} className="mb-1 block text-sm font-medium text-gray-700">
-        Zodpovědná osoba (skupina)
-      </label>
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={`responsible-${categoryId}`}>Zodpovědná osoba (skupina)</Label>
       <Select
         id={`responsible-${categoryId}`}
         value={value}
@@ -102,11 +101,11 @@ export function EquipmentResponsibleEditor({
           ...users.map((u) => ({ value: String(u.id), label: personLabel(u) })),
         ]}
       />
-      <p className="mt-1 text-xs text-gray-500">
+      <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
         Platí pro celou skupinu {categoryName} (není to totéž co držitel položky).
         Odebrání = prázdná volba.
       </p>
-      {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="m-0 text-[12px] leading-4 text-[var(--mj-danger)]">{error}</p> : null}
     </div>
   );
 }

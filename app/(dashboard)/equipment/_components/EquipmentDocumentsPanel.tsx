@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { Download, FileText, Trash2, Upload } from "lucide-react";
 import { equipmentFileUrl } from "@/lib/equipment/file-url";
+import { Button, buttonClasses } from "./ui/Button";
+import { Card } from "./ui/Card";
+import { Label } from "./ui/Field";
 import { Select } from "./ui/Select";
 import {
   EQUIPMENT_ATTACHMENT_DOC_TYPES,
@@ -90,20 +93,17 @@ export function EquipmentDocumentsPanel({
   };
 
   return (
-    <div className="rounded-xl border bg-white p-4 shadow-sm">
-      <h2 className="mb-1 font-semibold">Dokumenty</h2>
-      <p className="mb-3 text-sm text-gray-500">
+    <Card title="Dokumenty">
+      <p className="m-0 -mt-2 mb-3 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
         Faktury, dodací listy, záruční listy a další přílohy (PDF, obrázky, Word).
       </p>
-      {error ? <p className="mb-2 text-sm text-red-600">{error}</p> : null}
+      {error ? <p className="m-0 mb-2 text-[14px] leading-5 text-[var(--mj-danger)]">{error}</p> : null}
 
       {canWrite ? (
-        <div className="mb-4 flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-gray-200 bg-gray-50 p-3">
-          <div>
-            <label htmlFor="equipment-doc-type" className="mb-1 block text-xs font-medium text-gray-600">
-              Typ dokumentu
-            </label>
-            <div className="w-52">
+        <div className="mb-3 flex flex-wrap items-end gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Label htmlFor="equipment-doc-type">Typ dokumentu</Label>
+            <div className="min-w-52">
               <Select
                 id="equipment-doc-type"
                 value={docType}
@@ -112,8 +112,8 @@ export function EquipmentDocumentsPanel({
               />
             </div>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">
-            <Upload className="h-4 w-4" />
+          <label className={buttonClasses({})}>
+            <Upload className="h-4 w-4" aria-hidden />
             {uploading ? "Nahrávám…" : "Nahrát soubor"}
             <input
               type="file"
@@ -131,15 +131,20 @@ export function EquipmentDocumentsPanel({
       ) : null}
 
       {files.length === 0 ? (
-        <p className="text-sm text-gray-500">Zatím bez dokumentů.</p>
+        <p className="m-0 text-[14px] leading-5 text-[var(--mj-ink-muted)]">Zatím bez dokumentů.</p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="m-0 flex list-none flex-col p-0">
           {files.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
-              <FileText className="h-5 w-5 shrink-0 text-red-600" />
+            <li
+              key={f.id}
+              className="flex flex-wrap items-center gap-2.5 border-t border-[color:var(--mj-line)] py-2 last:border-b"
+            >
+              <FileText className="h-5 w-5 shrink-0 text-[var(--mj-ink-muted)]" aria-hidden />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-gray-900">{f.original_filename}</p>
-                <p className="text-xs text-gray-500">
+                <p className="m-0 truncate text-[14px] leading-5 font-bold text-[var(--mj-ink)]" title={f.original_filename}>
+                  {f.original_filename}
+                </p>
+                <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
                   {equipmentAttachmentTypeLabel(f.document_type)}
                   {f.file_size ? ` · ${formatBytes(f.file_size)}` : ""}
                   {f.users
@@ -150,31 +155,27 @@ export function EquipmentDocumentsPanel({
                     : ""}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1">
                 <a
                   href={equipmentFileUrl(equipmentId, f.id)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs hover:bg-gray-50"
+                  className={buttonClasses({ variant: "ghost", size: "sm" })}
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-3.5 w-3.5" aria-hidden />
                   Otevřít
                 </a>
                 {canWrite ? (
-                  <button
-                    type="button"
-                    onClick={() => void remove(f.id, f.original_filename)}
-                    className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
+                  <Button variant="danger" size="sm" onClick={() => void remove(f.id, f.original_filename)}>
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
                     Smazat
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </Card>
   );
 }

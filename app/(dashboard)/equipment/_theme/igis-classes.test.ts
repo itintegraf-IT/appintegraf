@@ -26,6 +26,16 @@ const REBUILT_FILES: Record<string, string[]> = {
     "_components/status-tone.ts",
     "_components/ui/Segmented.tsx",
   ],
+  "Task 9 — Detail položky": [
+    "[id]/page.tsx",
+    "[id]/EquipmentAssignClient.tsx",
+    "[id]/DeleteItemButton.tsx",
+    "_components/EquipmentTransferModal.tsx",
+    "_components/EquipmentPhotoGallery.tsx",
+    "_components/EquipmentDocumentsPanel.tsx",
+    "_components/EquipmentResponsibleEditor.tsx",
+    "_components/LabelPrintButton.tsx",
+  ],
 };
 
 describe("findForbiddenClasses", () => {

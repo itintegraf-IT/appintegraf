@@ -7,11 +7,14 @@ import { readApiResponse } from "@/lib/equipment/api-response";
 import { askSendEquipmentMovementNotify } from "@/lib/equipment/ask-send-notify";
 import { fieldFetch, fieldFetchErrorMessage } from "@/lib/equipment/field-fetch";
 import { MovementNotifyCheckbox, useMovementNotifyPreference } from "./MovementNotifyCheckbox";
+import { Button, buttonClasses } from "./ui/Button";
+import { Textarea } from "./ui/Field";
 import { Select } from "./ui/Select";
 
 type Room = { id: number; name: string; code: string };
 
-const DEFAULT_TRIGGER_CLASS = "rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50";
+/** Výchozí spouštěč: tlačítko sady (secondary); obrazovky si mohou předat vlastní `triggerClassName`. */
+const DEFAULT_TRIGGER_CLASS = buttonClasses({ variant: "secondary" });
 
 export function EquipmentTransferModal({
   equipmentId,
@@ -93,14 +96,14 @@ export function EquipmentTransferModal({
         {triggerLabel}
       </button>
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(35,31,32,0.45)] p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Přesun do místnosti"
-            className="w-full max-w-md space-y-3 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-lg"
+            className="flex w-full max-w-md flex-col gap-3 rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-6 text-[var(--mj-ink)] shadow-[var(--mj-shadow-pop)]"
           >
-            <h3 className="font-semibold">Přesun do místnosti</h3>
+            <h3 className="m-0 text-[17px] leading-6 font-bold text-[var(--mj-ink)]">Přesun do místnosti</h3>
             <Select
               aria-label="Cílová místnost"
               value={toRoom}
@@ -110,9 +113,8 @@ export function EquipmentTransferModal({
                 .filter((r) => r.id !== currentRoomId)
                 .map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
             />
-            <textarea
+            <Textarea
               aria-label="Poznámka"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2"
               rows={2}
               placeholder="Poznámka"
               value={notes}
@@ -122,37 +124,37 @@ export function EquipmentTransferModal({
               <MovementNotifyCheckbox checked={notifyPreference} onChange={setNotifyPreference} />
             ) : null}
             {error ? (
-              <p role="alert" className="flex items-start gap-2 text-sm font-medium text-primary dark:text-destructive">
+              <p role="alert" className="m-0 flex items-start gap-2 text-[14px] leading-5 font-bold text-[var(--mj-danger)]">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                 {error}
               </p>
             ) : null}
             {protocolUrl ? (
-              <p role="status" className="space-y-1 text-sm">
+              <p role="status" className="m-0 space-y-1 text-[14px] leading-5">
                 <span className="block">Přesun je uložený.</span>
-                <a href={protocolUrl} className="inline-flex min-h-11 items-center font-medium text-primary underline">
+                <a
+                  href={protocolUrl}
+                  className="inline-flex min-h-11 items-center font-bold text-[var(--mj-ink)] underline underline-offset-2 hover:text-[var(--mj-ink-muted)]"
+                >
                   Tisk protokolu
                 </a>
               </p>
             ) : null}
             <div className="flex flex-wrap gap-2">
               {!protocolUrl ? (
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
                   disabled={!toRoom || busy}
+                  aria-busy={busy || undefined}
                   onClick={() => void submit()}
-                  className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                  className="h-11"
                 >
                   {busy ? "Ukládám…" : "Potvrdit"}
-                </button>
+                </Button>
               ) : null}
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="min-h-11 rounded-lg border border-border px-4 font-medium hover:bg-muted"
-              >
+              <Button onClick={() => setOpen(false)} className="h-11">
                 Zavřít
-              </button>
+              </Button>
             </div>
           </div>
         </div>

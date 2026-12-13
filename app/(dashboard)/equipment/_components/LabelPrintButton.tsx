@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, QrCode } from "lucide-react";
 import { LabelPrintDialog } from "./LabelPrintDialog";
 import { readApiResponse } from "@/lib/equipment/api-response";
+import { Button } from "./ui/Button";
 
 const dateFormat = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Prague" });
 
@@ -51,17 +52,13 @@ export function LabelPrintButton({ kind, id, printedAt, canConfirm, onChanged }:
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 py-2 font-medium hover:bg-muted"
-        >
+        <Button onClick={() => setOpen(true)}>
           <QrCode className="h-4 w-4" aria-hidden />
           Tisk štítku
-        </button>
+        </Button>
         {printedAt ? (
-          <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-(--success)" aria-hidden />
+          <span className="inline-flex items-center gap-1 text-[13px] leading-[18px] text-[var(--mj-success)]">
+            <CheckCircle2 className="h-4 w-4" aria-hidden />
             Štítek vytištěn {dateFormat.format(new Date(printedAt))}
           </span>
         ) : null}
@@ -70,14 +67,14 @@ export function LabelPrintButton({ kind, id, printedAt, canConfirm, onChanged }:
             type="button"
             onClick={unmark}
             disabled={busy}
-            className="min-h-11 px-2 text-sm text-muted-foreground underline hover:text-foreground disabled:opacity-50"
+            className="h-9 cursor-pointer border-0 bg-transparent px-2 text-[13px] leading-[18px] text-[var(--mj-ink-muted)] underline underline-offset-2 hover:text-[var(--mj-ink)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Označit jako nevytištěný
           </button>
         ) : null}
       </div>
       {error ? (
-        <p role="alert" className="text-sm font-medium text-destructive">
+        <p role="alert" className="m-0 text-[13px] leading-[18px] font-bold text-[var(--mj-danger)]">
           {error}
         </p>
       ) : null}
