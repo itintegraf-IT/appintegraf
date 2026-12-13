@@ -2,7 +2,11 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { Send, Check, X, ChevronDown, CheckCircle2, ArrowRightLeft, Undo2 } from "lucide-react";
+import { Send, Check, X, ChevronDown, CheckCircle2, ArrowRightLeft, Undo2, CircleAlert } from "lucide-react";
+import { requestStatusTone } from "./_components/status-tone";
+import { Badge } from "./_components/ui/Badge";
+import { Button } from "./_components/ui/Button";
+import { Label, Textarea } from "./_components/ui/Field";
 import { Select } from "./_components/ui/Select";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -14,14 +18,14 @@ const STATUS_LABELS: Record<string, string> = {
   vy__zeno: "Vyřízeno",
 };
 
-const STATUS_BADGE: Record<string, string> = {
-  nov_: "bg-amber-100 text-amber-800",
-  cek_na_schv_len_: "bg-blue-100 text-blue-800",
-  schv_leno: "bg-green-100 text-green-800",
-  zam_tnuto: "bg-red-100 text-red-800",
-  odlo_eno: "bg-gray-100 text-gray-700",
-  vy__zeno: "bg-indigo-100 text-indigo-800",
-};
+/** Rámeček rozbaleného detailu (stanoviska, historie) a jeho popisek. */
+const NOTE = "mt-2 rounded-[var(--mj-radius-md)] bg-[var(--mj-surface-sunken)] p-2 [overflow-wrap:anywhere]";
+const NOTE_LABEL = "m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]";
+
+/** Vložený formulář akce (předání, přeřazení, vrácení, schválení) a jeho nadpis. */
+const FORM_BOX =
+  "flex flex-col gap-3 rounded-[var(--mj-radius-md)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] p-4";
+const FORM_TITLE = "m-0 text-[14px] leading-5 font-bold text-[var(--mj-ink)]";
 
 const PRIORITY_LABELS: Record<string, string> = {
   n_zk_: "Nízká",
@@ -325,11 +329,11 @@ export function EquipmentRequestsTab() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-4">
-        <div className="flex items-center gap-2 text-sm text-gray-700">
+        <div className="flex items-center gap-2 text-[13px] leading-[18px] font-bold text-[var(--mj-ink-muted)]">
           <span aria-hidden="true">Filtr:</span>
-          <div className="w-56">
+          <div className="w-56 font-normal">
             <Select
               aria-label="Filtr"
               value={statusFilter}
@@ -349,13 +353,16 @@ export function EquipmentRequestsTab() {
       </div>
 
       {error && (
-        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>
+        <div className="flex items-start gap-2 rounded-[var(--mj-radius-md)] border border-[color:var(--mj-danger)] bg-[var(--mj-danger-soft)] px-4 py-3 text-[14px] leading-5 text-[var(--mj-ink)]">
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--mj-danger)]" aria-hidden />
+          <span className="min-w-0">{error}</span>
+        </div>
       )}
 
       {loading ? (
-        <div className="py-12 text-center text-gray-500">Načítání…</div>
+        <div className="py-12 text-center text-[var(--mj-ink-muted)]">Načítání…</div>
       ) : requests.length === 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-12 text-center text-gray-500">
+        <div className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-12 text-center text-[var(--mj-ink-muted)]">
           Žádné požadavky
         </div>
       ) : (
@@ -424,146 +431,141 @@ export function EquipmentRequestsTab() {
             <div
               key={r.id}
               ref={(el) => { cardRefs.current[r.id] = el; }}
-              className={`rounded-xl border bg-white shadow-sm overflow-hidden transition-shadow ${
-                isHighlighted ? "border-blue-400 ring-2 ring-blue-200" : "border-gray-200"
+              data-highlighted={isHighlighted ? "true" : undefined}
+              className={`min-w-0 overflow-hidden rounded-[var(--mj-radius-lg)] border bg-[var(--mj-surface-raised)] ${
+                isHighlighted
+                  ? "border-[color:var(--mj-info)] ring-2 ring-[color:var(--mj-info-soft)]"
+                  : "border-[color:var(--mj-line)]"
               }`}
             >
-              <div className="border-b border-gray-100 bg-gray-50 px-4 py-3 flex items-center justify-between">
-                <span className="font-semibold text-gray-900">#{r.id}</span>
-                <span
-                  className={`rounded px-2 py-0.5 text-xs font-medium ${
-                    STATUS_BADGE[r.status] ?? "bg-gray-100 text-gray-700"
-                  }`}
-                >
-                  {STATUS_LABELS[r.status] ?? r.status}
-                </span>
+              <div className="flex items-center justify-between gap-2 border-b border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] px-4 py-3">
+                <span className="font-bold tabular-nums text-[var(--mj-ink)]">#{r.id}</span>
+                <Badge tone={requestStatusTone(r.status)}>{STATUS_LABELS[r.status] ?? r.status}</Badge>
               </div>
-              <div className="p-4 space-y-2">
-                <p className="text-sm">
-                  <span className="text-gray-500">Žadatel:</span> {r.requester_name}
+              <div className="flex flex-col gap-2 p-4 text-[14px] leading-5">
+                <p className="m-0 [overflow-wrap:anywhere]">
+                  <span className="text-[var(--mj-ink-muted)]">Žadatel:</span> {r.requester_name}
                 </p>
-                <p className="text-sm">
-                  <span className="text-gray-500">Typ:</span> {r.equipment_type}
+                <p className="m-0 [overflow-wrap:anywhere]">
+                  <span className="text-[var(--mj-ink-muted)]">Typ:</span> {r.equipment_type}
                 </p>
-                <p className="text-sm">
-                  <span className="text-gray-500">Priorita:</span>{" "}
+                <p className="m-0">
+                  <span className="text-[var(--mj-ink-muted)]">Priorita:</span>{" "}
                   {PRIORITY_LABELS[r.priority] ?? r.priority}
                 </p>
-                <p className="text-sm text-gray-600 line-clamp-2">{r.description}</p>
-                <p className="text-xs text-gray-400">{formatDate(r.created_at)}</p>
+                <p className="m-0 line-clamp-2 text-[var(--mj-ink-muted)] [overflow-wrap:anywhere]">{r.description}</p>
+                <p className="m-0 text-[12px] leading-4 tabular-nums text-[var(--mj-ink-muted)]">{formatDate(r.created_at)}</p>
               </div>
-              <div className="border-t border-gray-100 px-4 py-2 text-sm text-gray-500">
+              <div className="border-t border-[color:var(--mj-line)] px-4 py-2 text-[14px] leading-5 text-[var(--mj-ink-muted)]">
                 {r.it_response && (
-                  <p>
+                  <p className="m-0">
                     IT: {r.users_it ? `${r.users_it.first_name} ${r.users_it.last_name}` : ""} –{" "}
                     {formatDate(r.it_response_at)}
                   </p>
                 )}
                 {r.approval_requested_to && r.users_approval && (
-                  <p>
+                  <p className="m-0">
                     Odesláno: {r.users_approval.first_name} {r.users_approval.last_name}
                   </p>
                 )}
               </div>
 
               {hasQuickActions && (
-                <div className="border-t border-gray-100 bg-white px-3 py-2 flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 border-t border-[color:var(--mj-line)] px-3 py-2">
                   {canForwardToApproval && (
-                    <button
+                    <Button
+                      size="sm"
                       onClick={openItForm}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
                       title="Napsat stanovisko IT a odeslat ke schválení vedení"
                     >
-                      <Send className="h-3.5 w-3.5" />
+                      <Send className="h-3.5 w-3.5" aria-hidden />
                       Předat vedení
-                    </button>
+                    </Button>
                   )}
                   {canApprove && (
                     <>
-                      <button
-                        onClick={() => openApproveForm("approve")}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700"
-                      >
-                        <Check className="h-3.5 w-3.5" />
+                      <Button size="sm" onClick={() => openApproveForm("approve")}>
+                        <Check className="h-3.5 w-3.5" aria-hidden />
                         Schválit
-                      </button>
-                      <button
-                        onClick={() => openApproveForm("reject")}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
-                      >
-                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button size="sm" variant="danger" onClick={() => openApproveForm("reject")}>
+                        <X className="h-3.5 w-3.5" aria-hidden />
                         Zamítnout
-                      </button>
+                      </Button>
                     </>
                   )}
                   {canReroute && rerouteCandidates.length > 0 && (
-                    <button
+                    <Button
+                      size="sm"
                       onClick={openRerouteForm}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
                       title="Přeřadit požadavek jinému schvalovateli z vedení"
                     >
-                      <ArrowRightLeft className="h-3.5 w-3.5" />
+                      <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden />
                       Přeřadit
-                    </button>
+                    </Button>
                   )}
                   {canReturnToIT && (
-                    <button
+                    <Button
+                      size="sm"
                       onClick={openReturnForm}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-orange-700"
                       title="Vrátit požadavek IT k přeřazení schvalovatele"
                     >
-                      <Undo2 className="h-3.5 w-3.5" />
+                      <Undo2 className="h-3.5 w-3.5" aria-hidden />
                       Vrátit IT
-                    </button>
+                    </Button>
                   )}
                   {canResolve && (
-                    <button
+                    <Button
+                      size="sm"
                       onClick={() => handleResolve(r.id)}
                       disabled={submitting}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
                       title="Technika dodána/předána žadateli"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                       Vyřízeno
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
 
-              <div className="border-t border-gray-100 p-3 bg-gray-50">
-                <button
+              <div className="border-t border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] p-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full text-[var(--mj-ink-muted)] hover:text-[var(--mj-ink)]"
+                  aria-expanded={expandedId === r.id}
                   onClick={() =>
                     setExpandedId(expandedId === r.id ? null : r.id)
                   }
-                  className="flex w-full items-center justify-center gap-1 text-sm text-gray-600 hover:text-gray-900"
                 >
                   <ChevronDown
-                    className={`h-4 w-4 transition-transform ${expandedId === r.id ? "rotate-180" : ""}`}
+                    className={`h-4 w-4 transition-transform motion-reduce:transition-none ${expandedId === r.id ? "rotate-180" : ""}`}
+                    aria-hidden
                   />
                   {expandedId === r.id ? "Skrýt" : "Detail a akce"}
-                </button>
+                </Button>
               </div>
               {expandedId === r.id && (
-                <div className="border-t border-gray-200 bg-white p-4 space-y-4">
-                  <div className="text-sm text-gray-700">
-                    <p className="font-medium">{r.description}</p>
+                <div className="flex flex-col gap-4 border-t border-[color:var(--mj-line)] p-4">
+                  <div className="text-[14px] leading-5 text-[var(--mj-ink)]">
+                    <p className="m-0 font-bold [overflow-wrap:anywhere]">{r.description}</p>
                     {r.it_response && (
-                      <div className="mt-2 rounded bg-gray-50 p-2">
-                        <p className="text-gray-500 text-xs">Stanovisko IT:</p>
-                        <p>{r.it_response}</p>
+                      <div className={NOTE}>
+                        <p className={NOTE_LABEL}>Stanovisko IT:</p>
+                        <p className="m-0">{r.it_response}</p>
                       </div>
                     )}
                     {r.admin_response && (
-                      <div className="mt-2 rounded bg-gray-50 p-2">
-                        <p className="text-gray-500 text-xs">Stanovisko vedení:</p>
-                        <p>{r.admin_response}</p>
+                      <div className={NOTE}>
+                        <p className={NOTE_LABEL}>Stanovisko vedení:</p>
+                        <p className="m-0">{r.admin_response}</p>
                       </div>
                     )}
                     {(workflowLogs[r.id]?.length ?? 0) > 0 && (
-                      <div className="mt-2 rounded bg-amber-50/50 p-2 space-y-1">
-                        <p className="text-gray-500 text-xs">Historie přesměrování:</p>
+                      <div className={`${NOTE} flex flex-col gap-1`}>
+                        <p className={NOTE_LABEL}>Historie přesměrování:</p>
                         {workflowLogs[r.id]!.map((entry) => (
-                          <p key={entry.id} className="text-xs text-gray-700">
+                          <p key={entry.id} className="m-0 text-[12px] leading-4 text-[var(--mj-ink)]">
                             {formatDate(entry.created_at)} – {formatWorkflowEntry(entry)}
                           </p>
                         ))}
@@ -574,11 +576,11 @@ export function EquipmentRequestsTab() {
                   {r.status === "nov_" && inIT && !itForm && !approveForm && !rerouteForm && !returnForm && (
                     <div>
                       {vedeniMembers.length === 0 ? (
-                        <p className="text-sm text-amber-600">
+                        <p className="m-0 text-[14px] leading-5 font-bold text-[var(--mj-warning)]">
                           Oddělení „Vedení“ nemá žádné členy. Přidejte uživatele do oddělení.
                         </p>
                       ) : (
-                      <button
+                      <Button
                         onClick={() =>
                           setItForm({
                             id: r.id,
@@ -590,11 +592,10 @@ export function EquipmentRequestsTab() {
                             hasExistingResponse: !!r.it_response,
                           })
                         }
-                        className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
                       >
-                        <Send className="h-4 w-4" />
+                        <Send className="h-4 w-4" aria-hidden />
                         Předat vedení
-                      </button>
+                      </Button>
                       )}
                     </div>
                   )}
@@ -605,14 +606,14 @@ export function EquipmentRequestsTab() {
                         e.preventDefault();
                         handleItSubmit();
                       }}
-                      className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/50 p-4"
+                      className={FORM_BOX}
                     >
-                      <p className="text-sm font-medium text-gray-700">
+                      <p className={FORM_TITLE}>
                         {itForm.hasExistingResponse
                           ? "Opětovné odeslání vedení"
                           : "Stanovisko IT a odeslání vedení"}
                       </p>
-                      <textarea
+                      <Textarea
                         value={itForm.response}
                         onChange={(e) =>
                           setItForm((f) => f && { ...f, response: e.target.value })
@@ -623,16 +624,12 @@ export function EquipmentRequestsTab() {
                             : "Stanovisko IT…"
                         }
                         rows={3}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                         required={!itForm.hasExistingResponse}
                       />
-                      <div>
-                        <label
-                          htmlFor={`req-approval-${itForm.id}`}
-                          className="mb-1 block text-xs font-medium text-gray-700"
-                        >
-                          Komu z vedení posílat ke schválení <span className="text-red-600">*</span>
-                        </label>
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor={`req-approval-${itForm.id}`} required>
+                          Komu z vedení posílat ke schválení
+                        </Label>
                         {/* Volba 0 = nevybráno (jen zástupný text); chybu ukazuje hláška níže, odeslání brání tlačítko. */}
                         <Select
                           id={`req-approval-${itForm.id}`}
@@ -651,30 +648,24 @@ export function EquipmentRequestsTab() {
                           }))}
                         />
                         {itForm.approvalTo === 0 && (
-                          <p id={`req-approval-${itForm.id}-error`} className="mt-1 text-xs text-red-600">
+                          <p id={`req-approval-${itForm.id}-error`} className="m-0 text-[12px] leading-4 text-[var(--mj-danger)]">
                             Vyberte konkrétní osobu z oddělení Vedení.
                           </p>
                         )}
                       </div>
                       <div className="flex gap-2">
-                        <button
+                        <Button
                           type="submit"
+                          variant="primary"
                           disabled={
                             submitting ||
                             (!itForm.hasExistingResponse && !itForm.response.trim()) ||
                             !itForm.approvalTo
                           }
-                          className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
                         >
                           Odeslat
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setItForm(null)}
-                          className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          Zrušit
-                        </button>
+                        </Button>
+                        <Button onClick={() => setItForm(null)}>Zrušit</Button>
                       </div>
                     </form>
                   )}
@@ -687,7 +678,7 @@ export function EquipmentRequestsTab() {
                     !rerouteForm &&
                     !returnForm && (
                       <div className="flex gap-2">
-                        <button
+                        <Button
                           onClick={() =>
                             setApproveForm({
                               id: r.id,
@@ -695,12 +686,12 @@ export function EquipmentRequestsTab() {
                               response: "",
                             })
                           }
-                          className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700"
                         >
-                          <Check className="h-4 w-4" />
+                          <Check className="h-4 w-4" aria-hidden />
                           Schválit
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          variant="danger"
                           onClick={() =>
                             setApproveForm({
                               id: r.id,
@@ -708,32 +699,25 @@ export function EquipmentRequestsTab() {
                               response: "",
                             })
                           }
-                          className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
                         >
-                          <X className="h-4 w-4" />
+                          <X className="h-4 w-4" aria-hidden />
                           Zamítnout
-                        </button>
+                        </Button>
                       </div>
                     )}
 
                   {canReroute && rerouteCandidates.length > 0 && !rerouteForm && !itForm && !approveForm && !returnForm && (
-                    <button
-                      onClick={openRerouteForm}
-                      className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-sm font-medium text-white hover:bg-amber-700"
-                    >
-                      <ArrowRightLeft className="h-4 w-4" />
+                    <Button className="self-start" onClick={openRerouteForm}>
+                      <ArrowRightLeft className="h-4 w-4" aria-hidden />
                       Přeřadit jinému schvalovateli
-                    </button>
+                    </Button>
                   )}
 
                   {canReturnToIT && !returnForm && !itForm && !approveForm && !rerouteForm && (
-                    <button
-                      onClick={openReturnForm}
-                      className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-3 py-2 text-sm font-medium text-white hover:bg-orange-700"
-                    >
-                      <Undo2 className="h-4 w-4" />
+                    <Button className="self-start" onClick={openReturnForm}>
+                      <Undo2 className="h-4 w-4" aria-hidden />
                       Vrátit IT
-                    </button>
+                    </Button>
                   )}
 
                   {rerouteForm?.id === r.id && (
@@ -742,18 +726,15 @@ export function EquipmentRequestsTab() {
                         e.preventDefault();
                         handleRerouteSubmit();
                       }}
-                      className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/50 p-4"
+                      className={FORM_BOX}
                     >
-                      <p className="text-sm font-medium text-gray-700">
+                      <p className={FORM_TITLE}>
                         Přeřazení schvalovatele
                       </p>
-                      <div>
-                        <label
-                          htmlFor={`req-reroute-${rerouteForm.id}`}
-                          className="mb-1 block text-xs font-medium text-gray-700"
-                        >
-                          Nový schvalovatel z vedení <span className="text-red-600">*</span>
-                        </label>
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor={`req-reroute-${rerouteForm.id}`} required>
+                          Nový schvalovatel z vedení
+                        </Label>
                         {/* Volba 0 = nevybráno (jen zástupný text); odeslání brání tlačítko. */}
                         <Select
                           id={`req-reroute-${rerouteForm.id}`}
@@ -771,30 +752,24 @@ export function EquipmentRequestsTab() {
                           }))}
                         />
                       </div>
-                      <textarea
+                      <Textarea
                         value={rerouteForm.comment}
                         onChange={(e) =>
                           setRerouteForm((f) => f && { ...f, comment: e.target.value })
                         }
                         placeholder="Vyjádření (volitelné)…"
                         rows={2}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                        className="min-h-0"
                       />
                       <div className="flex gap-2">
-                        <button
+                        <Button
                           type="submit"
+                          variant="primary"
                           disabled={submitting || !rerouteForm.approvalTo}
-                          className="rounded-lg bg-amber-600 px-4 py-2 text-sm text-white hover:bg-amber-700 disabled:opacity-50"
                         >
                           Přeřadit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setRerouteForm(null)}
-                          className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          Zrušit
-                        </button>
+                        </Button>
+                        <Button onClick={() => setRerouteForm(null)}>Zrušit</Button>
                       </div>
                     </form>
                   )}
@@ -805,36 +780,29 @@ export function EquipmentRequestsTab() {
                         e.preventDefault();
                         handleReturnSubmit();
                       }}
-                      className="space-y-3 rounded-lg border border-orange-200 bg-orange-50/50 p-4"
+                      className={FORM_BOX}
                     >
-                      <p className="text-sm font-medium text-gray-700">
+                      <p className={FORM_TITLE}>
                         Vrácení požadavku IT
                       </p>
-                      <textarea
+                      <Textarea
                         value={returnForm.comment}
                         onChange={(e) =>
                           setReturnForm((f) => f && { ...f, comment: e.target.value })
                         }
                         placeholder="Důvod / pokyn pro IT (např. přiřaďte jinému schvalovateli)…"
                         rows={3}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                         required
                       />
                       <div className="flex gap-2">
-                        <button
+                        <Button
                           type="submit"
+                          variant="primary"
                           disabled={submitting || !returnForm.comment.trim()}
-                          className="rounded-lg bg-orange-600 px-4 py-2 text-sm text-white hover:bg-orange-700 disabled:opacity-50"
                         >
                           Vrátit IT
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setReturnForm(null)}
-                          className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          Zrušit
-                        </button>
+                        </Button>
+                        <Button onClick={() => setReturnForm(null)}>Zrušit</Button>
                       </div>
                     </form>
                   )}
@@ -845,12 +813,12 @@ export function EquipmentRequestsTab() {
                         e.preventDefault();
                         handleApproveSubmit();
                       }}
-                      className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4"
+                      className={FORM_BOX}
                     >
-                      <p className="text-sm font-medium text-gray-700">
+                      <p className={FORM_TITLE}>
                         {approveForm.action === "approve" ? "Schválení" : "Zamítnutí"}
                       </p>
-                      <textarea
+                      <Textarea
                         value={approveForm.response}
                         onChange={(e) =>
                           setApproveForm((f) =>
@@ -859,23 +827,17 @@ export function EquipmentRequestsTab() {
                         }
                         placeholder="Stanovisko vedení (volitelné)"
                         rows={2}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                        className="min-h-0"
                       />
                       <div className="flex gap-2">
-                        <button
+                        <Button
                           type="submit"
+                          variant={approveForm.action === "approve" ? "primary" : "danger"}
                           disabled={submitting}
-                          className="rounded-lg bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700 disabled:opacity-50"
                         >
                           {approveForm.action === "approve" ? "Schválit" : "Zamítnout"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setApproveForm(null)}
-                          className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          Zrušit
-                        </button>
+                        </Button>
+                        <Button onClick={() => setApproveForm(null)}>Zrušit</Button>
                       </div>
                     </form>
                   )}
