@@ -31,6 +31,8 @@ import { FieldError, useFieldControl, useFieldHasError } from "./Field";
  *   globálnímu hledání aplikace.
  * - Ve `Field` se napojí přes `useFieldControl` stejně jako `Input` (id, aria-describedby, aria-invalid).
  * - Vzhled jen z proměnných `--mj-*` (žádné `dark:`), fokus kreslí téma (`:focus-visible`).
+ * - `size="lg"` pro terénní obrazovky (vzor `tb-input`): spouštěč 48 px s linkou 2 px, písmo 16 px i v hledání
+ *   (iOS při fokusu na pole s písmem pod 16 px přibližuje stránku) a volby s dotykovým cílem 44 px.
  *
  * Plovoucí vrstva a téma: Radix portál by obsah dal do `document.body`, tedy mimo `[data-module="majetek"]`
  * (bez proměnných `--mj-*` a písem modulu). Obsah se proto portáluje do **nejbližšího prvku tématu nad
@@ -63,7 +65,23 @@ export type SelectProps = {
    * (např. zablokované tlačítko). `required` dá `aria-required` také, navíc s nativní validací.
    */
   "aria-required"?: boolean;
+  /** `md` (výchozí, 36 px) nebo `lg` pro terénní obrazovky (48 px, písmo 16 px, volby 44 px). */
+  size?: SelectSize;
 };
+
+export type SelectSize = "md" | "lg";
+
+/** Třídy velikosti spouštěče, hledání a voleb (čistá funkce, testovaná zvlášť). */
+export function selectSizeClasses(size: SelectSize): { trigger: string; triggerOk: string; search: string; item: string } {
+  return size === "lg"
+    ? {
+        trigger: "h-12 border-2 text-[16px]",
+        triggerOk: "border-[color:var(--mj-ink)]",
+        search: "h-11 text-[16px]",
+        item: "min-h-11 py-2 text-[16px]",
+      }
+    : { trigger: "h-9 text-[15px]", triggerOk: "", search: "h-9 text-[14px]", item: "py-1.5" };
+}
 
 /**
  * Hodnota, kterou má výběr nahlásit přes `onChange`, nebo `null`. Jako nativní select: opětovný výběr
@@ -209,8 +227,8 @@ export function SelectRequiredMessage({ id }: { id: string }) {
 export const invalidFocusClaims = new WeakSet<object>();
 
 const TRIGGER =
-  "box-border inline-flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-[var(--mj-radius-md)] border " +
-  "bg-[var(--mj-surface-raised)] px-3 text-left text-[15px] leading-[22px] text-[var(--mj-ink)] cursor-pointer " +
+  "box-border inline-flex w-full min-w-0 items-center justify-between gap-2 rounded-[var(--mj-radius-md)] border " +
+  "bg-[var(--mj-surface-raised)] px-3 text-left leading-[22px] text-[var(--mj-ink)] cursor-pointer " +
   "disabled:cursor-not-allowed disabled:opacity-60";
 const TRIGGER_OK = "border-[color:var(--mj-line-strong)] focus:border-[color:var(--mj-ink)] data-[state=open]:border-[color:var(--mj-ink)]";
 const TRIGGER_INVALID = "border-[color:var(--mj-danger)]";
@@ -221,7 +239,7 @@ const CONTENT =
   "shadow-[var(--mj-shadow-pop)] font-[family-name:var(--mj-font-body)] text-[14px] leading-5";
 
 const ITEM =
-  "flex cursor-pointer select-none items-center gap-2 rounded-[var(--mj-radius-sm)] px-2 py-1.5 text-[var(--mj-ink)] " +
+  "flex cursor-pointer select-none items-center gap-2 rounded-[var(--mj-radius-sm)] px-2 text-[var(--mj-ink)] " +
   "data-[selected=true]:bg-[var(--mj-surface-sunken)] " +
   "data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50";
 
@@ -247,7 +265,9 @@ export function Select({
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
   "aria-required": ariaRequired,
+  size = "md",
 }: SelectProps) {
+  const sized = selectSizeClasses(size);
   /**
    * Prázdný povinný výběr při pokusu o odeslání (událost `invalid` kontrolního pole): spouštěč je
    * neplatný (aria-invalid, červený okraj), dokud se nevybere hodnota.
@@ -370,7 +390,7 @@ export function Select({
           {...aria}
           disabled={disabled}
           onKeyDown={onTriggerKeyDown}
-          className={cn(TRIGGER, isInvalid ? TRIGGER_INVALID : TRIGGER_OK)}
+          className={cn(TRIGGER, sized.trigger, isInvalid ? TRIGGER_INVALID : cn(TRIGGER_OK, sized.triggerOk))}
         >
           <span className={cn("min-w-0 truncate", showsPlaceholder ? "text-[var(--mj-ink-muted)]" : null)}>{display}</span>
           <ChevronDown size={16} strokeWidth={2} aria-hidden="true" className="shrink-0 text-[var(--mj-ink-muted)]" />
@@ -414,7 +434,7 @@ export function Select({
                     value={query}
                     onValueChange={setQuery}
                     placeholder={placeholder ?? "Hledat…"}
-                    className="h-9 w-full min-w-0 bg-transparent text-[14px] text-[var(--mj-ink)] placeholder:text-[var(--mj-ink-muted)]"
+                    className={cn("w-full min-w-0 bg-transparent text-[var(--mj-ink)] placeholder:text-[var(--mj-ink-muted)]", sized.search)}
                   />
                 </div>
               ) : null}
@@ -427,7 +447,7 @@ export function Select({
                       value={option.key}
                       disabled={option.disabled}
                       onSelect={() => pick(option.value)}
-                      className={cn(ITEM, option.value === value ? "font-bold" : null)}
+                      className={cn(ITEM, sized.item, option.value === value ? "font-bold" : null)}
                     >
                       <Check
                         size={16}

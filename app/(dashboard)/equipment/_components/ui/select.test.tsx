@@ -15,6 +15,7 @@ import {
   Select,
   selectChange,
   SelectRequiredMessage,
+  selectSizeClasses,
   TYPEAHEAD_RESET_MS,
   type SelectOption,
 } from "./Select";
@@ -389,5 +390,39 @@ describe("selectChange (hlásit změnu jen při jiné hodnotě, jako nativní se
     expect(selectChange("7", "5")).toBe("7");
     expect(selectChange("", "5")).toBe("");
     expect(selectChange("5", "")).toBe("5");
+  });
+});
+
+describe("Select size=\"lg\" (terénní obrazovky, Task 12)", () => {
+  const classOf = (markup: string) => tagWith(markup, "<button").match(/\sclass="([^"]*)"/)![1].split(/\s+/);
+  const opts: SelectOption[] = [{ value: "1", label: "A-1 – Sklad" }];
+
+  it("výchozí md: spouštěč 36 px a písmo 15 px jako dřív", () => {
+    const cls = classOf(html(<Select options={opts} value="" onChange={noop} allLabel="— Vyberte —" />));
+    expect(cls).toEqual(expect.arrayContaining(["h-9", "text-[15px]", "border", "border-[color:var(--mj-line-strong)]"]));
+    expect(cls).not.toContain("h-12");
+  });
+
+  it("lg: spouštěč 48 px, linka 2 px v barvě textu a písmo 16 px", () => {
+    const cls = classOf(html(<Select options={opts} value="" onChange={noop} allLabel="— Vyberte —" size="lg" />));
+    expect(cls).toEqual(expect.arrayContaining(["h-12", "border-2", "text-[16px]", "border-[color:var(--mj-ink)]"]));
+    expect(cls).not.toContain("h-9");
+    expect(cls).not.toContain("text-[15px]");
+    expect(cls).not.toContain("border-[color:var(--mj-line-strong)]");
+  });
+
+  it("lg i v neplatném stavu ukáže linku chyby (ne barvu textu)", () => {
+    const cls = classOf(html(<Select options={opts} value="" onChange={noop} size="lg" invalid />));
+    expect(cls).toContain("border-[color:var(--mj-danger)]");
+    expect(cls).not.toContain("border-[color:var(--mj-ink)]");
+  });
+
+  it("lg: hledání 16 px (iOS nepřiblíží stránku) a volby s dotykovým cílem 44 px", () => {
+    const lg = selectSizeClasses("lg");
+    expect(lg.search.split(" ")).toContain("text-[16px]");
+    expect(lg.item.split(" ")).toEqual(expect.arrayContaining(["min-h-11", "text-[16px]"]));
+    const md = selectSizeClasses("md");
+    expect(md.search.split(" ")).toEqual(expect.arrayContaining(["h-9", "text-[14px]"]));
+    expect(md.item).toBe("py-1.5");
   });
 });
