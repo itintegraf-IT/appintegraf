@@ -202,6 +202,15 @@ describe("detail položky — hlavička a akce", () => {
     expect(m).toContain(formatEquipmentPrice(28490));
   });
 
+  it("bez místnosti a umístění hlavička místnost vynechá, Přehled ukáže „—“", async () => {
+    state.item = baseItem({ equipment_rooms: null, location: null, room_id: null });
+    const m = await renderPage();
+    expect(m).not.toContain("<span>—</span>");
+    expect(m).toMatch(/<dt[^>]*>Místnost<\/dt><dd[^>]*>—<\/dd>/);
+    state.item = baseItem({ equipment_rooms: null, location: "Chodba u vrátnice", room_id: null });
+    expect(await renderPage()).toContain("<span>Chodba u vrátnice</span>");
+  });
+
   it("bez inventárního čísla text jako dřív", async () => {
     state.item = baseItem({ asset_tag: null });
     expect(await renderPage()).toContain("Bez inventárního čísla");

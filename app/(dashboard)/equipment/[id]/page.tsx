@@ -203,7 +203,7 @@ export default async function EquipmentViewPage({
           </h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] leading-5 text-[var(--mj-ink-muted)]">
             {item.status ? <Badge tone={equipmentStatusTone(item.status)}>{item.status}</Badge> : null}
-            <span>{room}</span>
+            {item.equipment_rooms || item.location ? <span>{room}</span> : null}
             {item.purchase_price != null ? (
               <span className="font-bold tabular-nums lining-nums text-[var(--mj-ink)]">{fmtPrice(item.purchase_price)}</span>
             ) : null}
