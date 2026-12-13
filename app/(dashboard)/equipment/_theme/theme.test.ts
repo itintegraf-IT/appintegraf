@@ -604,3 +604,54 @@ describe("terénní obrazovky (Task 12) — paleta B", () => {
     expect(code.match(IGIS_TOKEN_CLASS) ?? []).toEqual([]);
   });
 });
+
+/**
+ * Task 14 — inventura a inventarizace.
+ *
+ * Na stránce inventury skupiny (`inventura/[id]`) jsou terénní jen panely práce v místnostech
+ * (`InventoryFieldClient`, `RoomsPanel`). Kancelářská část (rozdíly, inventura dokladem, revize, odevzdání)
+ * má běžné téma, takže nesmí variantu terénu nést sama (`DifferencesPanel`, `DocumentPanel`). Soubory inventury
+ * nepoužívají třídy tokenů IGIS (`text-muted-foreground`, `bg-card`, `text-(--success)`…): terén by ztmavily
+ * a kancelářská část by nepřevzala barvy modulu.
+ */
+describe("inventura a inventarizace (Task 14) — terénní panely a kancelářská část", () => {
+  const MODULE_DIR = path.join(THEME_DIR, "..");
+  const read = (rel: string) => readFileSync(path.join(MODULE_DIR, rel), "utf8");
+  const TERRAIN_PANELS = ["inventura/[id]/InventoryFieldClient.tsx", "inventura/[id]/RoomsPanel.tsx"];
+  const OFFICE_PANELS = ["inventura/[id]/DifferencesPanel.tsx", "inventura/[id]/DocumentPanel.tsx"];
+  const TASK14_FILES = [
+    "inventura/page.tsx",
+    "inventura/InventuraClient.tsx",
+    "inventura/[id]/page.tsx",
+    "inventura/[id]/InventoryFieldClient.tsx",
+    "inventura/[id]/RoomsPanel.tsx",
+    "inventura/[id]/FieldUi.tsx",
+    "inventura/[id]/FieldDialogs.tsx",
+    "inventura/[id]/DifferencesPanel.tsx",
+    "inventura/[id]/DocumentPanel.tsx",
+    "inventarizace/page.tsx",
+    "inventarizace/CampaignListClient.tsx",
+    "inventarizace/CampaignCreateForm.tsx",
+    "inventarizace/[id]/page.tsx",
+    "inventarizace/[id]/CampaignClient.tsx",
+    "inventarizace/[id]/CampaignGroupRow.tsx",
+    "inventarizace/[id]/CampaignDialogs.tsx",
+  ];
+
+  it.each(TERRAIN_PANELS)("%s nese variantu data-module-variant=\"teren\"", (rel) => {
+    expect(read(rel)).toContain('data-module-variant="teren"');
+  });
+
+  it.each(OFFICE_PANELS)("%s variantu terénu nenese (kancelářská část má běžné téma)", (rel) => {
+    expect(read(rel)).not.toContain("data-module-variant");
+  });
+
+  it.each(TASK14_FILES)("%s nepoužívá třídy tokenů IGIS", (rel) => {
+    const code = read(rel)
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+    const IGIS_TOKEN_CLASS =
+      /(?<![\w-])(?:[\w-]+:)*(?:bg|text|border|ring|divide|outline|fill|stroke|placeholder|accent)-(?:foreground|background|card|card-foreground|muted|muted-foreground|border|input|primary|primary-foreground|secondary|secondary-foreground|accent|accent-foreground|destructive|destructive-foreground|popover|popover-foreground)(?:\/\d{1,3})?(?![\w-])|var\(--(?:success|warning|foreground|background|primary|muted|card|border|destructive)\)|\(--(?:success|warning|primary|destructive)\)/g;
+    expect(code.match(IGIS_TOKEN_CLASS) ?? []).toEqual([]);
+  });
+});

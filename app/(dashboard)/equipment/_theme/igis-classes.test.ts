@@ -75,6 +75,24 @@ const REBUILT_FILES: Record<string, string[]> = {
     "protokol/predani/page.tsx",
     "protokol/vraceni/page.tsx",
   ],
+  "Task 14 — Inventura a inventarizace": [
+    "inventura/page.tsx",
+    "inventura/InventuraClient.tsx",
+    "inventura/[id]/page.tsx",
+    "inventura/[id]/InventoryFieldClient.tsx",
+    "inventura/[id]/RoomsPanel.tsx",
+    "inventura/[id]/FieldUi.tsx",
+    "inventura/[id]/FieldDialogs.tsx",
+    "inventura/[id]/DifferencesPanel.tsx",
+    "inventura/[id]/DocumentPanel.tsx",
+    "inventarizace/page.tsx",
+    "inventarizace/CampaignListClient.tsx",
+    "inventarizace/CampaignCreateForm.tsx",
+    "inventarizace/[id]/page.tsx",
+    "inventarizace/[id]/CampaignClient.tsx",
+    "inventarizace/[id]/CampaignGroupRow.tsx",
+    "inventarizace/[id]/CampaignDialogs.tsx",
+  ],
 };
 
 describe("findForbiddenClasses", () => {
