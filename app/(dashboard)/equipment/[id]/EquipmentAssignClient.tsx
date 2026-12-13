@@ -3,10 +3,11 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CircleAlert, UserPlus, RotateCcw, Printer } from "lucide-react";
+import { UserPlus, RotateCcw, Printer } from "lucide-react";
 import { EQUIPMENT_ITEM_STATUS, isEquipmentAssignedStatus } from "@/lib/equipment-status";
 import { askSendEquipmentMovementNotify } from "@/lib/equipment/ask-send-notify";
 import { Select } from "../_components/ui/Select";
+import { Alert } from "../_components/ui/Alert";
 import { Button } from "../_components/ui/Button";
 import { Card } from "../_components/ui/Card";
 import { Field, Textarea } from "../_components/ui/Field";
@@ -134,10 +135,9 @@ export function EquipmentAssignClient({
   return (
     <Card title="Držitel">
       {error && (
-        <div className="mb-4 flex items-start gap-2 rounded-[var(--mj-radius-md)] border border-[color:var(--mj-danger)] bg-[var(--mj-danger-soft)] px-3 py-2 text-[14px] leading-5 text-[var(--mj-danger)]">
-          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span className="min-w-0">{error}</span>
-        </div>
+        <Alert tone="danger" className="mb-4">
+          {error}
+        </Alert>
       )}
 
       {isAssigned && (
