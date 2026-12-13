@@ -318,6 +318,19 @@ describe("EquipmentRequestsTab: povinné výběry schvalovatele", () => {
   });
 });
 
+describe("EquipmentRequestsTab: patičky karet v řádku zarovnané (R40)", () => {
+  it("karta je flex sloupec a patička „Detail a akce“ má mt-auto", () => {
+    const source = readFileSync(path.join(__dirname, "..", "EquipmentRequestsTab.tsx"), "utf8");
+    const cardStart = source.indexOf("ref={(el) => { cardRefs.current[r.id] = el; }}");
+    expect(cardStart).toBeGreaterThan(-1);
+    const cardClass = source.slice(cardStart, source.indexOf("}`}", cardStart));
+    expect(cardClass).toMatch(/className=\{`flex min-w-0 flex-col /);
+    const toggle = source.indexOf('{expandedId === r.id ? "Skrýt" : "Detail a akce"}');
+    const footerOpen = source.lastIndexOf("<div className=", toggle);
+    expect(source.slice(footerOpen, source.indexOf(">", footerOpen))).toMatch(/className="mt-auto border-t /);
+  });
+});
+
 describe("Tabs: dvě záložky se stejným href (Požadavky → zpět na Vybavení)", () => {
   it("klíče položek jsou různé i při stejném href", () => {
     const items = [

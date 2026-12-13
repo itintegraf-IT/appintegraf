@@ -432,7 +432,7 @@ export function EquipmentRequestsTab() {
               key={r.id}
               ref={(el) => { cardRefs.current[r.id] = el; }}
               data-highlighted={isHighlighted ? "true" : undefined}
-              className={`min-w-0 overflow-hidden rounded-[var(--mj-radius-lg)] border bg-[var(--mj-surface-raised)] ${
+              className={`flex min-w-0 flex-col overflow-hidden rounded-[var(--mj-radius-lg)] border bg-[var(--mj-surface-raised)] ${
                 isHighlighted
                   ? "border-[color:var(--mj-info)] ring-2 ring-[color:var(--mj-info-soft)]"
                   : "border-[color:var(--mj-line)]"
@@ -528,7 +528,7 @@ export function EquipmentRequestsTab() {
                 </div>
               )}
 
-              <div className="border-t border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] p-2">
+              <div className="mt-auto border-t border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] p-2">
                 <Button
                   variant="ghost"
                   size="sm"
