@@ -57,18 +57,22 @@ describe("seznam místností (RoomsClient)", () => {
     expect(out).toMatch(/<a[^>]*href="\/equipment"[^>]*>[\s\S]*?Zpět<\/a>/);
   });
 
-  it("formulář Nová místnost: pole s popisky a dnešními placeholdery, jediná primární akce Vytvořit + QR", () => {
+  it("formulář Nová místnost: pole s popisky, placeholder jen s příkladem kódu (R40), jediná primární akce Vytvořit + QR", () => {
     const out = html(<RoomsClient canManageRegister />);
     expect(out).toContain(">Nová místnost</h2>");
-    for (const [id, label, placeholder] of [
-      ["room-name", "Název", "Název"],
-      ["room-code", "Kód", "Kód (např. A-205)"],
-      ["room-building", "Budova", "Budova"],
-      ["room-floor", "Patro", "Patro"],
+    for (const [id, label] of [
+      ["room-name", "Název"],
+      ["room-code", "Kód"],
+      ["room-building", "Budova"],
+      ["room-floor", "Patro"],
     ]) {
       expect(out).toContain(`<label for="${id}"`);
       expect(out).toMatch(new RegExp(`<label for="${id}"[^>]*>${label}`));
-      expect(out).toMatch(new RegExp(`<input[^>]*placeholder="${placeholder.replace(/[()]/g, "\\$&")}"[^>]*id="${id}"`));
+    }
+    // Placeholder neopakuje viditelný popisek; zůstal jen příklad u Kódu.
+    expect(out).toMatch(/<input[^>]*placeholder="např\. A-205"[^>]*id="room-code"/);
+    for (const id of ["room-name", "room-building", "room-floor"]) {
+      expect(out).toMatch(new RegExp(`<input(?![^>]*placeholder=)[^>]*id="${id}"`));
     }
     expect(out).toContain("Vytvořit + QR");
     expect(primaryCount(out)).toBe(1);

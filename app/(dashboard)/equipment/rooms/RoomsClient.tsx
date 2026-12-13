@@ -255,7 +255,6 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Název" htmlFor="room-name">
               <Input
-                placeholder="Název"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -263,21 +262,19 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
             <Field label="Kód" htmlFor="room-code">
               <Input
                 className="font-mono uppercase"
-                placeholder="Kód (např. A-205)"
+                placeholder="např. A-205"
                 value={form.code}
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
               />
             </Field>
             <Field label="Budova" htmlFor="room-building">
               <Input
-                placeholder="Budova"
                 value={form.building}
                 onChange={(e) => setForm({ ...form, building: e.target.value })}
               />
             </Field>
             <Field label="Patro" htmlFor="room-floor">
               <Input
-                placeholder="Patro"
                 value={form.floor}
                 onChange={(e) => setForm({ ...form, floor: e.target.value })}
               />
