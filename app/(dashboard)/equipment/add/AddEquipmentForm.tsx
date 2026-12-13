@@ -3,11 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, AlertTriangle, ArrowLeft, CheckCircle2, Printer } from "lucide-react";
+import { CircleCheck, Printer } from "lucide-react";
 import { EquipmentResponsibleEditor } from "../_components/EquipmentResponsibleEditor";
+import {
+  CHOICE,
+  FIELD_GRID,
+  FORM_WIDTH,
+  FormActions,
+  FormFieldset,
+  FormHeader,
+  FormSection,
+} from "../_components/FormLayout";
 import { LabelPrintDialog } from "../_components/LabelPrintDialog";
+import { Alert } from "../_components/ui/Alert";
+import { Button, ButtonLink, buttonClasses } from "../_components/ui/Button";
 import { DateInput } from "../_components/ui/DateInput";
-import { Field } from "../_components/ui/Field";
+import { Field, FieldError, Input, Label, Textarea } from "../_components/ui/Field";
 import { Select } from "../_components/ui/Select";
 import { labelsCountLabel } from "@/lib/equipment/label-text";
 import { readApiResponse } from "@/lib/equipment/api-response";
@@ -32,12 +43,6 @@ type Created = { id: number; ids: number[]; count: number; asset_tags: (string |
 type Props = {
   initialRoomId: string;
 };
-
-const inputClass =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 aria-[invalid=true]:border-primary";
-const labelClass = "mb-1 block text-sm font-medium";
-const hintClass = "mt-1 text-xs text-muted-foreground";
-const errorTextClass = "mt-1 flex items-start gap-1.5 text-sm font-medium text-primary dark:text-(--danger)";
 
 /** Prvek, na který se přesune fokus při chybě pole (inventární číslo má cíl podle zvolené varianty). */
 const FIELD_INPUT_ID: Record<NewItemField, string> = {
@@ -267,50 +272,38 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
   };
 
   const errorNode = (field: NewItemField) =>
-    err(field) ? (
-      <p id={`${FIELD_INPUT_ID[field]}-error`} className={errorTextClass}>
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        {err(field)}
-      </p>
-    ) : null;
+    err(field) ? <FieldError id={`${FIELD_INPUT_ID[field]}-error`}>{err(field)}</FieldError> : null;
 
   const header = (
-    <div className="mb-6 flex items-center justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold">Zařadit majetek</h1>
-        <p className="mt-1 text-muted-foreground">
-          Nákup drobného majetku do evidence podle dokladu. Inventární číslo přidělí aplikace z číselné řady.
-        </p>
-      </div>
-      <Link
-        href="/equipment?scope=all"
-        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 hover:bg-muted"
-      >
-        <ArrowLeft className="h-4 w-4" aria-hidden />
-        Zpět
-      </Link>
-    </div>
+    <FormHeader
+      backHref="/equipment?scope=all"
+      title="Zařadit majetek"
+      subtitle="Nákup drobného majetku do evidence podle dokladu. Inventární číslo přidělí aplikace z číselné řady."
+    />
   );
 
   if (created) {
     return (
-      <>
+      <div className={`${FORM_WIDTH} flex flex-col gap-6`}>
         {header}
-        <div role="status" className="rounded-xl border border-border bg-card p-6 shadow-sm">
-          <p className="flex items-center gap-2 text-lg font-semibold">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-(--success)" aria-hidden />
+        <div
+          role="status"
+          className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-6 text-[var(--mj-ink)]"
+        >
+          <p className="m-0 flex items-center gap-2 [font-family:var(--mj-font-heading)] text-[17px] leading-6 font-bold lining-nums">
+            <CircleCheck className="h-5 w-5 shrink-0 text-[var(--mj-success)]" aria-hidden />
             Zařazeno {unitsLabel(created.count)}
           </p>
-          <p className="mt-1 text-muted-foreground">
+          <p className="m-0 mt-1 text-[14px] leading-5 text-[var(--mj-ink-muted)]">
             {form.name} · doklad {form.invoice_number}
           </p>
-          <p className="mt-4 text-sm font-medium">Přidělená inventární čísla (otevřou detail kusu):</p>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+          <p className="m-0 mt-4 text-[13px] leading-[18px] font-bold">Přidělená inventární čísla (otevřou detail kusu):</p>
+          <ul className="m-0 mt-2 grid list-none gap-2 p-0 sm:grid-cols-3">
             {created.ids.map((id, i) => (
               <li key={id}>
                 <Link
                   href={`/equipment/${id}`}
-                  className="inline-flex min-h-11 w-full items-center rounded-lg border border-border px-3 font-mono hover:bg-muted"
+                  className={buttonClasses({ variant: "secondary" }, "w-full justify-start font-mono font-normal")}
                 >
                   {created.asset_tags[i] ?? `#${id}`}
                 </Link>
@@ -318,36 +311,26 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
             ))}
           </ul>
           {labelsDone ? (
-            <p role="status" className="mt-4 flex items-center gap-2 text-sm font-medium text-(--success)">
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+            <p role="status" className="m-0 mt-4 flex items-center gap-2 text-[14px] leading-5 font-bold text-[var(--mj-success)]">
+              <CircleCheck className="h-4 w-4 shrink-0" aria-hidden />
               {labelsDone}
             </p>
           ) : null}
           <div className="mt-6 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setLabelsOpen(true)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 font-medium hover:bg-muted"
-            >
+            <Button onClick={() => setLabelsOpen(true)}>
               <Printer className="h-4 w-4" aria-hidden />
               Tisk štítků ({created.count})
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
               onClick={() => {
                 setLabelsDone("");
                 startNext();
               }}
-              className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90"
             >
               Zařadit další položku z dokladu
-            </button>
-            <Link
-              href="/equipment?scope=all"
-              className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 hover:bg-muted"
-            >
-              Přejít na seznam majetku
-            </Link>
+            </Button>
+            <ButtonLink href="/equipment?scope=all">Přejít na seznam majetku</ButtonLink>
           </div>
         </div>
         <LabelPrintDialog
@@ -358,147 +341,112 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
           onClose={() => setLabelsOpen(false)}
           onConfirmed={(_ids, updated) => setLabelsDone(`Štítky označeny jako vytištěné: ${labelsCountLabel(updated)}.`)}
         />
-      </>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className={`${FORM_WIDTH} flex flex-col gap-6`}>
       {header}
 
-      <form
-        noValidate
-        onSubmit={(e) => void handleSubmit(e)}
-        className="space-y-8 rounded-xl border border-border bg-card p-6 shadow-sm"
-      >
-        {loadError ? (
-          <p role="alert" className={errorTextClass}>
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            {loadError}
-          </p>
-        ) : null}
+      <form noValidate onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-6">
+        {loadError ? <Alert tone="danger">{loadError}</Alert> : null}
         {banner ? (
-          <div
-            ref={bannerRef}
-            role="alert"
-            tabIndex={-1}
-            className="flex items-start gap-2 rounded-lg border border-primary/40 p-3 text-sm font-medium text-primary outline-none dark:text-(--danger)"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <Alert ref={bannerRef} tone="danger" tabIndex={-1} className="outline-none">
             {banner}
-          </div>
+          </Alert>
         ) : null}
 
-        <section className="space-y-4">
-          <h2 className="text-base font-semibold">Doklad o pořízení</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="eq-invoice" className={labelClass}>Doklad (číslo faktury) *</label>
-              <input id="eq-invoice" type="text" maxLength={100} value={form.invoice_number}
+        <FormSection title="Doklad o pořízení">
+          <div className={FIELD_GRID}>
+            <Field label="Doklad (číslo faktury)" htmlFor="eq-invoice" required error={err("invoiceNumber")}
+              hint="Faktura, dodací list nebo jiný doklad o pořízení.">
+              <Input id="eq-invoice" type="text" maxLength={100} value={form.invoice_number}
                 onChange={(e) => setField("invoice_number", "invoiceNumber", e.target.value)}
-                className={inputClass} placeholder="např. FP-2026-0815" {...errorProps("invoiceNumber")} />
-              {errorNode("invoiceNumber")}
-              <p className={hintClass}>Faktura, dodací list nebo jiný doklad o pořízení.</p>
-            </div>
+                placeholder="např. FP-2026-0815" />
+            </Field>
             {/* Field: chyba z kontroly se ukáže jednou (DateInput pak vlastní hlášku nekreslí). */}
-            <Field label="Datum pořízení *" htmlFor="eq-date" error={err("purchaseDate") ?? undefined}>
+            <Field label="Datum pořízení" htmlFor="eq-date" required error={err("purchaseDate")}>
               <DateInput key={`date-${resetKey}`} max={todayInPrague()} value={form.purchase_date}
                 onChange={(iso) => setField("purchase_date", "purchaseDate", iso)} />
             </Field>
-            <div>
-              <label htmlFor="eq-price" className={labelClass}>Pořizovací cena za kus bez DPH (Kč) *</label>
-              <input id="eq-price" type="text" inputMode="decimal" value={form.purchase_price}
-                onChange={(e) => onPriceChange(e.target.value)} className={inputClass}
-                placeholder="např. 24 990,50" {...errorProps("purchasePrice")} />
-              {errorNode("purchasePrice")}
-              <p className={hintClass}>Bez DPH. Pokud jste DPH neuplatnili (bez nároku na odpočet), zadejte cenu s DPH.</p>
+            <div className="flex min-w-0 flex-col gap-2">
+              <Field label="Pořizovací cena za kus bez DPH (Kč)" htmlFor="eq-price" required error={err("purchasePrice")}
+                hint="Bez DPH. Pokud jste DPH neuplatnili (bez nároku na odpočet), zadejte cenu s DPH.">
+                <Input id="eq-price" type="text" inputMode="decimal" value={form.purchase_price}
+                  onChange={(e) => onPriceChange(e.target.value)} placeholder="např. 24 990,50"
+                  className="tabular-nums" />
+              </Field>
               {aboveThreshold ? (
-                <p className="mt-2 flex items-start gap-2 rounded-lg border border-(--warning) bg-(--warning)/15 p-2 text-sm">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <Alert tone="warning">
                   Cena je nad 80 000 Kč — takový majetek je odepisovaný a eviduje se v ABRA Gen. Níže zadejte jeho
                   inventární číslo z Gen.
-                </p>
+                </Alert>
               ) : null}
             </div>
-            <div>
-              <label htmlFor="eq-supplier" className={labelClass}>Dodavatel</label>
-              <input id="eq-supplier" type="text" maxLength={200} value={form.supplier}
-                onChange={(e) => setField("supplier", "supplier", e.target.value)} className={inputClass}
-                {...errorProps("supplier")} />
-              {errorNode("supplier")}
-            </div>
+            <Field label="Dodavatel" htmlFor="eq-supplier" error={err("supplier")}>
+              <Input id="eq-supplier" type="text" maxLength={200} value={form.supplier}
+                onChange={(e) => setField("supplier", "supplier", e.target.value)} />
+            </Field>
           </div>
 
-          <fieldset className="rounded-lg border border-border p-4">
-            <legend className="px-1 text-sm font-medium">Inventární číslo</legend>
-            <div className="space-y-2 text-sm">
-              <label className="flex min-h-11 items-center gap-2">
+          <FormFieldset legend="Inventární číslo">
+            <div className="flex flex-col gap-2 text-[14px] leading-5">
+              <label className="flex min-h-9 cursor-pointer items-center gap-2">
                 <input id={assetTagTarget === "series" ? "eq-asset-tag" : undefined} type="radio" name="tag-mode"
-                  checked={effectiveTagMode === "series"}
+                  className={CHOICE} checked={effectiveTagMode === "series"}
                   onChange={() => { setTagMode("series"); clearError("assetTag"); }} />
                 Přidělit automaticky z číselné řady drobného majetku
               </label>
               {multi ? (
-                <p className="text-muted-foreground">Více kusů najednou dostane po sobě jdoucí čísla z řady.</p>
+                <p className="m-0 text-[var(--mj-ink-muted)]">Více kusů najednou dostane po sobě jdoucí čísla z řady.</p>
               ) : (
                 <>
-                  <label className="flex min-h-11 items-center gap-2">
-                    <input type="radio" name="tag-mode" checked={effectiveTagMode === "manual"}
+                  <label className="flex min-h-9 cursor-pointer items-center gap-2">
+                    <input type="radio" name="tag-mode" className={CHOICE} checked={effectiveTagMode === "manual"}
                       onChange={() => { setTagMode("manual"); clearError("assetTag"); }} />
                     Zadat ručně — číslo z ABRA Gen (odepisovaný majetek)
                   </label>
                   {effectiveTagMode === "manual" ? (
-                    <input id="eq-asset-tag" type="text" maxLength={40} value={manualTag}
+                    <Input id="eq-asset-tag" type="text" maxLength={40} value={manualTag}
                       onChange={(e) => { setManualTag(e.target.value); clearError("assetTag"); }}
                       aria-label="Inventární číslo z ABRA Gen" placeholder="např. 1215"
-                      className={`${inputClass} max-w-xs font-mono`} {...errorProps("assetTag")} />
+                      className="max-w-xs font-mono" invalid={Boolean(err("assetTag"))} {...errorProps("assetTag")} />
                   ) : null}
                 </>
               )}
               {aboveThreshold && effectiveTagMode === "series" ? (
-                <label className="flex min-h-11 items-start gap-2 rounded-lg border border-(--warning) bg-(--warning)/15 p-3">
+                <label className="flex cursor-pointer items-start gap-2 rounded-[var(--mj-radius-md)] border border-[color:var(--mj-warning)] bg-[var(--mj-warning-soft)] p-3 text-[var(--mj-ink)]">
                   <input id={assetTagTarget === "confirm" ? "eq-asset-tag" : undefined} type="checkbox"
-                    checked={confirmSmall} className="mt-1"
+                    checked={confirmSmall} className={`${CHOICE} mt-0.5`}
                     onChange={(e) => { setConfirmSmall(e.target.checked); clearError("assetTag"); }}
                     {...errorProps("assetTag")} />
                   <span>Jde o drobný majetek — přesto přidělit číslo z řady.</span>
                 </label>
               ) : null}
             </div>
-            {errorNode("assetTag")}
-          </fieldset>
-        </section>
+            {err("assetTag") ? <div className="mt-2">{errorNode("assetTag")}</div> : null}
+          </FormFieldset>
+        </FormSection>
 
-        <section className="space-y-4">
-          <h2 className="text-base font-semibold">Položka</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label htmlFor="eq-name" className={labelClass}>Název *</label>
-              <input id="eq-name" type="text" maxLength={200} value={form.name}
-                onChange={(e) => setField("name", "name", e.target.value)} className={inputClass}
-                {...errorProps("name")} />
-              {errorNode("name")}
-            </div>
-            <div>
-              <label htmlFor="eq-category" className={labelClass}>Skupina *</label>
+        <FormSection title="Položka">
+          <div className={FIELD_GRID}>
+            <Field label="Název" htmlFor="eq-name" required error={err("name")} className="sm:col-span-2">
+              <Input id="eq-name" type="text" maxLength={200} value={form.name}
+                onChange={(e) => setField("name", "name", e.target.value)} />
+            </Field>
+            <Field label="Skupina" htmlFor="eq-category" required error={err("category")}>
               <Select id="eq-category" value={form.category_id}
                 onChange={(value) => setField("category_id", "category", value)}
-                invalid={Boolean(err("category"))}
-                aria-describedby={err("category") ? "eq-category-error" : undefined}
                 allLabel="Vyberte skupinu"
                 options={categories.map((c) => ({ value: String(c.id), label: c.name }))} />
-              {errorNode("category")}
-            </div>
-            <div>
-              <label htmlFor="eq-units" className={labelClass}>Počet kusů *</label>
-              <input id="eq-units" type="text" inputMode="numeric" value={unitsText}
+            </Field>
+            <Field label="Počet kusů" htmlFor="eq-units" required error={err("units")}
+              hint={`Každý kus dostane vlastní inventární číslo a QR štítek (max ${MAX_UNITS_PER_CREATE}).`}>
+              <Input id="eq-units" type="text" inputMode="numeric" value={unitsText}
                 onChange={(e) => { setUnitsText(e.target.value); clearError("units"); }}
-                className={inputClass} {...errorProps("units")} />
-              {errorNode("units")}
-              <p className={hintClass}>
-                Každý kus dostane vlastní inventární číslo a QR štítek (max {MAX_UNITS_PER_CREATE}).
-              </p>
-            </div>
+                className="tabular-nums" />
+            </Field>
             {selectedCategory ? (
               <div className="sm:col-span-2">
                 <EquipmentResponsibleEditor
@@ -508,104 +456,85 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
                   currentUserId={selectedCategory.responsible_user_id ?? null}
                   currentPerson={selectedCategory.users_responsible ?? null}
                   canEdit={false}
+                  layout="field"
                 />
               </div>
             ) : null}
-            <div>
-              <label htmlFor="eq-brand" className={labelClass}>Značka</label>
-              <input id="eq-brand" type="text" maxLength={100} value={form.brand}
-                onChange={(e) => setField("brand", "brand", e.target.value)} className={inputClass}
-                {...errorProps("brand")} />
-              {errorNode("brand")}
-            </div>
-            <div>
-              <label htmlFor="eq-model" className={labelClass}>Model</label>
-              <input id="eq-model" type="text" maxLength={100} value={form.model}
-                onChange={(e) => setField("model", "model", e.target.value)} className={inputClass}
-                {...errorProps("model")} />
-              {errorNode("model")}
-            </div>
+            <Field label="Značka" htmlFor="eq-brand" error={err("brand")}>
+              <Input id="eq-brand" type="text" maxLength={100} value={form.brand}
+                onChange={(e) => setField("brand", "brand", e.target.value)} />
+            </Field>
+            <Field label="Model" htmlFor="eq-model" error={err("model")}>
+              <Input id="eq-model" type="text" maxLength={100} value={form.model}
+                onChange={(e) => setField("model", "model", e.target.value)} />
+            </Field>
             {multi ? (
-              <fieldset className="rounded-lg border border-dashed border-border p-4 sm:col-span-2">
-                <legend className="px-1 text-sm font-medium">Sériová čísla kusů (nepovinná)</legend>
-                <div className="grid gap-2 sm:grid-cols-2">
+              <FormFieldset legend="Sériová čísla kusů (nepovinná)" dashed className="sm:col-span-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   {Array.from({ length: unitCount }, (_, i) => (
-                    <label key={i} className="block text-xs text-muted-foreground">
-                      Kus {i + 1}
-                      <input id={`eq-serial-${i}`} type="text" maxLength={100} value={serials[i] ?? ""}
+                    <div key={i} className="flex min-w-0 flex-col gap-1">
+                      <Label htmlFor={`eq-serial-${i}`} className="font-normal text-[var(--mj-ink-muted)]">
+                        Kus {i + 1}
+                      </Label>
+                      <Input id={`eq-serial-${i}`} type="text" maxLength={100} value={serials[i] ?? ""}
                         onChange={(e) => {
                           const next = [...serials];
                           next[i] = e.target.value;
                           setSerials(next);
                           clearError("serials");
                         }}
-                        className={`${inputClass} mt-0.5 font-mono text-sm text-foreground`}
+                        className="font-mono"
+                        invalid={i === 0 && Boolean(err("serials"))}
                         {...(i === 0 ? errorProps("serials") : {})} />
-                    </label>
+                    </div>
                   ))}
                 </div>
-                {errorNode("serials")}
-              </fieldset>
+                {err("serials") ? <div className="mt-2">{errorNode("serials")}</div> : null}
+              </FormFieldset>
             ) : (
-              <div>
-                <label htmlFor="eq-serial-0" className={labelClass}>Sériové číslo</label>
-                <input id="eq-serial-0" type="text" maxLength={100} value={serials[0] ?? ""}
+              <Field label="Sériové číslo" htmlFor="eq-serial-0" error={err("serials")}>
+                <Input id="eq-serial-0" type="text" maxLength={100} value={serials[0] ?? ""}
                   onChange={(e) => {
                     setSerials((prev) => [e.target.value, ...prev.slice(1)]);
                     clearError("serials");
-                  }}
-                  className={inputClass} {...errorProps("serials")} />
-                {errorNode("serials")}
-              </div>
+                  }} />
+              </Field>
             )}
           </div>
-        </section>
+        </FormSection>
 
-        <section className="space-y-4">
-          <h2 className="text-base font-semibold">Umístění a podrobnosti</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="eq-room" className={labelClass}>Místnost</label>
+        <FormSection title="Umístění a podrobnosti">
+          <div className={FIELD_GRID}>
+            <Field label="Místnost" htmlFor="eq-room" error={err("room")}>
               <Select id="eq-room" value={form.room_id}
                 onChange={(value) => setField("room_id", "room", value)}
-                invalid={Boolean(err("room"))}
-                aria-describedby={err("room") ? "eq-room-error" : undefined}
                 allLabel="— Bez místnosti —"
                 options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))} />
-              {errorNode("room")}
-            </div>
-            <Field label="Záruka do" htmlFor="eq-warranty" error={err("warranty") ?? undefined}>
+            </Field>
+            <Field label="Záruka do" htmlFor="eq-warranty" error={err("warranty")}>
               <DateInput key={`warranty-${resetKey}`} value={form.warranty_until}
                 onChange={(iso) => setField("warranty_until", "warranty", iso)} />
             </Field>
-            <div className="sm:col-span-2">
-              <label htmlFor="eq-description" className={labelClass}>Popis</label>
-              <textarea id="eq-description" rows={3} maxLength={5000} value={form.description}
-                onChange={(e) => setField("description", "description", e.target.value)} className={inputClass}
-                {...errorProps("description")} />
-              {errorNode("description")}
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="eq-notes" className={labelClass}>Poznámky</label>
-              <textarea id="eq-notes" rows={2} maxLength={5000} value={form.notes}
-                onChange={(e) => setField("notes", "notes", e.target.value)} className={inputClass}
-                {...errorProps("notes")} />
-              {errorNode("notes")}
-            </div>
+            <Field label="Popis" htmlFor="eq-description" error={err("description")} className="sm:col-span-2">
+              <Textarea id="eq-description" rows={3} maxLength={5000} value={form.description}
+                onChange={(e) => setField("description", "description", e.target.value)} />
+            </Field>
+            <Field label="Poznámky" htmlFor="eq-notes" error={err("notes")} className="sm:col-span-2">
+              <Textarea id="eq-notes" rows={2} maxLength={5000} value={form.notes}
+                onChange={(e) => setField("notes", "notes", e.target.value)} className="min-h-[64px]" />
+            </Field>
           </div>
-        </section>
+        </FormSection>
 
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={loading}
-            className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
-            {loading ? "Ukládám…" : multi ? `Zařadit ${unitsLabel(unitCount)}` : "Zařadit"}
-          </button>
-          <Link href="/equipment?scope=all"
-            className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 hover:bg-muted">
+        <FormActions>
+          <ButtonLink href="/equipment?scope=all" variant="ghost">
             Zrušit
-          </Link>
-        </div>
+          </ButtonLink>
+          <Button type="submit" variant="primary" disabled={loading} aria-busy={loading || undefined}>
+            {loading ? "Ukládám…" : multi ? `Zařadit ${unitsLabel(unitCount)}` : "Zařadit"}
+          </Button>
+        </FormActions>
       </form>
-    </>
+    </div>
   );
 }
