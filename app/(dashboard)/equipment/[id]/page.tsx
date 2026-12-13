@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { EQUIPMENT_ITEM_STATUS } from "@/lib/equipment-status";
 import { equipmentAgeFromRecord } from "@/lib/equipment-age";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import { EquipmentAssignClient } from "./EquipmentAssignClient";
 import { EquipmentPhotoGallery } from "../_components/EquipmentPhotoGallery";
 import { EquipmentDocumentsPanel } from "../_components/EquipmentDocumentsPanel";
@@ -23,6 +23,12 @@ import { getItemHistoryCounts, itemDeleteBlockReason } from "@/lib/equipment/ite
 import { DeleteItemButton } from "./DeleteItemButton";
 import { LabelPrintButton } from "../_components/LabelPrintButton";
 import { transferHasProtocol, transferSourceLabel } from "@/lib/equipment/transfer-source";
+import { equipmentStatusTone } from "../_components/status-tone";
+import { Badge } from "../_components/ui/Badge";
+import { ButtonLink } from "../_components/ui/Button";
+import { Card } from "../_components/ui/Card";
+import { KeyValue, type KeyValueRow } from "../_components/ui/KeyValue";
+import { Table, TBody, TD, TH, THead, TR } from "../_components/ui/Table";
 
 const historyDate = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", timeZone: "Europe/Prague" });
 /** Sloupec DATE (UTC půlnoc) — formát v UTC, aby se den neposunul podle časové zóny serveru. */
@@ -38,6 +44,20 @@ function fmtCostCenter(code: string | null): string {
 function fmtPrice(p: unknown): string {
   return formatEquipmentPrice(p);
 }
+
+/** Datum jako dřív (`toLocaleDateString("cs-CZ")`), prázdné jako „—“. */
+function fmtLocalDate(d: Date | null): string {
+  return d ? new Date(d).toLocaleDateString("cs-CZ") : "—";
+}
+
+/** Kódy a čísla (sériové č., inventární č., účet) neproporcionálním písmem jako dřív. */
+const MONO = "font-mono";
+
+/** Textový odkaz v obsahu (ne hlavní akce): barva textu a podtržení, bez červené. */
+const TEXT_LINK = "text-[var(--mj-ink)] underline underline-offset-2 hover:text-[var(--mj-ink-muted)]";
+
+/** Dva sloupce karet vedle sebe, jakmile se vejdou (artboard Detail), jinak pod sebou. */
+const CARD_PAIR = "grid items-start gap-6 grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))]";
 
 export default async function EquipmentViewPage({
   params,
@@ -106,25 +126,90 @@ export default async function EquipmentViewPage({
   const canReturn = canWrite && !!activeAssignment;
   const age = equipmentAgeFromRecord(item.purchase_date, item.created_at);
 
+  const room = item.equipment_rooms
+    ? `${item.equipment_rooms.code} – ${item.equipment_rooms.name}`
+    : item.location ?? "—";
+
+  const overviewRows: KeyValueRow[] = [
+    { label: "Značka / model", value: [item.brand, item.model].filter(Boolean).join(" ") || "—" },
+    { label: "Sériové číslo", value: <span className={MONO}>{item.serial_number ?? "—"}</span> },
+    {
+      label: "Inventární č. / QR",
+      value: (
+        <span className={MONO}>
+          {item.asset_tag ?? "—"} / {item.qr_code ?? "—"}
+        </span>
+      ),
+    },
+    { label: "Skupina", value: item.equipment_categories?.name ?? "—" },
+    { label: "Místnost", value: room },
+    { label: "Status", value: item.status ?? "—" },
+    ...(item.quantity != null && item.quantity > 1 ? [{ label: "Množství", value: `${item.quantity} ks` }] : []),
+    { label: "Pořizovací cena", value: <span className="font-bold">{fmtPrice(item.purchase_price)}</span> },
+  ];
+
+  const purchaseRows: KeyValueRow[] = [
+    { label: "Datum nákupu", value: fmtLocalDate(item.purchase_date) },
+    { label: "Pořizovací cena", value: fmtPrice(item.purchase_price) },
+    { label: "Dodavatel", value: item.supplier ?? "—" },
+    { label: "Číslo faktury", value: item.invoice_number ?? "—" },
+    { label: "Záruka do", value: fmtLocalDate(item.warranty_until) },
+    { label: "Poslední servis", value: fmtLocalDate(item.last_service_at) },
+    { label: "Stáří", value: age.text },
+    { label: "Datum zařazení", value: item.in_service_date ? dateOnly.format(item.in_service_date) : "—" },
+    { label: "Středisko", value: fmtCostCenter(item.cost_center) },
+    { label: "Účet", value: <span className={MONO}>{item.gl_account ?? "—"}</span> },
+    ...(item.status === EQUIPMENT_ITEM_STATUS.VYRAZENO
+      ? [{ label: "Doklad k vyřazení", value: item.disposal_document ?? "—" }]
+      : []),
+  ];
+
+  const noteRows: KeyValueRow[] = [
+    ...(item.description ? [{ label: "Popis", value: item.description }] : []),
+    ...(item.notes ? [{ label: "Poznámky", value: item.notes }] : []),
+    ...(item.disposed_at
+      ? [
+          {
+            label: "Vyřazeno",
+            value: `${new Date(item.disposed_at).toLocaleDateString("cs-CZ")}${item.disposal_reason ? ` – ${item.disposal_reason}` : ""}`,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div className="space-y-6">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">{item.name}</h1>
-          <p className="mt-1 text-gray-600">
-            {item.asset_tag ?? "Bez inventárního čísla"} · {item.status}
-            {item.purchase_price != null ? ` · ${fmtPrice(item.purchase_price)}` : ""}
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <Link
+            href="/equipment"
+            className="inline-flex w-fit items-center gap-1 text-[13px] leading-[18px] text-[var(--mj-ink-muted)] no-underline hover:text-[var(--mj-ink)] hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            Zpět
+          </Link>
+          <p className="m-0 text-[12px] leading-4 font-bold tracking-[0.08em] uppercase text-[var(--mj-ink-muted)]">
+            {item.asset_tag ? (
+              <>
+                Inv. č. <span className="font-mono tracking-normal text-[var(--mj-ink)]">{item.asset_tag}</span>
+              </>
+            ) : (
+              "Bez inventárního čísla"
+            )}
+            {item.equipment_categories?.name ? ` · ${item.equipment_categories.name}` : ""}
           </p>
+          <h1 className="m-0 text-[28px] leading-9 font-extrabold text-[var(--mj-ink)] [overflow-wrap:anywhere]">
+            {item.name}
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] leading-5 text-[var(--mj-ink-muted)]">
+            {item.status ? <Badge tone={equipmentStatusTone(item.status)}>{item.status}</Badge> : null}
+            <span>{room}</span>
+            {item.purchase_price != null ? (
+              <span className="font-bold tabular-nums lining-nums text-[var(--mj-ink)]">{fmtPrice(item.purchase_price)}</span>
+            ) : null}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {canWrite ? (
-            <Link
-              href={`/equipment/${item.id}/edit`}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
-            >
-              Upravit
-            </Link>
-          ) : null}
+        <div className="flex flex-wrap items-start gap-2">
           {item.qr_code ? (
             <LabelPrintButton
               kind="item"
@@ -143,201 +228,82 @@ export default async function EquipmentViewPage({
           {canAdmin ? (
             <DeleteItemButton equipmentId={item.id} itemName={item.name} blockReason={deleteBlockReason} />
           ) : null}
-          <Link
-            href="/equipment"
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Zpět
-          </Link>
+          {canWrite ? (
+            <ButtonLink href={`/equipment/${item.id}/edit`} variant="primary">
+              <Pencil className="h-4 w-4" aria-hidden />
+              Upravit
+            </ButtonLink>
+          ) : null}
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="mb-3 font-semibold">Přehled</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-sm text-gray-500">Značka / model</p>
-                <p className="font-medium">
-                  {[item.brand, item.model].filter(Boolean).join(" ") || "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Sériové číslo</p>
-                <p className="font-mono">{item.serial_number ?? "—"}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Inventární č. / QR</p>
-                <p className="font-mono text-sm">
-                  {item.asset_tag ?? "—"} / {item.qr_code ?? "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Skupina</p>
-                <p className="font-medium">{item.equipment_categories?.name ?? "—"}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Místnost</p>
-                <p className="font-medium">
-                  {item.equipment_rooms
-                    ? `${item.equipment_rooms.code} – ${item.equipment_rooms.name}`
-                    : item.location ?? "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Status</p>
-                <p className="font-medium">{item.status ?? "—"}</p>
-              </div>
-              {item.quantity != null && item.quantity > 1 ? (
-                <div>
-                  <p className="text-sm text-gray-500">Množství</p>
-                  <p className="font-medium">{item.quantity} ks</p>
-                </div>
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
+          <div className={CARD_PAIR}>
+            <Card title="Přehled">
+              <KeyValue rows={overviewRows} />
+            </Card>
+            <Card title="Nákup a hodnota">
+              <KeyValue rows={purchaseRows} />
+              {canManage && item.origin_note ? (
+                <details className="mt-3 text-[14px] leading-5">
+                  <summary className="cursor-pointer font-bold">Původ záznamu</summary>
+                  <p className="m-0 mt-1.5 whitespace-pre-wrap text-[var(--mj-ink-muted)]">{item.origin_note}</p>
+                </details>
               ) : null}
-              <div>
-                <p className="text-sm text-gray-500">Pořizovací cena</p>
-                <p className="text-lg font-semibold text-gray-900">{fmtPrice(item.purchase_price)}</p>
-              </div>
-            </div>
+            </Card>
           </div>
 
-          <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="mb-3 font-semibold">Nákup a hodnota</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-sm text-gray-500">Datum nákupu</p>
-                <p>
-                  {item.purchase_date
-                    ? new Date(item.purchase_date).toLocaleDateString("cs-CZ")
-                    : "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Pořizovací cena</p>
-                <p className="font-medium">{fmtPrice(item.purchase_price)}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Dodavatel</p>
-                <p>{item.supplier ?? "—"}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Číslo faktury</p>
-                <p>{item.invoice_number ?? "—"}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Záruka do</p>
-                <p>
-                  {item.warranty_until
-                    ? new Date(item.warranty_until).toLocaleDateString("cs-CZ")
-                    : "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Poslední servis</p>
-                <p>
-                  {item.last_service_at
-                    ? new Date(item.last_service_at).toLocaleDateString("cs-CZ")
-                    : "—"}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Stáří</p>
-                <p className="font-medium">{age.text}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Datum zařazení</p>
-                <p>{item.in_service_date ? dateOnly.format(item.in_service_date) : "—"}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Středisko</p>
-                <p>{fmtCostCenter(item.cost_center)}</p>
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Účet</p>
-                <p className="font-mono">{item.gl_account ?? "—"}</p>
-              </div>
-              {item.status === EQUIPMENT_ITEM_STATUS.VYRAZENO ? (
-                <div>
-                  <p className="text-sm text-muted-foreground">Doklad k vyřazení</p>
-                  <p>{item.disposal_document ?? "—"}</p>
-                </div>
-              ) : null}
-            </div>
-            {canManage && item.origin_note ? (
-              <details className="mt-4 rounded-lg border border-border p-3 text-sm">
-                <summary className="cursor-pointer font-medium">Původ záznamu</summary>
-                <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{item.origin_note}</p>
-              </details>
-            ) : null}
-          </div>
-
-          {(item.description || item.notes || item.disposal_reason) && (
-            <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-3">
-              <h2 className="font-semibold">Poznámky a vyřazení</h2>
-              {item.description ? (
-                <div>
-                  <p className="text-sm text-gray-500">Popis</p>
-                  <p>{item.description}</p>
-                </div>
-              ) : null}
-              {item.notes ? (
-                <div>
-                  <p className="text-sm text-gray-500">Poznámky</p>
-                  <p>{item.notes}</p>
-                </div>
-              ) : null}
-              {item.disposed_at ? (
-                <div>
-                  <p className="text-sm text-gray-500">Vyřazeno</p>
-                  <p>
-                    {new Date(item.disposed_at).toLocaleDateString("cs-CZ")}
-                    {item.disposal_reason ? ` – ${item.disposal_reason}` : ""}
-                  </p>
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <h2 className="mb-3 font-semibold">Historie přesunů</h2>
+          <Card title="Historie přesunů">
             {item.location_history.length === 0 ? (
-              <p className="text-sm text-gray-500">Zatím bez přesunů.</p>
+              <p className="m-0 text-[14px] leading-5 text-[var(--mj-ink-muted)]">Zatím bez přesunů.</p>
             ) : (
-              <ul className="space-y-2 text-sm">
-                {item.location_history.map((h) => (
-                  <li key={h.id} className="flex flex-wrap justify-between gap-2 border-b pb-2">
-                    <span>
-                      {h.room_from
-                        ? `${h.room_from.code}`
-                        : "—"}{" "}
-                      → {h.room_to.code} – {h.room_to.name}
-                      <span className="text-gray-500">
-                        {" "}
-                        ({historyDate.format(h.transferred_at)} · {transferSourceLabel(h.source)} · {h.users.last_name}{" "}
-                        {h.users.first_name})
-                      </span>
-                    </span>
-                    {!transferHasProtocol(h.source) ? null : (
-                      <a
-                        href={`/equipment/protokol/presun-mistnosti?historyId=${h.id}`}
-                        className="text-red-700 hover:underline"
-                      >
-                        Protokol
-                      </a>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <Table dense wrapClassName="rounded-none border-0 bg-transparent">
+                <THead>
+                  <TR>
+                    <TH>Datum</TH>
+                    <TH>Odkud</TH>
+                    <TH>Kam</TH>
+                    <TH>Způsob</TH>
+                    <TH>Zapsal</TH>
+                    <TH className="text-right">
+                      <span className="sr-only">Protokol</span>
+                    </TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {item.location_history.map((h) => (
+                    <TR key={h.id}>
+                      <TD className="whitespace-nowrap tabular-nums lining-nums">{historyDate.format(h.transferred_at)}</TD>
+                      <TD className="whitespace-nowrap">{h.room_from ? `${h.room_from.code}` : "—"}</TD>
+                      <TD>
+                        {h.room_to.code} – {h.room_to.name}
+                      </TD>
+                      <TD>{transferSourceLabel(h.source)}</TD>
+                      <TD>
+                        {h.users.last_name} {h.users.first_name}
+                      </TD>
+                      <TD className="whitespace-nowrap text-right">
+                        {!transferHasProtocol(h.source) ? null : (
+                          <a href={`/equipment/protokol/presun-mistnosti?historyId=${h.id}`} className={TEXT_LINK}>
+                            Protokol
+                          </a>
+                        )}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
             )}
-          </div>
+          </Card>
 
-          <EquipmentPhotoGallery equipmentId={item.id} canWrite={canWrite} />
-          <EquipmentDocumentsPanel equipmentId={item.id} canWrite={canWrite} />
+          <div className={CARD_PAIR}>
+            <EquipmentPhotoGallery equipmentId={item.id} canWrite={canWrite} />
+            <EquipmentDocumentsPanel equipmentId={item.id} canWrite={canWrite} />
+          </div>
         </div>
 
-        <div className="space-y-4">
+        <aside className="flex min-w-0 flex-[1_1_340px] flex-col gap-6 lg:max-w-[380px]">
           {item.asset_tag || item.qr_code ? (
             <EquipmentCodeBadge
               primaryLabel="Inventární č."
@@ -354,7 +320,16 @@ export default async function EquipmentViewPage({
               }
             />
           ) : null}
-          <div className="rounded-xl border bg-white p-4 text-sm shadow-sm">
+          <EquipmentAssignClient
+            equipmentId={item.id}
+            assignmentId={activeAssignment?.id ?? null}
+            status={item.status}
+            canAssign={canAssign && !activeAssignment}
+            canReturn={canReturn}
+            assignedTo={assignedTo}
+            assignedAt={activeAssignment?.assigned_at ? activeAssignment.assigned_at.toISOString() : null}
+          />
+          <Card>
             <EquipmentResponsibleEditor
               categoryId={item.equipment_categories.id}
               categoryName={item.equipment_categories.name}
@@ -362,23 +337,18 @@ export default async function EquipmentViewPage({
               currentPerson={item.equipment_categories.users_responsible}
               canEdit={canAdmin}
             />
-          </div>
-        </div>
+            <p className="m-0 mt-3 text-[12px] leading-4 text-[var(--mj-ink-muted)]">
+              Držitel je osoba, která má tento kus u sebe. Zodpovědná osoba výše platí pro celou
+              skupinu majetku.
+            </p>
+          </Card>
+          {(item.description || item.notes || item.disposal_reason) && (
+            <Card title="Poznámky a vyřazení">
+              {noteRows.length > 0 ? <KeyValue rows={noteRows} /> : null}
+            </Card>
+          )}
+        </aside>
       </div>
-
-      <p className="text-sm text-gray-600">
-        Držitel je osoba, která má tento kus u sebe. Zodpovědná osoba výše platí pro celou
-        skupinu majetku.
-      </p>
-      <EquipmentAssignClient
-        equipmentId={item.id}
-        assignmentId={activeAssignment?.id ?? null}
-        status={item.status}
-        canAssign={canAssign && !activeAssignment}
-        canReturn={canReturn}
-        assignedTo={assignedTo}
-        assignedAt={activeAssignment?.assigned_at ? activeAssignment.assigned_at.toISOString() : null}
-      />
     </div>
   );
 }

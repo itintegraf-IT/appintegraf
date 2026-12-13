@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Trash2 } from "lucide-react";
 import { EquipmentDialog } from "../_components/EquipmentDialog";
+import { Button } from "../_components/ui/Button";
 
 type Props = {
   equipmentId: number;
@@ -46,14 +47,10 @@ export function DeleteItemButton({ equipmentId, itemName, blockReason }: Props) 
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-muted-foreground hover:bg-muted"
-      >
+      <Button variant="danger" onClick={() => setOpen(true)}>
         <Trash2 className="h-4 w-4" aria-hidden />
         Smazat
-      </button>
+      </Button>
       <EquipmentDialog
         open={open}
         title={blocked ? "Položku nelze smazat" : `Smazat „${itemName}“?`}
@@ -73,7 +70,7 @@ export function DeleteItemButton({ equipmentId, itemName, blockReason }: Props) 
           </p>
         )}
         {error ? (
-          <p role="alert" className="mt-3 flex items-start gap-2 font-medium text-primary dark:text-destructive">
+          <p role="alert" className="mt-3 flex items-start gap-2 font-bold text-[var(--mj-danger)]">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             {error}
           </p>

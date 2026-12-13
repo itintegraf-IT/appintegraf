@@ -3,10 +3,18 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { UserPlus, RotateCcw, Printer } from "lucide-react";
+import { CircleAlert, UserPlus, RotateCcw, Printer } from "lucide-react";
 import { EQUIPMENT_ITEM_STATUS, isEquipmentAssignedStatus } from "@/lib/equipment-status";
 import { askSendEquipmentMovementNotify } from "@/lib/equipment/ask-send-notify";
 import { Select } from "../_components/ui/Select";
+import { Button } from "../_components/ui/Button";
+import { Card } from "../_components/ui/Card";
+import { Field, Textarea } from "../_components/ui/Field";
+import { KeyValue } from "../_components/ui/KeyValue";
+
+/** Odkaz na protokol (textový odkaz v barvě textu, ne hlavní akce). */
+const PROTOCOL_LINK =
+  "inline-flex w-fit items-center gap-2 text-[14px] leading-5 text-[var(--mj-ink)] underline underline-offset-2 hover:text-[var(--mj-ink-muted)]";
 
 type User = { id: number; first_name: string; last_name: string };
 
@@ -124,77 +132,67 @@ export function EquipmentAssignClient({
   if (!canAssign && !canReturn && !isAssigned) return null;
 
   return (
-    <div className="mt-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-      <h3 className="mb-4 text-lg font-semibold text-gray-900">Držitel</h3>
-
+    <Card title="Držitel">
       {error && (
-        <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>
-      )}
-
-      {isAssigned && (
-        <div className="mb-4 rounded-lg bg-amber-50 p-4">
-          <p className="text-sm text-gray-700">
-            <span className="font-medium">Přiřazeno:</span>{" "}
-            {assignedTo ? `${assignedTo.first_name} ${assignedTo.last_name}` : "-"}
-          </p>
-          {assignedAt && (
-            <p className="mt-1 text-sm text-gray-500">Od: {formatDate(assignedAt)}</p>
-          )}
+        <div className="mb-4 flex items-start gap-2 rounded-[var(--mj-radius-md)] border border-[color:var(--mj-danger)] bg-[var(--mj-danger-soft)] px-3 py-2 text-[14px] leading-5 text-[var(--mj-danger)]">
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span className="min-w-0">{error}</span>
         </div>
       )}
 
+      {isAssigned && (
+        <KeyValue
+          className="mb-4"
+          rows={[
+            { label: "Přiřazeno", value: assignedTo ? `${assignedTo.first_name} ${assignedTo.last_name}` : "-" },
+            ...(assignedAt ? [{ label: "Od", value: formatDate(assignedAt) }] : []),
+          ]}
+        />
+      )}
+
       {isAssigned && assignmentId != null && (
-        <div className="mb-4 flex flex-wrap gap-2">
+        <div className="mb-4 flex flex-col gap-1.5">
           <Link
             href={`/equipment/protokol/predani?assignmentId=${assignmentId}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 shadow-sm hover:bg-gray-50"
+            className={PROTOCOL_LINK}
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4" aria-hidden />
             Předávací protokol
           </Link>
           <Link
             href={`/equipment/protokol/vraceni?assignmentId=${assignmentId}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 shadow-sm hover:bg-gray-50"
+            className={PROTOCOL_LINK}
           >
-            <Printer className="h-4 w-4" />
+            <Printer className="h-4 w-4" aria-hidden />
             Protokol o vrácení
           </Link>
         </div>
       )}
 
       {isAssigned && canReturn && (
-        <button
-          type="button"
-          onClick={handleReturn}
-          disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 font-medium text-white hover:bg-amber-700 disabled:opacity-50"
-        >
-          <RotateCcw className="h-4 w-4" />
+        <Button onClick={handleReturn} disabled={loading} aria-busy={loading || undefined} className="w-full">
+          <RotateCcw className="h-4 w-4" aria-hidden />
           {loading ? "Vracím…" : "Vrátit vybavení"}
-        </button>
+        </Button>
       )}
 
       {isAvailable && canAssign && !showAssignForm && (
-        <button
-          type="button"
-          onClick={() => setShowAssignForm(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700"
-        >
-          <UserPlus className="h-4 w-4" />
+        <Button onClick={() => setShowAssignForm(true)} className="w-full">
+          <UserPlus className="h-4 w-4" aria-hidden />
           Přiřadit držiteli
-        </button>
+        </Button>
       )}
 
       {isAvailable && canAssign && showAssignForm && (
-        <form onSubmit={handleAssign} className="mt-4 space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
-          <div>
-            <label htmlFor="assign-user" className="mb-1 block text-sm font-medium text-gray-700">
-              Držitel *
-            </label>
+        <form
+          onSubmit={handleAssign}
+          className="flex flex-col gap-4 rounded-[var(--mj-radius-md)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] p-4"
+        >
+          <Field label="Držitel" htmlFor="assign-user" required>
             <Select
               id="assign-user"
               required
@@ -203,40 +201,33 @@ export function EquipmentAssignClient({
               placeholder="Vyberte uživatele"
               options={users.map((u) => ({ value: String(u.id), label: `${u.last_name} ${u.first_name}` }))}
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Poznámka (volitelné)</label>
-            <textarea
+          </Field>
+          <Field label="Poznámka (volitelné)" htmlFor="assign-notes">
+            <Textarea
               value={assignNotes}
               onChange={(e) => setAssignNotes(e.target.value)}
               rows={2}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
               placeholder="Poznámka k přiřazení…"
             />
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={loading || !assignUserId}
-              className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700 disabled:opacity-50"
-            >
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={loading || !assignUserId} aria-busy={loading || undefined}>
               {loading ? "Přiřazuji…" : "Přiřadit"}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
               onClick={() => {
                 setShowAssignForm(false);
                 setAssignUserId("");
                 setAssignNotes("");
                 setError("");
               }}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-100"
             >
               Zrušit
-            </button>
+            </Button>
           </div>
         </form>
       )}
-    </div>
+    </Card>
   );
 }
