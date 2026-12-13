@@ -31,7 +31,7 @@ import {
   EQUIPMENT_ITEM_STATUS,
   isEquipmentAssignedStatus,
 } from "@/lib/equipment-status";
-import { canAdministerEquipment, canManageRegister } from "@/lib/equipment/access";
+import { canAdministerEquipment, canManageRegister, canSeeEquipmentRequests } from "@/lib/equipment/access";
 import { buildLabelMissingWhere } from "@/lib/equipment/label-filters";
 import type { Prisma } from "@prisma/client";
 import { equipmentListPath, tilesOutsideNav, type OverviewTileIcon } from "./_components/overview-links";
@@ -230,9 +230,14 @@ export default async function EquipmentPage({
 
   // R33: dlaždice z artboardu Main zmizely, cíle jsou v navigaci modulu. Zůstává jen ta, kterou
   // navigace pro dané oprávnění neukazuje (Skladem pro správce evidence bez práv administrátora).
+  // Oprávnění jako v layout.tsx (navigace modulu), aby porovnání s navigací sedělo i při budoucí změně.
   const fallbackTiles =
     tab === "equipment" && equipmentRead
-      ? tilesOutsideNav({ registerManager, canAdmin: canAdminEquipment, canSeeRequests: equipmentRead })
+      ? tilesOutsideNav({
+          registerManager,
+          canAdmin: canAdminEquipment,
+          canSeeRequests: userId > 0 ? await canSeeEquipmentRequests(userId) : false,
+        })
       : [];
 
   return (
@@ -297,7 +302,7 @@ export default async function EquipmentPage({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           {equipmentRead ? (
             <Tabs
-              ariaLabel="Majetek"
+              ariaLabel="Záložky přehledu"
               linkCurrent="true"
               items={[
                 {

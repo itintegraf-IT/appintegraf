@@ -57,6 +57,12 @@ export type SelectProps = {
   invalid?: boolean;
   "aria-label"?: string;
   "aria-describedby"?: string;
+  /**
+   * Povinnost jen pro čtečku (`aria-required` na spouštěči), bez nativní validace: nevznikne kontrolní
+   * pole ani hláška „Vyberte položku ze seznamu.“. Pro formuláře, kde odeslání hlídá volající sám
+   * (např. zablokované tlačítko). `required` dá `aria-required` také, navíc s nativní validací.
+   */
+  "aria-required"?: boolean;
 };
 
 /**
@@ -240,6 +246,7 @@ export function Select({
   invalid,
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
+  "aria-required": ariaRequired,
 }: SelectProps) {
   /**
    * Prázdný povinný výběr při pokusu o odeslání (událost `invalid` kontrolního pole): spouštěč je
@@ -263,7 +270,7 @@ export function Select({
     id,
     invalid: Boolean(invalid) || showRequiredMissing,
     "aria-describedby": [ariaDescribedBy, messageId].filter(Boolean).join(" ") || undefined,
-    "aria-required": required ? true : undefined,
+    "aria-required": required || ariaRequired ? true : undefined,
   });
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

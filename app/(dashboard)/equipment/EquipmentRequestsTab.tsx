@@ -640,6 +640,7 @@ export function EquipmentRequestsTab() {
                             )
                           }
                           invalid={itForm.approvalTo === 0}
+                          aria-required
                           aria-describedby={itForm.approvalTo === 0 ? `req-approval-${itForm.id}-error` : undefined}
                           placeholder="— Vyberte schvalovatele —"
                           options={vedeniMembers.map((m) => ({
@@ -745,6 +746,7 @@ export function EquipmentRequestsTab() {
                             )
                           }
                           invalid={rerouteForm.approvalTo === 0}
+                          aria-required
                           placeholder="— Vyberte schvalovatele —"
                           options={rerouteCandidates.map((m) => ({
                             value: String(m.id),

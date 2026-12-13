@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import path from "path";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -289,6 +291,30 @@ describe("EquipmentListClient: tabulka (Review Focus 5)", () => {
     expect(attrOf(a!, "title")).toBe(longName);
     expect(a).toMatch(/\btruncate\b/);
     expect(out).toContain("Filtry:");
+  });
+});
+
+describe("page.tsx: záložky a dlaždice", () => {
+  const source = readFileSync(path.join(__dirname, "..", "page.tsx"), "utf8");
+
+  it("záložky přehledu mají vlastní název, odlišný od navigace modulu", () => {
+    expect(source).toMatch(/ariaLabel="Záložky přehledu"\s+linkCurrent="true"/);
+  });
+
+  it("dlaždice mimo navigaci počítají canSeeRequests stejně jako layout (canSeeEquipmentRequests)", () => {
+    expect(source).toMatch(/canSeeRequests: userId > 0 \? await canSeeEquipmentRequests\(userId\) : false/);
+  });
+});
+
+describe("EquipmentRequestsTab: povinné výběry schvalovatele", () => {
+  it("oba Selecty schvalovatele mají aria-required (bez nativního required)", () => {
+    const source = readFileSync(path.join(__dirname, "..", "EquipmentRequestsTab.tsx"), "utf8");
+    for (const id of ["req-approval-", "req-reroute-"]) {
+      const block = source.slice(source.indexOf(`<Select\n                          id={\`${id}`));
+      const tag = block.slice(0, block.indexOf("/>"));
+      expect(tag, id).toContain("aria-required");
+      expect(tag, id).not.toMatch(/\srequired\b/);
+    }
   });
 });
 

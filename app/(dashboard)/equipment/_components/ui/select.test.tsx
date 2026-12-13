@@ -139,6 +139,17 @@ describe("Select (zavřený stav)", () => {
     expect(markup.match(/name="room_id"/g)).toHaveLength(1);
   });
 
+  it("aria-required dá povinnost jen čtečce: bez kontrolního pole a bez hlášky", () => {
+    const markup = html(<Select options={ROOMS} value="" onChange={noop} aria-required id="f-approver" />);
+    expect(attrOf(tagWith(markup, "<button"), "aria-required")).toBe("true");
+    expect(markup).not.toContain('required=""');
+    expect(markup.match(/<input/g)).toBeNull();
+    expect(markup).not.toContain(REQUIRED_SELECT_MESSAGE);
+    // Bez aria-required ani required spouštěč povinnost nehlásí.
+    const plain = html(<Select options={ROOMS} value="" onChange={noop} />);
+    expect(attrOf(tagWith(plain, "<button"), "aria-required")).toBeUndefined();
+  });
+
   it("vzhled jen z proměnných --mj-*: žádné dark: ani focus:ring", () => {
     const markup = html(<Select options={ROOMS} value="2015" onChange={noop} invalid />);
     expect(markup).not.toMatch(/\bdark:/);
