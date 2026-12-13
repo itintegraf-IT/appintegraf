@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import path from "path";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -13,6 +15,8 @@ import EquipmentScanClient from "../scan/page";
 import { MovementNotifyCheckbox } from "./MovementNotifyCheckbox";
 import {
   TERRAIN_INPUT,
+  TERRAIN_LINK,
+  TERRAIN_LINK_BLOCK,
   TERRAIN_OUTLINE,
   TERRAIN_TEXTAREA,
   TerrainHeader,
@@ -85,6 +89,18 @@ describe("třídy terénu", () => {
   it("vstupy mají písmo 16 px (iOS při fokusu nepřibližuje) a vstup výšku 48 px", () => {
     expect(TERRAIN_INPUT.split(" ")).toEqual(expect.arrayContaining(["h-12", "text-[16px]"]));
     expect(TERRAIN_TEXTAREA.split(" ")).toContain("text-[16px]");
+  });
+
+  it("odkaz na vlastním řádku („Tisk protokolu“) má jedinou třídu zobrazení: flex (kolo oprav R41)", () => {
+    const DISPLAY = /^(?:block|inline-block|inline|flex|inline-flex|grid|inline-grid|hidden|contents|table)$/;
+    expect(TERRAIN_LINK_BLOCK.split(/\s+/).filter((c) => DISPLAY.test(c))).toEqual(["flex"]);
+    expect(TERRAIN_LINK.split(/\s+/).filter((c) => DISPLAY.test(c))).toEqual(["inline-flex"]);
+    // stránky berou hotovou třídu, žádné skládání šablonovým řetězcem (obě třídy zobrazení by zůstaly)
+    for (const rel of ["../scan/page.tsx", "../presun/page.tsx"]) {
+      const src = readFileSync(path.join(__dirname, rel), "utf8");
+      expect(src, rel).toContain("<a href={status.protocolUrl} className={TERRAIN_LINK_BLOCK}>");
+      expect(src, rel).not.toMatch(/\$\{TERRAIN_LINK\}/);
+    }
   });
 
   it("vedlejší tlačítko je modře orámované, ne červené", () => {

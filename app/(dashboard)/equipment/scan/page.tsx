@@ -13,7 +13,7 @@ import {
   TERRAIN_HINT,
   TERRAIN_INPUT,
   TERRAIN_LABEL,
-  TERRAIN_LINK,
+  TERRAIN_LINK_BLOCK,
   TERRAIN_OUTLINE,
   TERRAIN_PRIMARY,
   TerrainHeader,
@@ -237,7 +237,7 @@ export default function EquipmentScanClient() {
           <TerrainStatus tone={status.tone}>
             {status.text}
             {status.protocolUrl ? (
-              <a href={status.protocolUrl} className={`${TERRAIN_LINK} flex`}>
+              <a href={status.protocolUrl} className={TERRAIN_LINK_BLOCK}>
                 Tisk protokolu
               </a>
             ) : null}

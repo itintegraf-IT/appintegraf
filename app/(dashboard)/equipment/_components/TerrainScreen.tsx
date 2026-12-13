@@ -37,6 +37,12 @@ export const TERRAIN_PRIMARY = "border-2";
 export const TERRAIN_LINK =
   "inline-flex min-h-11 items-center font-bold text-[var(--mj-field-action)] underline hover:text-[var(--mj-action-hover)]";
 
+/**
+ * Odkaz terénu na vlastním řádku (např. „Tisk protokolu“ pod textem hlášení): `TERRAIN_LINK` s `flex`
+ * místo `inline-flex`. Skládá se přes `cn` (tailwind-merge), takže na prvku zůstane jediná třída zobrazení.
+ */
+export const TERRAIN_LINK_BLOCK = cn(TERRAIN_LINK, "flex");
+
 /** Pomocný text pod polem nebo nad obsahem. */
 export const TERRAIN_HINT = "m-0 text-[14px] leading-[19px] text-[var(--mj-ink-muted)]";
 

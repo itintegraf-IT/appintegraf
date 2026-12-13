@@ -75,6 +75,9 @@ export default async function QrLandingPage({ params }: { params: Promise<{ code
           </>
         ) : (
           <TerrainStatus tone={landing.tone === "warning" ? "warning" : "info"} role={landing.tone === "warning" ? "alert" : "status"}>
+            {/* Nadpis je viditelně v hlavičce (h1); v živé oblasti je znovu skrytě, aby čtečka ohlásila nadpis
+                i text jako dřív (aria-labelledby na živé oblasti čtečky spolehlivě neohlašují). */}
+            <span className="sr-only">{landing.title}: </span>
             <span className="font-normal">{landing.text}</span>
           </TerrainStatus>
         )}
