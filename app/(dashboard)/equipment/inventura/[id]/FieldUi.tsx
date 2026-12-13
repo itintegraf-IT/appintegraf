@@ -185,7 +185,7 @@ export const OFFICE_HINT = "m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]
  * Menší obrysové tlačítko terénu (vzor `tb-btn--sm`: 44 px, 15 px) pro akce řádku a hlášení.
  * Ke `Button size="lg"` sady (výšku 48 px přepíše na 44 px).
  */
-export const TERRAIN_ROW_BUTTON = cn("h-11 px-3.5 text-[15px]", TERRAIN_OUTLINE);
+export const TERRAIN_ROW_BUTTON = cn("h-11 px-3.5 text-[15px] leading-5", TERRAIN_OUTLINE);
 
 /** Chyba u akce (formulář, dialog): ikona + text v `--mj-danger`, ohlásí se jako `alert`. */
 export function InlineError({ text, id, className }: { text: string; id?: string; className?: string }) {
