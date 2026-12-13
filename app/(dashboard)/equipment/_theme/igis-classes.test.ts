@@ -44,6 +44,15 @@ const REBUILT_FILES: Record<string, string[]> = {
     "_components/FormLayout.tsx",
     "_components/LabelPrintDialog.tsx",
   ],
+  // `plan/canvas-colors.ts` (barvy kreslení plátna půdorysu, beze změny) v seznamu záměrně není:
+  // jsou to data pro SVG a `<input type="color">`, ne třídy vzhledu, a hex tam být musí.
+  "Task 11 — Místnosti a půdorys": [
+    "rooms/page.tsx",
+    "rooms/RoomsClient.tsx",
+    "rooms/RoomRowActions.tsx",
+    "rooms/[id]/page.tsx",
+    "rooms/[id]/RoomDetailView.tsx",
+  ],
 };
 
 describe("findForbiddenClasses", () => {

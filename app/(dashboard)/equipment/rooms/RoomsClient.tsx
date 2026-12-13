@@ -2,9 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { ArrowLeft, LayoutGrid, Map as MapIcon, Plus, Printer, Search } from "lucide-react";
 import { normalizeEquipmentSearch } from "../_components/EquipmentFilterCombobox";
 import { LabelPrintDialog } from "../_components/LabelPrintDialog";
+import { Badge } from "../_components/ui/Badge";
+import { Button, ButtonLink } from "../_components/ui/Button";
+import { Card } from "../_components/ui/Card";
+import { Field, Input } from "../_components/ui/Field";
+import { Table, TBody, TD, TH, THead, TR } from "../_components/ui/Table";
+import { RoomRowActions } from "./RoomRowActions";
 import { labelsCountLabel } from "@/lib/equipment/label-text";
 import { roomNeedsLabel } from "@/lib/equipment/label-filters";
 
@@ -21,6 +27,9 @@ type Room = {
 };
 
 const emptyForm = { name: "", code: "", building: "", floor: "" };
+
+/** Zaškrtávátko výběru řádku (jako v přehledu evidence): barva textu, ne červená. */
+const CHECKBOX = "h-4 w-4 cursor-pointer accent-[var(--mj-ink)]";
 
 export default function RoomsClient({ canManageRegister }: { canManageRegister: boolean }) {
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -208,229 +217,230 @@ export default function RoomsClient({ canManageRegister }: { canManageRegister: 
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold">Místnosti</h1>
-          <p className="text-gray-600">Evidence místností a QR štítky</p>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="m-0 text-[28px] leading-9 font-extrabold text-[var(--mj-ink)]">Místnosti</h1>
+          <p className="m-0 text-[15px] leading-[22px] text-[var(--mj-ink-muted)]">Evidence místností a QR štítky</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/equipment/settings/labels"
-            className="rounded-lg border px-3 py-2 text-sm"
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          <ButtonLink href="/equipment/settings/labels">
+            <LayoutGrid className="h-4 w-4" aria-hidden />
             Mřížka A4
-          </Link>
-          <Link href="/equipment/plan" className="rounded-lg border px-3 py-2 text-sm">
+          </ButtonLink>
+          <ButtonLink href="/equipment/plan">
+            <MapIcon className="h-4 w-4" aria-hidden />
             Půdorys
-          </Link>
-          <Link href="/equipment" className="rounded-lg border px-3 py-2 text-sm">
+          </ButtonLink>
+          <ButtonLink href="/equipment">
+            <ArrowLeft className="h-4 w-4" aria-hidden />
             Zpět
-          </Link>
+          </ButtonLink>
         </div>
       </div>
 
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {okMsg ? <p className="text-sm text-green-700">{okMsg}</p> : null}
+      {error ? (
+        <p role="alert" className="m-0 text-[14px] leading-5 font-bold text-[var(--mj-danger)]">
+          {error}
+        </p>
+      ) : null}
+      {okMsg ? (
+        <p role="status" className="m-0 text-[14px] leading-5 font-bold text-[var(--mj-success)]">
+          {okMsg}
+        </p>
+      ) : null}
 
-      <div ref={formRef} className="rounded-xl border bg-white p-4 shadow-sm">
-        <h2 className="mb-2 font-semibold">{editing ? "Upravit místnost" : "Nová místnost"}</h2>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <input
-            className="rounded-lg border px-3 py-2"
-            placeholder="Název"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-          <input
-            className="rounded-lg border px-3 py-2 font-mono uppercase"
-            placeholder="Kód (např. A-205)"
-            value={form.code}
-            onChange={(e) => setForm({ ...form, code: e.target.value })}
-          />
-          <input
-            className="rounded-lg border px-3 py-2"
-            placeholder="Budova"
-            value={form.building}
-            onChange={(e) => setForm({ ...form, building: e.target.value })}
-          />
-          <input
-            className="rounded-lg border px-3 py-2"
-            placeholder="Patro"
-            value={form.floor}
-            onChange={(e) => setForm({ ...form, floor: e.target.value })}
-          />
-        </div>
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void save()}
-            className="rounded-lg bg-red-600 px-4 py-2 text-white disabled:opacity-50"
-          >
-            {saving ? "Ukládám…" : editing ? "Uložit změny" : "Vytvořit + QR"}
-          </button>
-          {editing ? (
-            <button type="button" onClick={resetForm} className="rounded-lg border px-4 py-2">
-              Zrušit
-            </button>
+      <div ref={formRef}>
+        <Card title={editing ? "Upravit místnost" : "Nová místnost"}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Název" htmlFor="room-name">
+              <Input
+                placeholder="Název"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </Field>
+            <Field label="Kód" htmlFor="room-code">
+              <Input
+                className="font-mono uppercase"
+                placeholder="Kód (např. A-205)"
+                value={form.code}
+                onChange={(e) => setForm({ ...form, code: e.target.value })}
+              />
+            </Field>
+            <Field label="Budova" htmlFor="room-building">
+              <Input
+                placeholder="Budova"
+                value={form.building}
+                onChange={(e) => setForm({ ...form, building: e.target.value })}
+              />
+            </Field>
+            <Field label="Patro" htmlFor="room-floor">
+              <Input
+                placeholder="Patro"
+                value={form.floor}
+                onChange={(e) => setForm({ ...form, floor: e.target.value })}
+              />
+            </Field>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              disabled={saving}
+              aria-busy={saving ? true : undefined}
+              onClick={() => void save()}
+            >
+              {editing ? null : <Plus className="h-4 w-4" aria-hidden />}
+              {saving ? "Ukládám…" : editing ? "Uložit změny" : "Vytvořit + QR"}
+            </Button>
+            {editing ? <Button onClick={resetForm}>Zrušit</Button> : null}
+          </div>
+        </Card>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="relative w-[300px] max-w-full">
+            <span className="sr-only">Hledat místnost</span>
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-[var(--mj-ink-muted)]"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="kód, název…"
+              className="pl-8 text-[14px] leading-5"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-[14px] leading-5 font-bold text-[var(--mj-ink)]">
+            <input
+              type="checkbox"
+              checked={onlyWithoutLabel}
+              onChange={(e) => setOnlyWithoutLabel(e.target.checked)}
+              className={CHECKBOX}
+            />
+            Jen bez štítku
+          </label>
+          <span className="flex-1" />
+          {canManageRegister ? (
+            <Button disabled={visibleSelected.length === 0} onClick={() => setLabelIds(visibleSelected)}>
+              <Printer className="h-4 w-4" aria-hidden />
+              {`Tisk štítků${visibleSelected.length ? ` · ${visibleSelected.length}` : ""}`}
+            </Button>
           ) : null}
         </div>
-      </div>
 
-      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-gray-50 px-3 py-2">
-          <p className="text-sm text-gray-600">
-            Místností: <strong>{rooms.length}</strong>
-            {search.trim() ? (
-              <>
-                {" "}
-                · zobrazeno <strong>{filteredRooms.length}</strong>
-              </>
-            ) : null}
-            {visibleSelected.length > 0 ? (
-              <>
-                {" "}
-                · vybráno <strong>{visibleSelected.length}</strong>
-              </>
-            ) : null}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex min-h-11 items-center gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                checked={onlyWithoutLabel}
-                onChange={(e) => setOnlyWithoutLabel(e.target.checked)}
-              />
-              Jen bez štítku
-            </label>
-            <label className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="kód, název…"
-                className="w-56 rounded-lg border border-gray-300 bg-white py-1.5 pl-8 pr-2.5 text-sm"
-              />
-            </label>
-            {canManageRegister ? (
-              <button
-                type="button"
-                disabled={visibleSelected.length === 0}
-                onClick={() => setLabelIds(visibleSelected)}
-                className="min-h-11 rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
-              >
-                {`Tisk štítků${visibleSelected.length ? ` · ${visibleSelected.length}` : ""}`}
-              </button>
-            ) : null}
-          </div>
-        </div>
-        <table className="min-w-full text-sm">
-          <thead className="bg-gray-50 text-left">
-            <tr>
+        <Table dense aria-label="Místnosti">
+          <THead>
+            <TR>
               {canManageRegister ? (
-                <th className="px-3 py-2">
+                <TH className="w-10">
                   <input
                     type="checkbox"
                     checked={allSelected}
                     onChange={toggleAll}
                     aria-label="Vybrat vše"
+                    className={CHECKBOX}
                   />
-                </th>
+                </TH>
               ) : null}
-              <th className="px-3 py-2">Kód</th>
-              <th className="px-3 py-2">Název</th>
-              <th className="px-3 py-2">Budova</th>
-              <th className="px-3 py-2">Položek</th>
-              <th className="px-3 py-2">Štítek</th>
-              <th className="px-3 py-2">Akce</th>
-            </tr>
-          </thead>
-          <tbody>
+              <TH>Kód</TH>
+              <TH className="min-w-[14rem]">Název</TH>
+              <TH>Budova</TH>
+              <TH numeric>Položek</TH>
+              <TH>Štítek</TH>
+              <TH className="text-right">Akce</TH>
+            </TR>
+          </THead>
+          <TBody>
             {rooms.length === 0 ? (
-              <tr>
-                <td colSpan={canManageRegister ? 7 : 6} className="px-3 py-6 text-center text-gray-500">
+              <TR>
+                <TD colSpan={canManageRegister ? 7 : 6} className="py-10 text-center text-[var(--mj-ink-muted)]">
                   Zatím žádné místnosti.
-                </td>
-              </tr>
+                </TD>
+              </TR>
             ) : filteredRooms.length === 0 ? (
-              <tr>
-                <td colSpan={canManageRegister ? 7 : 6} className="px-3 py-6 text-center text-gray-500">
+              <TR>
+                <TD colSpan={canManageRegister ? 7 : 6} className="py-10 text-center text-[var(--mj-ink-muted)]">
                   Žádná místnost neodpovídá hledání.
-                </td>
-              </tr>
+                </TD>
+              </TR>
             ) : (
               filteredRooms.map((r) => {
                 const active = r.is_active !== false;
+                const isSelected = selected.includes(r.id);
+                const itemCount = r._count?.equipment_items ?? 0;
                 return (
-                  <tr
+                  <TR
                     key={r.id}
-                    className={`border-t ${active ? "" : "bg-gray-50 text-gray-500"}`}
+                    aria-selected={isSelected ? true : undefined}
+                    data-inactive={active ? undefined : "true"}
+                    className="data-[inactive=true]:text-[var(--mj-ink-muted)]"
                   >
                     {canManageRegister ? (
-                      <td className="px-3 py-2">
+                      <TD>
                         <input
                           type="checkbox"
-                          checked={selected.includes(r.id)}
+                          checked={isSelected}
                           onChange={() => toggleOne(r.id)}
                           aria-label={`Vybrat ${r.code}`}
+                          className={CHECKBOX}
                         />
-                      </td>
+                      </TD>
                     ) : null}
-                    <td className="px-3 py-2 font-mono">{r.code}</td>
-                    <td className="px-3 py-2">
-                      <Link href={`/equipment/rooms/${r.id}`} className="text-red-700 hover:underline">
+                    <TD className="font-mono text-[13px] whitespace-nowrap">{r.code}</TD>
+                    <TD truncate title={r.name}>
+                      <Link
+                        href={`/equipment/rooms/${r.id}`}
+                        className="font-bold text-[var(--mj-ink)] no-underline hover:underline"
+                      >
                         {r.name}
                       </Link>
                       {!active ? (
-                        <span className="ml-2 text-xs text-gray-400">(neaktivní)</span>
+                        <Badge tone="neutral" className="ml-2 align-middle">
+                          neaktivní
+                        </Badge>
                       ) : null}
-                    </td>
-                    <td className="px-3 py-2">{r.building ?? "—"}</td>
-                    <td className="px-3 py-2">{r._count?.equipment_items ?? 0}</td>
-                    <td className="px-3 py-2">{r.label_printed_at ? "vytištěn" : "—"}</td>
-                    <td className="px-3 py-2">
-                      <div className="flex flex-wrap gap-3">
-                        <button
-                          type="button"
-                          className="text-red-700 hover:underline"
-                          onClick={() => setLabelIds([r.id])}
-                        >
-                          Tisk štítku
-                        </button>
-                        <button
-                          type="button"
-                          className="text-red-700 hover:underline"
-                          onClick={() => startEdit(r)}
-                        >
-                          Upravit
-                        </button>
-                        {active ? (
-                          <button
-                            type="button"
-                            className="text-gray-700 hover:underline"
-                            onClick={() => void remove(r)}
-                          >
-                            {(r._count?.equipment_items ?? 0) > 0 ? "Deaktivovat" : "Smazat"}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="text-green-700 hover:underline"
-                            onClick={() => void reactivate(r)}
-                          >
-                            Obnovit
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
+                    </TD>
+                    <TD>{r.building ?? "—"}</TD>
+                    <TD numeric>{itemCount}</TD>
+                    <TD className="whitespace-nowrap">
+                      {r.label_printed_at ? <Badge tone="success">vytištěn</Badge> : "—"}
+                    </TD>
+                    <TD>
+                      <RoomRowActions
+                        active={active}
+                        itemCount={itemCount}
+                        onPrintLabel={() => setLabelIds([r.id])}
+                        onEdit={() => startEdit(r)}
+                        onRemove={() => void remove(r)}
+                        onReactivate={() => void reactivate(r)}
+                      />
+                    </TD>
+                  </TR>
                 );
               })
             )}
-          </tbody>
-        </table>
+          </TBody>
+        </Table>
+
+        <p className="m-0 text-[13px] leading-[18px] tabular-nums text-[var(--mj-ink-muted)]">
+          Místností: <strong className="text-[var(--mj-ink)]">{rooms.length}</strong>
+          {search.trim() ? (
+            <>
+              {" "}
+              · zobrazeno <strong className="text-[var(--mj-ink)]">{filteredRooms.length}</strong>
+            </>
+          ) : null}
+          {visibleSelected.length > 0 ? (
+            <>
+              {" "}
+              · vybráno <strong className="text-[var(--mj-ink)]">{visibleSelected.length}</strong>
+            </>
+          ) : null}
+        </p>
       </div>
       <LabelPrintDialog
         open={labelIds != null}
