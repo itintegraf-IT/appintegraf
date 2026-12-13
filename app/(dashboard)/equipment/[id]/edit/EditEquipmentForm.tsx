@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
-import { AlertCircle, ArrowLeft } from "lucide-react";
 import {
   EQUIPMENT_ITEM_STATUS,
   isEquipmentItemStatus,
@@ -12,14 +10,14 @@ import {
 import { EquipmentResponsibleEditor } from "../../_components/EquipmentResponsibleEditor";
 import { readApiResponse } from "@/lib/equipment/api-response";
 import { COST_CENTERS, SMALL_ASSET_GL_ACCOUNT } from "@/lib/equipment/cost-centers";
+import { FIELD_GRID, FORM_WIDTH, FormActions, FormFieldset, FormHeader, FormSection } from "../../_components/FormLayout";
+import { Alert } from "../../_components/ui/Alert";
+import { Button, ButtonLink } from "../../_components/ui/Button";
 import { DateInput } from "../../_components/ui/DateInput";
-import { Field } from "../../_components/ui/Field";
+import { Field, Input, Textarea } from "../../_components/ui/Field";
 import { Select } from "../../_components/ui/Select";
 
 type AccountingField = "in_service_date" | "cost_center" | "gl_account";
-const accountingInputClass =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 aria-[invalid=true]:border-primary";
-const accountingErrorClass = "mt-1 flex items-start gap-1.5 text-sm font-medium text-primary dark:text-(--danger)";
 
 type Category = {
   id: number;
@@ -209,203 +207,162 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
     setForm({ ...form, [field]: value });
     if (fieldError?.field === field) setFieldError(null);
   };
-  const accountingErrorProps = (field: AccountingField) =>
-    fieldError?.field === field
-      ? { "aria-invalid": true as const, "aria-describedby": `edit-${field}-error` }
-      : {};
-  const accountingErrorNode = (field: AccountingField) =>
-    fieldError?.field === field ? (
-      <p id={`edit-${field}-error`} className={accountingErrorClass}>
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        {fieldError.message}
-      </p>
-    ) : null;
+  const accountingError = (field: AccountingField) => (fieldError?.field === field ? fieldError.message : undefined);
 
   if (loadingData) {
     return (
-      <div className="rounded-xl border border-gray-200 bg-white p-8 text-center">
-        <p className="text-gray-500">Načítání…</p>
+      <div className={FORM_WIDTH}>
+        <div className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-8 text-center">
+          <p className="m-0 text-[var(--mj-ink-muted)]">Načítání…</p>
+        </div>
       </div>
     );
   }
 
+  const category = categories.find((c) => String(c.id) === form.category_id);
+
   return (
-    <>
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Upravit vybavení</h1>
-          <p className="mt-1 text-gray-600">{form.name || "Vybavení"}</p>
-        </div>
-        <Link
-          href={`/equipment/${id}`}
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Zpět
-        </Link>
-      </div>
+    <div className={`${FORM_WIDTH} flex flex-col gap-6`}>
+      <FormHeader backHref={`/equipment/${id}`} title="Upravit vybavení" subtitle={form.name || "Vybavení"} />
 
-      <form onSubmit={handleSubmit} className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-        {error && (
-          <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>
-        )}
+      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+        {error && <Alert tone="danger">{error}</Alert>}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Název *</label>
-            <input
-              type="text"
-              required
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            />
-          </div>
-          <div>
-            <label htmlFor="edit-category" className="mb-1 block text-sm font-medium text-gray-700">
-              Kategorie *
-            </label>
-            <Select
-              id="edit-category"
-              required
-              value={form.category_id}
-              onChange={(value) => setForm({ ...form, category_id: value })}
-              placeholder="Vyberte kategorii"
-              options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
-            />
-          </div>
-          {form.category_id ? (
-            <div className="sm:col-span-2">
-              <EquipmentResponsibleEditor
-                key={form.category_id}
-                categoryId={parseInt(form.category_id, 10)}
-                categoryName={categories.find((c) => String(c.id) === form.category_id)?.name ?? ""}
-                currentUserId={
-                  categories.find((c) => String(c.id) === form.category_id)?.responsible_user_id ?? null
-                }
-                currentPerson={
-                  categories.find((c) => String(c.id) === form.category_id)?.users_responsible ?? null
-                }
-                canEdit={false}
+        <FormSection title="Položka">
+          <div className={FIELD_GRID}>
+            <Field label="Název" htmlFor="edit-name" required className="sm:col-span-2">
+              <Input
+                id="edit-name"
+                type="text"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
-            </div>
-          ) : null}
-          <div>
-            <label htmlFor="edit-status" className="mb-1 block text-sm font-medium text-gray-700">
-              Status
-            </label>
-            <Select
-              id="edit-status"
-              value={form.status}
-              onChange={(v) => {
-                setForm({
-                  ...form,
-                  status: isEquipmentItemStatus(v)
-                    ? v
-                    : EQUIPMENT_ITEM_STATUS.SKLADEM,
-                });
-              }}
-              options={[
-                { value: EQUIPMENT_ITEM_STATUS.SKLADEM, label: "Skladem" },
-                { value: EQUIPMENT_ITEM_STATUS.PRIRAZENO, label: "Přiřazeno" },
-                { value: EQUIPMENT_ITEM_STATUS.SERVIS, label: "Servis" },
-                { value: EQUIPMENT_ITEM_STATUS.VYRAZENO, label: "Vyřazeno" },
-              ]}
-            />
+            </Field>
+            <Field label="Kategorie" htmlFor="edit-category" required>
+              <Select
+                id="edit-category"
+                required
+                value={form.category_id}
+                onChange={(value) => setForm({ ...form, category_id: value })}
+                placeholder="Vyberte kategorii"
+                options={categories.map((c) => ({ value: String(c.id), label: c.name }))}
+              />
+            </Field>
+            {form.category_id ? (
+              <div className="sm:col-span-2">
+                <EquipmentResponsibleEditor
+                  key={form.category_id}
+                  categoryId={parseInt(form.category_id, 10)}
+                  categoryName={category?.name ?? ""}
+                  currentUserId={category?.responsible_user_id ?? null}
+                  currentPerson={category?.users_responsible ?? null}
+                  canEdit={false}
+                  layout="field"
+                />
+              </div>
+            ) : null}
+            <Field label="Status" htmlFor="edit-status">
+              <Select
+                id="edit-status"
+                value={form.status}
+                onChange={(v) => {
+                  setForm({
+                    ...form,
+                    status: isEquipmentItemStatus(v)
+                      ? v
+                      : EQUIPMENT_ITEM_STATUS.SKLADEM,
+                  });
+                }}
+                options={[
+                  { value: EQUIPMENT_ITEM_STATUS.SKLADEM, label: "Skladem" },
+                  { value: EQUIPMENT_ITEM_STATUS.PRIRAZENO, label: "Přiřazeno" },
+                  { value: EQUIPMENT_ITEM_STATUS.SERVIS, label: "Servis" },
+                  { value: EQUIPMENT_ITEM_STATUS.VYRAZENO, label: "Vyřazeno" },
+                ]}
+              />
+            </Field>
+            <Field label="Značka" htmlFor="edit-brand">
+              <Input
+                id="edit-brand"
+                type="text"
+                value={form.brand}
+                onChange={(e) => setForm({ ...form, brand: e.target.value })}
+              />
+            </Field>
+            <Field label="Model" htmlFor="edit-model">
+              <Input
+                id="edit-model"
+                type="text"
+                value={form.model}
+                onChange={(e) => setForm({ ...form, model: e.target.value })}
+              />
+            </Field>
+            <Field label="Sériové číslo" htmlFor="edit-serial-number">
+              <Input
+                id="edit-serial-number"
+                type="text"
+                value={form.serial_number}
+                onChange={(e) => setForm({ ...form, serial_number: e.target.value })}
+              />
+            </Field>
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Značka</label>
-            <input
-              type="text"
-              value={form.brand}
-              onChange={(e) => setForm({ ...form, brand: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Model</label>
-            <input
-              type="text"
-              value={form.model}
-              onChange={(e) => setForm({ ...form, model: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Sériové číslo</label>
-            <input
-              type="text"
-              value={form.serial_number}
-              onChange={(e) => setForm({ ...form, serial_number: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            />
-          </div>
-          <div>
-            <label htmlFor="edit-purchase-date" className="mb-1 block text-sm font-medium text-gray-700">
-              Datum nákupu
-            </label>
-            <DateInput
-              id="edit-purchase-date"
-              value={form.purchase_date}
-              onChange={(iso) => setForm({ ...form, purchase_date: iso })}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Pořizovací cena (Kč)</label>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
-              value={form.purchase_price}
-              onChange={(e) => setForm({ ...form, purchase_price: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-              placeholder="např. 25000"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Dodavatel</label>
-            <input
-              type="text"
-              value={form.supplier}
-              onChange={(e) => setForm({ ...form, supplier: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Číslo faktury</label>
-            <input
-              type="text"
-              value={form.invoice_number}
-              onChange={(e) => setForm({ ...form, invoice_number: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            />
+        </FormSection>
+
+        <FormSection title="Nákup">
+          <div className={FIELD_GRID}>
+            <Field label="Datum nákupu" htmlFor="edit-purchase-date">
+              <DateInput
+                id="edit-purchase-date"
+                value={form.purchase_date}
+                onChange={(iso) => setForm({ ...form, purchase_date: iso })}
+              />
+            </Field>
+            <Field label="Pořizovací cena (Kč)" htmlFor="edit-purchase-price">
+              <Input
+                id="edit-purchase-price"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={form.purchase_price}
+                onChange={(e) => setForm({ ...form, purchase_price: e.target.value })}
+                placeholder="např. 25000"
+                className="tabular-nums"
+              />
+            </Field>
+            <Field label="Dodavatel" htmlFor="edit-supplier">
+              <Input
+                id="edit-supplier"
+                type="text"
+                value={form.supplier}
+                onChange={(e) => setForm({ ...form, supplier: e.target.value })}
+              />
+            </Field>
+            <Field label="Číslo faktury" htmlFor="edit-invoice-number">
+              <Input
+                id="edit-invoice-number"
+                type="text"
+                value={form.invoice_number}
+                onChange={(e) => setForm({ ...form, invoice_number: e.target.value })}
+              />
+            </Field>
           </div>
           {canManageRegister ? (
-            <fieldset className="sm:col-span-2 rounded-lg border border-border p-4">
-              <legend className="px-1 text-sm font-medium">Účetní údaje (správa evidence)</legend>
-              <div className="grid gap-4 sm:grid-cols-3">
+            <FormFieldset legend="Účetní údaje (správa evidence)">
+              <div className="grid gap-5 sm:grid-cols-3">
                 {/* Field: chyba ze serveru se ukáže jednou (DateInput pak vlastní hlášku nekreslí). */}
-                <Field
-                  label="Datum zařazení"
-                  htmlFor="edit-in-service-date"
-                  error={fieldError?.field === "in_service_date" ? fieldError.message : undefined}
-                >
+                <Field label="Datum zařazení" htmlFor="edit-in-service-date" error={accountingError("in_service_date")}>
                   <DateInput
                     value={form.in_service_date}
                     onChange={(iso) => setAccounting("in_service_date", iso)}
                   />
                 </Field>
-                <div>
-                  <label htmlFor="edit-cost-center" className="mb-1 block text-sm font-medium">
-                    Středisko
-                  </label>
+                <Field label="Středisko" htmlFor="edit-cost-center" error={accountingError("cost_center")}>
                   <Select
                     id="edit-cost-center"
                     value={form.cost_center}
                     onChange={(value) => setAccounting("cost_center", value)}
-                    invalid={fieldError?.field === "cost_center"}
-                    aria-describedby={fieldError?.field === "cost_center" ? "edit-cost_center-error" : undefined}
                     allLabel="— Nezadáno —"
                     options={[
                       ...(form.cost_center && !COST_CENTERS.some((c) => c.code === form.cost_center)
@@ -414,117 +371,105 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
                       ...COST_CENTERS.map((c) => ({ value: c.code, label: `${c.code} – ${c.name}` })),
                     ]}
                   />
-                  {accountingErrorNode("cost_center")}
-                </div>
-                <div>
-                  <label htmlFor="edit-gl-account" className="mb-1 block text-sm font-medium">
-                    Účet
-                  </label>
-                  <input
+                </Field>
+                <Field label="Účet" htmlFor="edit-gl-account" error={accountingError("gl_account")}>
+                  <Input
                     id="edit-gl-account"
                     type="text"
                     inputMode="numeric"
                     value={form.gl_account}
                     onChange={(e) => setAccounting("gl_account", e.target.value)}
                     placeholder={`např. ${SMALL_ASSET_GL_ACCOUNT}`}
-                    className={`${accountingInputClass} font-mono`}
-                    {...accountingErrorProps("gl_account")}
+                    className="font-mono"
                   />
-                  {accountingErrorNode("gl_account")}
-                </div>
+                </Field>
               </div>
-            </fieldset>
+            </FormFieldset>
           ) : null}
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Umístění (text)</label>
-            <input
-              type="text"
-              value={form.location}
-              onChange={(e) => setForm({ ...form, location: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            />
+        </FormSection>
+
+        <FormSection title="Umístění a vyřazení">
+          <div className={FIELD_GRID}>
+            <Field label="Umístění (text)" htmlFor="edit-location">
+              <Input
+                id="edit-location"
+                type="text"
+                value={form.location}
+                onChange={(e) => setForm({ ...form, location: e.target.value })}
+              />
+            </Field>
+            <Field label="Místnost" htmlFor="edit-room">
+              <Select
+                id="edit-room"
+                value={form.room_id}
+                onChange={(value) => setForm({ ...form, room_id: value })}
+                allLabel="— Bez místnosti —"
+                options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+              />
+            </Field>
+            <Field label="Záruka do" htmlFor="edit-warranty">
+              <DateInput
+                id="edit-warranty"
+                value={form.warranty_until}
+                onChange={(iso) => setForm({ ...form, warranty_until: iso })}
+              />
+            </Field>
+            <Field label="Vyřazeno dne" htmlFor="edit-disposed-at">
+              <DateInput
+                id="edit-disposed-at"
+                value={form.disposed_at}
+                onChange={(iso) => setForm({ ...form, disposed_at: iso })}
+              />
+            </Field>
+            <Field label="Důvod vyřazení" htmlFor="edit-disposal-reason" className="sm:col-span-2">
+              <Input
+                id="edit-disposal-reason"
+                type="text"
+                value={form.disposal_reason}
+                onChange={(e) => setForm({ ...form, disposal_reason: e.target.value })}
+              />
+            </Field>
           </div>
-          <div>
-            <label htmlFor="edit-room" className="mb-1 block text-sm font-medium text-gray-700">
-              Místnost
-            </label>
-            <Select
-              id="edit-room"
-              value={form.room_id}
-              onChange={(value) => setForm({ ...form, room_id: value })}
-              allLabel="— Bez místnosti —"
-              options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
-            />
-          </div>
-          <div>
-            <label htmlFor="edit-warranty" className="mb-1 block text-sm font-medium text-gray-700">
-              Záruka do
-            </label>
-            <DateInput
-              id="edit-warranty"
-              value={form.warranty_until}
-              onChange={(iso) => setForm({ ...form, warranty_until: iso })}
-            />
-          </div>
-          <div>
-            <label htmlFor="edit-disposed-at" className="mb-1 block text-sm font-medium text-gray-700">
-              Vyřazeno dne
-            </label>
-            <DateInput
-              id="edit-disposed-at"
-              value={form.disposed_at}
-              onChange={(iso) => setForm({ ...form, disposed_at: iso })}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Důvod vyřazení</label>
-            <input
-              type="text"
-              value={form.disposal_reason}
-              onChange={(e) => setForm({ ...form, disposal_reason: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Popis</label>
-            <textarea
+        </FormSection>
+
+        <FormSection title="Popis a poznámky">
+          <Field label="Popis" htmlFor="edit-description">
+            <Textarea
+              id="edit-description"
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               rows={3}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Poznámky</label>
-            <textarea
+          </Field>
+          <Field label="Poznámky" htmlFor="edit-notes">
+            <Textarea
+              id="edit-notes"
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
               rows={2}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+              className="min-h-[64px]"
             />
-          </div>
-        </div>
+          </Field>
+        </FormSection>
 
-        <div className="mt-6 flex gap-2">
-          <button
+        <FormActions>
+          <ButtonLink href={`/equipment/${id}`} variant="ghost">
+            Zrušit
+          </ButtonLink>
+          <Button
             type="submit"
+            variant="primary"
             disabled={loading}
+            aria-busy={loading || undefined}
             // Stará chyba ze serveru se smaže už při kliknutí, ještě před nativní kontrolou formuláře:
             // jinak by Field se starou chybou zakryl hlášku DateInput o neplatném ručním zápisu.
             // (Enter v poli formulář odešle také přes klik na toto výchozí tlačítko.)
             onClick={() => setFieldError(null)}
-            className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
             {loading ? "Ukládám…" : "Uložit"}
-          </button>
-          <Link
-            href={`/equipment/${id}`}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
-          >
-            Zrušit
-          </Link>
-        </div>
+          </Button>
+        </FormActions>
       </form>
-    </>
+    </div>
   );
 }

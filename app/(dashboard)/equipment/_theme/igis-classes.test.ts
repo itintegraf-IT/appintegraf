@@ -36,6 +36,14 @@ const REBUILT_FILES: Record<string, string[]> = {
     "_components/EquipmentResponsibleEditor.tsx",
     "_components/LabelPrintButton.tsx",
   ],
+  "Task 10 — Formuláře položky": [
+    "add/page.tsx",
+    "add/AddEquipmentForm.tsx",
+    "[id]/edit/page.tsx",
+    "[id]/edit/EditEquipmentForm.tsx",
+    "_components/FormLayout.tsx",
+    "_components/LabelPrintDialog.tsx",
+  ],
 };
 
 describe("findForbiddenClasses", () => {

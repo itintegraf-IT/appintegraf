@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Printer } from "lucide-react";
+import { CircleAlert, Printer } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { EquipmentDialog } from "./EquipmentDialog";
+import { Input, Label } from "./ui/Field";
 import { readApiResponse, readPdfResponse } from "@/lib/equipment/api-response";
 import { labelsPerPage, nextStartPosition, type EquipmentLabelGridSpec } from "@/lib/equipment/label-layout";
 import { labelsCountLabel } from "@/lib/equipment/label-text";
@@ -27,7 +29,12 @@ function storeStart(value: number) {
   }
 }
 
-function SheetPicker({
+/**
+ * Náhled archu na obrazovce: pozice před začátkem jsou použité (plné, tlumené), tištěné pozice mají
+ * modrou výplň a linku, prázdné čárkovanou linku. Vybraný začátek nese navíc 2px prstenec v barvě textu
+ * (fokus z klávesnice kreslí téma zvlášť obrysem). Jen proměnné `--mj-*`; tištěné PDF se tím nemění.
+ */
+export function SheetPicker({
   spec,
   start,
   count,
@@ -42,7 +49,7 @@ function SheetPicker({
   const lastOnSheet = Math.min(perPage, start + count - 1);
   return (
     <div
-      className="grid w-full max-w-60 gap-1 rounded-md border border-border bg-muted p-1.5"
+      className="grid w-full max-w-60 gap-1 rounded-[var(--mj-radius-md)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] p-1.5"
       style={{ gridTemplateColumns: `repeat(${spec.cols}, minmax(0, 1fr))` }}
     >
       {Array.from({ length: perPage }, (_, i) => {
@@ -56,13 +63,15 @@ function SheetPicker({
             onClick={() => onPick(position)}
             aria-label={`Začít na pozici ${position}`}
             aria-pressed={position === start}
-            className={`rounded-sm border text-[10px] leading-none ${
+            className={cn(
+              "cursor-pointer rounded-[var(--mj-radius-sm)] border text-[10px] leading-none tabular-nums",
               used
-                ? "border-transparent bg-border text-muted-foreground"
+                ? "border-transparent bg-[var(--mj-line)] text-[var(--mj-ink-muted)]"
                 : printing
-                  ? "border-primary bg-primary/15 font-semibold text-foreground"
-                  : "border-dashed border-border bg-card text-muted-foreground"
-            } ${position === start ? "ring-2 ring-primary" : ""}`}
+                  ? "border-[color:var(--mj-info)] bg-[var(--mj-info-soft)] font-bold text-[var(--mj-ink)]"
+                  : "border-dashed border-[color:var(--mj-line-strong)] bg-[var(--mj-surface-raised)] text-[var(--mj-ink-muted)]",
+              position === start && "ring-2 ring-[color:var(--mj-ink)]",
+            )}
             style={{ aspectRatio: `${spec.labelWidthMm} / ${spec.labelHeightMm}` }}
           >
             {position}
@@ -204,8 +213,8 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
   };
 
   const errorBox = error ? (
-    <p role="alert" className="flex items-start gap-2 font-medium text-destructive">
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+    <p role="alert" className="m-0 flex items-start gap-2 font-bold text-[var(--mj-danger)]">
+      <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       {error}
     </p>
   ) : null;
@@ -222,22 +231,22 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
         onCancel={close}
       >
         <div className="flex flex-col gap-3">
-          <p>
+          <p className="m-0">
             PDF ({labelsCountLabel(printedCount)}) je stažené. Vytiskněte ho a zkontrolujte, že QR kód i text jsou
             celé.
           </p>
           {skipped > 0 ? (
-            <p className="font-medium text-foreground">
+            <p className="m-0 font-bold text-[var(--mj-ink)]">
               {labelsCountLabel(skipped)} se nevytiskne — položka nemá QR kód.
             </p>
           ) : null}
           {missing > 0 ? (
-            <p className="font-medium text-foreground">
+            <p className="m-0 font-bold text-[var(--mj-ink)]">
               {labelsCountLabel(missing)} se nevytiskne — {kind === "item" ? "položka" : "místnost"} už v evidenci
               není (mezitím ji někdo smazal).
             </p>
           ) : null}
-          <p>
+          <p className="m-0">
             {canConfirm
               ? "Teprve potvrzení zapíše štítky jako vytištěné; zmizí z filtru Bez štítku."
               : "Vytištění potvrdí správa evidence."}
@@ -258,14 +267,16 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
       onCancel={close}
     >
       <div className="flex flex-col gap-3">
-        <p>
+        <p className="m-0">
           {spec
             ? `Arch ${spec.labelWidthMm} × ${spec.labelHeightMm} mm, ${perPage} štítků na stránku.`
             : "Načítám nastavení štítků…"}
         </p>
-        <label htmlFor="label-start" className="flex flex-wrap items-center gap-2 font-medium text-foreground">
-          Začít na pozici
-          <input
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor="label-start" className="text-[14px] leading-5">
+            Začít na pozici
+          </Label>
+          <Input
             id="label-start"
             type="number"
             min={1}
@@ -275,12 +286,12 @@ export function LabelPrintDialog({ open, kind, ids, canConfirm, onClose, onConfi
               const value = Number(e.target.value);
               if (Number.isInteger(value) && value >= 1 && value <= perPage) setStart(value);
             }}
-            className="min-h-11 w-24 rounded-lg border border-border bg-card px-3 text-base"
+            className="w-24 tabular-nums"
           />
-          <span className="font-normal text-muted-foreground">z {perPage}</span>
-        </label>
+          <span className="text-[var(--mj-ink-muted)]">z {perPage}</span>
+        </div>
         {spec ? <SheetPicker spec={spec} start={start} count={ids.length} onPick={setStart} /> : null}
-        <p className="flex items-start gap-2">
+        <p className="m-0 flex items-start gap-2">
           <Printer className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           Tiskněte ve skutečné velikosti (100 %) — v dialogu tisku vypněte „Přizpůsobit stránce“.
         </p>
