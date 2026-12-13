@@ -23,7 +23,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { EquipmentResponsibleEditor } from "../_components/EquipmentResponsibleEditor";
-import { FOCUS_GAP_PX, FORM_FOCUS_CLEARANCE, focusOverlap } from "../_components/FormLayout";
+import { FORM_ACTIONS_CLEARANCE } from "../_components/FormLayout";
 import { LabelPrintDialog, SheetPicker } from "../_components/LabelPrintDialog";
 import { AddEquipmentForm } from "./AddEquipmentForm";
 
@@ -113,29 +113,10 @@ describe("formulář přidání položky", () => {
 describe("přilepená lišta akcí nezakryje pole s fokusem (WCAG 2.2, 2.4.11)", () => {
   const m = html(<AddEquipmentForm initialRoomId="" />);
 
-  it("formulář přidání má odstup pro posun na fokus a lišta je označená", () => {
-    expect(FORM_FOCUS_CLEARANCE).toBe("[&_:is(input,textarea,select,button,a)]:scroll-mb-24");
-    expect(m).toMatch(/<form\b[^>]*class="[^"]*\[&amp;_:is\(input,textarea,select,button,a\)\]:scroll-mb-24/);
-    expect(m).toMatch(/<div[^>]*data-form-actions=""[^>]*class="[^"]*sticky bottom-0/);
-  });
-
-  it("spouštěč výběru (role=combobox) je <button>, takže na něj odstup platí", () => {
-    expect(m).toMatch(/<button[^>]*role="combobox"[^>]*id="eq-category"|<button[^>]*id="eq-category"[^>]*role="combobox"/);
-  });
-
-  it("focusOverlap: o kolik posunout, aby pole skončilo aspoň FOCUS_GAP_PX nad lištou", () => {
-    const bar = { top: 538, bottom: 600 };
-    // Pole celé nad lištou s dostatečnou mezerou: žádný posun.
-    expect(focusOverlap({ top: 400, bottom: 436 }, bar)).toBe(0);
-    expect(focusOverlap({ top: 486, bottom: 538 - FOCUS_GAP_PX }, bar)).toBe(0);
-    // Pole těsně nad lištou (mezera menší než FOCUS_GAP_PX): dorovná mezeru.
-    expect(focusOverlap({ top: 494, bottom: 530 }, bar)).toBe(530 + FOCUS_GAP_PX - 538);
-    // Pole celé pod lištou (Tab bez posunu prohlížeče): posun o výšku překryvu + mezeru.
-    expect(focusOverlap({ top: 550, bottom: 586 }, bar)).toBe(586 + FOCUS_GAP_PX - 538);
-    // Pole až pod lištou v jejím místě v toku (lišta není přilepená): bez posunu.
-    expect(focusOverlap({ top: 610, bottom: 646 }, bar)).toBe(0);
-    // Necelé pixely se zaokrouhlí nahoru.
-    expect(focusOverlap({ top: 500, bottom: 530.2 }, bar, 8)).toBe(1);
+  it("lišta je označená a dokument dostane scroll-padding-bottom, dokud je lišta na stránce", () => {
+    expect(FORM_ACTIONS_CLEARANCE).toBe("[html:has(&)]:scroll-pb-24");
+    expect(m).toMatch(/<div[^>]*data-form-actions=""[^>]*class="[^"]*sticky bottom-0[^"]*\[html:has\(&amp;\)\]:scroll-pb-24/);
+    expect(countOf(m, "data-form-actions")).toBe(1);
   });
 });
 

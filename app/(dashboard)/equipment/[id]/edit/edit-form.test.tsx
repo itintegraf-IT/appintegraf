@@ -29,7 +29,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { FORM_FOCUS_CLEARANCE } from "../../_components/FormLayout";
+import { FORM_ACTIONS_CLEARANCE } from "../../_components/FormLayout";
 import { EditEquipmentForm } from "./EditEquipmentForm";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -95,9 +95,8 @@ describe("formulář úpravy položky", () => {
     expect(manage).toContain("Vybavení");
   });
 
-  it("přilepená lišta akcí nezakryje pole s fokusem: formulář má odstup pro posun na fokus", () => {
-    expect(manage).toMatch(/<form\b[^>]*class="[^"]*\[&amp;_:is\(input,textarea,select,button,a\)\]:scroll-mb-24/);
-    expect(manage).toContain(FORM_FOCUS_CLEARANCE.replace(/&/g, "&amp;"));
-    expect(manage).toContain('data-form-actions=""');
+  it("přilepená lišta akcí nezakryje pole s fokusem: dokud je lišta na stránce, má dokument scroll-padding", () => {
+    expect(manage).toMatch(/<div[^>]*data-form-actions=""[^>]*class="[^"]*sticky bottom-0[^"]*\[html:has\(&amp;\)\]:scroll-pb-24/);
+    expect(manage).toContain(FORM_ACTIONS_CLEARANCE.replace(/&/g, "&amp;"));
   });
 });

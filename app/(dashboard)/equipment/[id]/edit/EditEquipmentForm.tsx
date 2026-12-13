@@ -10,7 +10,7 @@ import {
 import { EquipmentResponsibleEditor } from "../../_components/EquipmentResponsibleEditor";
 import { readApiResponse } from "@/lib/equipment/api-response";
 import { COST_CENTERS, SMALL_ASSET_GL_ACCOUNT } from "@/lib/equipment/cost-centers";
-import { FIELD_GRID, FORM_FOCUS_CLEARANCE, FORM_WIDTH, FormActions, FormFieldset, FormHeader, FormSection } from "../../_components/FormLayout";
+import { FIELD_GRID, FORM_WIDTH, FormActions, FormFieldset, FormHeader, FormSection } from "../../_components/FormLayout";
 import { Alert } from "../../_components/ui/Alert";
 import { Button, ButtonLink } from "../../_components/ui/Button";
 import { DateInput } from "../../_components/ui/DateInput";
@@ -225,7 +225,7 @@ export function EditEquipmentForm({ canManageRegister }: { canManageRegister: bo
     <div className={`${FORM_WIDTH} flex flex-col gap-6`}>
       <FormHeader backHref={`/equipment/${id}`} title="Upravit vybavení" subtitle={form.name || "Vybavení"} />
 
-      <form onSubmit={handleSubmit} className={`flex flex-col gap-6 ${FORM_FOCUS_CLEARANCE}`}>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
         {error && <Alert tone="danger">{error}</Alert>}
 
         <FormSection title="Položka">

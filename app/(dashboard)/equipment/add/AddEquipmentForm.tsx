@@ -8,7 +8,6 @@ import { EquipmentResponsibleEditor } from "../_components/EquipmentResponsibleE
 import {
   CHOICE,
   FIELD_GRID,
-  FORM_FOCUS_CLEARANCE,
   FORM_WIDTH,
   FormActions,
   FormFieldset,
@@ -350,7 +349,7 @@ export function AddEquipmentForm({ initialRoomId }: Props) {
     <div className={`${FORM_WIDTH} flex flex-col gap-6`}>
       {header}
 
-      <form noValidate onSubmit={(e) => void handleSubmit(e)} className={`flex flex-col gap-6 ${FORM_FOCUS_CLEARANCE}`}>
+      <form noValidate onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-6">
         {loadError ? <Alert tone="danger">{loadError}</Alert> : null}
         {banner ? (
           <Alert ref={bannerRef} tone="danger" tabIndex={-1} className="outline-none">
