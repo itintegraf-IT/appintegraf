@@ -122,6 +122,17 @@ const test = base.extend<object, { majetekSession: string }>({
 // Celý soubor v jednom workeru (přebije fullyParallel z konfigurace): jedno přihlášení za běh.
 test.describe.configure({ mode: "default" });
 
+/**
+ * Bez přihlašovacích údajů se celý soubor přeskočí (ne selže): `npm run test:e2e` spouští celou složku e2e
+ * (i vyroba.spec.ts) a tyto testy potřebují účet na kopii DB. Přeskočený test nezakládá fixture, takže
+ * `majetekSession` (a e2eCredentials, která by vyhodila chybu) se vůbec nezavolá.
+ */
+const MA_PRIHLASOVACI_UDAJE = Boolean(process.env.MAJETEK_E2E_USER && process.env.MAJETEK_E2E_PASS);
+test.skip(
+  !MA_PRIHLASOVACI_UDAJE,
+  "Chybí MAJETEK_E2E_USER a MAJETEK_E2E_PASS (účet pro e2e na kopii DB) — testy modulu Majetek se přeskakují.",
+);
+
 test.describe("Select", () => {
   /** Admin seznam vybavení se sloupcovými filtry (Kategorie → filtr „Skupina…“). */
   const LIST_URL = "/equipment?scope=all";
