@@ -48,24 +48,50 @@ export const TERRAIN_HINT = "m-0 text-[14px] leading-[19px] text-[var(--mj-ink-m
 
 /**
  * Hlavička terénní obrazovky: červený proužek značky 6 px, zpět (ikona 44 × 44 s přístupným názvem),
- * nadpis h1 a volitelné akce vpravo (např. odkaz „Nezařazené“).
+ * nadpis h1 a volitelné akce vpravo (např. odkaz „Nezařazené“). Řádek hlavičky má aspoň 56 px.
+ *
+ * Volitelně (Sken, Přesun a `/q` je nepoužívají, jejich markup je beze změny):
+ * - `backVariant="text"`: zpět jako chevron s viditelným textem `backLabel` (dotykový cíl 44 px); viditelný
+ *   text je zároveň přístupný název, proto bez `aria-label`/`title`.
+ * - bez `title`: hlavička bez h1 (nadpis stránky je v těle, např. inventura skupiny s počítadly pod ním).
+ * - `variant="office"`: stejná hlavička v běžném tématu modulu (bez proužku značky, linka `--mj-line`),
+ *   pro inventuru dokladem, která sdílí obrazovku s inventurou skenem.
  */
 export function TerrainHeader({
   title,
   backHref,
   backLabel = "Zpět",
+  backVariant = "icon",
+  variant = "terrain",
   actions,
 }: {
-  title: ReactNode;
+  title?: ReactNode;
   backHref?: string;
   backLabel?: string;
+  backVariant?: "icon" | "text";
+  variant?: "terrain" | "office";
   actions?: ReactNode;
 }) {
+  const terrain = variant === "terrain";
   return (
-    <header className="border-b border-[color:var(--mj-ink)] bg-[var(--mj-surface-raised)]">
-      <div aria-hidden="true" data-terrain-stripe="" className="h-1.5 bg-[var(--mj-primary)]" />
+    <header
+      className={cn(
+        "border-b",
+        terrain ? "border-[color:var(--mj-ink)]" : "border-[color:var(--mj-line)]",
+        "bg-[var(--mj-surface-raised)]",
+      )}
+    >
+      {terrain ? <div aria-hidden="true" data-terrain-stripe="" className="h-1.5 bg-[var(--mj-primary)]" /> : null}
       <div className={cn("flex min-h-14 items-center gap-1 py-1", backHref ? "pr-2 pl-1" : "px-4")}>
-        {backHref ? (
+        {backHref && backVariant === "text" ? (
+          <Link
+            href={backHref}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-[var(--mj-radius-md)] pr-2 pl-1 text-[15px] leading-5 font-bold text-[var(--mj-ink)] no-underline hover:bg-[var(--mj-surface-sunken)]"
+          >
+            <ChevronLeft size={22} strokeWidth={2.25} aria-hidden="true" />
+            {backLabel}
+          </Link>
+        ) : backHref ? (
           <Link
             href={backHref}
             aria-label={backLabel}
@@ -75,7 +101,9 @@ export function TerrainHeader({
             <ChevronLeft size={22} strokeWidth={2.25} aria-hidden="true" />
           </Link>
         ) : null}
-        <h1 className="m-0 min-w-0 flex-1 text-[18px] leading-6 font-extrabold text-[var(--mj-ink)]">{title}</h1>
+        {title != null ? (
+          <h1 className="m-0 min-w-0 flex-1 text-[18px] leading-6 font-extrabold text-[var(--mj-ink)]">{title}</h1>
+        ) : null}
         {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
       </div>
     </header>

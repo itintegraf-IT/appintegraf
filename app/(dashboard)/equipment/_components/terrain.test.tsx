@@ -63,6 +63,29 @@ describe("TerrainHeader", () => {
     expect(tags(html(<TerrainHeader title="Kód nebyl nalezen" />), "a")).toEqual([]);
   });
 
+  it("zpět s viditelným textem (backVariant=\"text\", inventura skupiny): chevron + text, cíl 44 px, bez aria-label", () => {
+    const out = html(<TerrainHeader backHref="/equipment/inventura" backLabel="Inventury" backVariant="text" />);
+    const back = tags(out, "a")[0];
+    expect(back).toContain('href="/equipment/inventura"');
+    expect(back).not.toContain("aria-label");
+    expect(back).not.toContain("title=");
+    expect(heightPx(classesOf(back))).toBeGreaterThanOrEqual(44);
+    expect(textOf(out).trim()).toBe("Inventury");
+    expect(out).toContain("lucide-chevron-left");
+    // bez title žádný h1 (nadpis je v těle stránky); proužek a řádek ≥ 56 px zůstávají
+    expect(out).not.toContain("<h1");
+    expect(out).toContain("data-terrain-stripe");
+    expect(heightPx(classesOf(tags(out, "div")[1]))).toBeGreaterThanOrEqual(56);
+  });
+
+  it("variant=\"office\": bez proužku značky, linka --mj-line, řádek ≥ 56 px", () => {
+    const out = html(<TerrainHeader backHref="/x" backLabel="Inventury" backVariant="text" variant="office" />);
+    expect(out).not.toContain("data-terrain-stripe");
+    expect(classesOf(tags(out, "header")[0])).toEqual(expect.arrayContaining(["border-b", "border-[color:var(--mj-line)]"]));
+    expect(classesOf(tags(out, "header")[0])).not.toContain("border-[color:var(--mj-ink)]");
+    expect(heightPx(classesOf(tags(out, "div")[0]))).toBeGreaterThanOrEqual(56);
+  });
+
   it("odkaz v hlavičce je modrý s dotykovým cílem 44 px", () => {
     const a = tags(html(<TerrainHeaderLink href="/x">Nezařazené</TerrainHeaderLink>), "a")[0];
     expect(classesOf(a)).toEqual(expect.arrayContaining(["min-h-11", "text-[var(--mj-field-action)]"]));
@@ -126,6 +149,17 @@ describe("MovementNotifyCheckbox", () => {
 describe("terénní stránky ve výchozím stavu", () => {
   const scan = html(<EquipmentScanClient />);
   const presun = html(<PresunPage />);
+
+  /**
+   * Hlavička Skenu a Přesunu je beze změny proti BASE 6a25ab2 (kolo oprav R44: TerrainHeader dostal volby
+   * pro inventuru skupiny, výchozí markup se nesmí pohnout). Řetězce jsou vyrenderované z BASE.
+   */
+  it.each([
+    ["Sken", () => scan, "<header class=\"border-b border-[color:var(--mj-ink)] bg-[var(--mj-surface-raised)]\"><div aria-hidden=\"true\" data-terrain-stripe=\"\" class=\"h-1.5 bg-[var(--mj-primary)]\"></div><div class=\"flex min-h-14 items-center gap-1 py-1 pr-2 pl-1\"><a aria-label=\"Zpět\" title=\"Zpět\" class=\"inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--mj-radius-md)] text-[var(--mj-ink)] hover:bg-[var(--mj-surface-sunken)]\" href=\"/equipment\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-chevron-left\" aria-hidden=\"true\"><path d=\"m15 18-6-6 6-6\"></path></svg></a><h1 class=\"m-0 min-w-0 flex-1 text-[18px] leading-6 font-extrabold text-[var(--mj-ink)]\">Skenovat a spárovat</h1><div class=\"flex shrink-0 items-center gap-1\"><a class=\"inline-flex min-h-11 items-center rounded-[var(--mj-radius-md)] px-2 text-[15px] leading-5 font-bold text-[var(--mj-field-action)] hover:text-[var(--mj-action-hover)]\" href=\"/equipment?scope=all&amp;unassigned=1\">Nezařazené</a></div></div></header>"],
+    ["Přesun", () => presun, "<header class=\"border-b border-[color:var(--mj-ink)] bg-[var(--mj-surface-raised)]\"><div aria-hidden=\"true\" data-terrain-stripe=\"\" class=\"h-1.5 bg-[var(--mj-primary)]\"></div><div class=\"flex min-h-14 items-center gap-1 py-1 pr-2 pl-1\"><a aria-label=\"Zpět\" title=\"Zpět\" class=\"inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--mj-radius-md)] text-[var(--mj-ink)] hover:bg-[var(--mj-surface-sunken)]\" href=\"/equipment\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-chevron-left\" aria-hidden=\"true\"><path d=\"m15 18-6-6 6-6\"></path></svg></a><h1 class=\"m-0 min-w-0 flex-1 text-[18px] leading-6 font-extrabold text-[var(--mj-ink)]\">Přesun majetku</h1></div></header>"],
+  ])("%s: hlavička má přesně markup z BASE (R44)", (_name, out, expected) => {
+    expect(out().match(/<header[\s\S]*?<\/header>/)?.[0]).toBe(expected);
+  });
 
   it.each([
     ["Sken", scan],

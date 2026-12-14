@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import path from "path";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -196,6 +198,25 @@ describe("InventoryFieldClient — práce v místnostech (terén, paleta B)", ()
     expect(textOf(top)).toContain("Inventury");
   });
 
+  it("hlavička jde přes TerrainHeader (R44): jeden proužek, řádek ≥ 56 px, zpět „Inventury“ s textem, h1 v těle za hlavičkou", () => {
+    const header = elementAt(top, top.indexOf("<header"));
+    expect((top.match(/data-terrain-stripe/g) ?? []).length).toBe(1);
+    expect(header).toContain("data-terrain-stripe");
+    expect(classesOf(tags(header, "header")[0])).toContain("border-[color:var(--mj-ink)]");
+    expect(heightPx(classesOf(tags(header, "div")[1]))).toBeGreaterThanOrEqual(56);
+    const back = tags(header, "a");
+    expect(back).toHaveLength(1);
+    expect(back[0]).toContain('href="/equipment/inventura"');
+    expect(back[0]).not.toContain("aria-label");
+    expect(textOf(header).trim()).toBe("Inventury");
+    // nadpis zůstává v těle nad počítadly: v hlavičce není, v panelu je až za ní
+    expect(header).not.toContain("<h1");
+    expect(top.indexOf("<h1")).toBeGreaterThan(top.indexOf("</header>"));
+    const src = readFileSync(path.join(__dirname, "InventoryFieldClient.tsx"), "utf8");
+    expect(src).toContain("<TerrainHeader");
+    expect(src).not.toContain("data-terrain-stripe");
+  });
+
   it("počítadla v hlavičce zůstávají (nalezeno / zbývá / místností)", () => {
     expect(textOf(top)).toMatch(/Nalezeno 2 \/ 4 · zbývá 2 · místností 0\/2/);
     expect(textOf(top)).toContain("Inventarizace 2026");
@@ -355,6 +376,12 @@ describe("InventoryFieldClient — stavy inventury", () => {
     expect(buttonWithText(out, "Skenovat")).toBeUndefined();
     expect(out).not.toContain("data-terrain-stripe");
     expect(findForbiddenClasses(out)).toEqual([]);
+    // hlavička stejná jako u skenu, jen v běžném tématu (linka --mj-line, bez proužku)
+    const header = elementAt(out, out.indexOf("<header"));
+    expect(classesOf(tags(header, "header")[0])).toContain("border-[color:var(--mj-line)]");
+    expect(heightPx(classesOf(tags(header, "div")[0]))).toBeGreaterThanOrEqual(56);
+    expect(tags(header, "a")[0]).toContain('href="/equipment/inventura"');
+    expect(textOf(header).trim()).toBe("Inventury");
   });
 });
 

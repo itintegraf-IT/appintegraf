@@ -46,6 +46,13 @@ describe("/q/[code] — terénní obrazovka", () => {
     expect(out).toContain("data-terrain-stripe");
   });
 
+  it("hlavička má přesně markup z BASE 6a25ab2 (R44: volby TerrainHeader pro inventuru ji nemění)", async () => {
+    const out = await render();
+    expect(out.match(/<header[\s\S]*?<\/header>/)?.[0]).toBe(
+      "<header class=\"border-b border-[color:var(--mj-ink)] bg-[var(--mj-surface-raised)]\"><div aria-hidden=\"true\" data-terrain-stripe=\"\" class=\"h-1.5 bg-[var(--mj-primary)]\"></div><div class=\"flex min-h-14 items-center gap-1 py-1 px-4\"><h1 class=\"m-0 min-w-0 flex-1 text-[18px] leading-6 font-extrabold text-[var(--mj-ink)]\">Kód nebyl nalezen</h1></div></header>",
+    );
+  });
+
   it("hláška: h1 v hlavičce a živá oblast role=alert ohlásí nadpis i text (nadpis skrytě, R41)", async () => {
     const out = await render();
     expect(out).toMatch(/<h1[^>]*>Kód nebyl nalezen<\/h1>/);

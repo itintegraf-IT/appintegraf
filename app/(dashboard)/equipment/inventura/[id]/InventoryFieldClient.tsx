@@ -1,9 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Camera, CameraOff, CheckCheck, ChevronLeft, CircleAlert, DoorOpen, Search, Send } from "lucide-react";
+import { Camera, CameraOff, CheckCheck, CircleAlert, DoorOpen, Search, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EQUIPMENT_MANUAL_CODE_HINT_WITH_ROOM } from "../../_components/EquipmentCodeBadge";
 import { DIALOG_TOUCH } from "../../_components/EquipmentDialog";
@@ -14,6 +13,7 @@ import {
   TERRAIN_LABEL,
   TERRAIN_OUTLINE,
   TERRAIN_PRIMARY,
+  TerrainHeader,
 } from "../../_components/TerrainScreen";
 import { Button } from "../../_components/ui/Button";
 import { Input, Label } from "../../_components/ui/Field";
@@ -569,23 +569,13 @@ export function InventoryFieldClient({
     <div className="mx-auto flex max-w-lg flex-col">
       {/* Horní panel: u inventury skenem terén (vždy světlý), u inventury dokladem běžné téma. */}
       <div data-module-variant={terrain ? "teren" : undefined} className="flex flex-col">
-        <header
-          className={cn(
-            "border-b bg-[var(--mj-surface-raised)]",
-            terrain ? "border-[color:var(--mj-ink)]" : "border-[color:var(--mj-line)]"
-          )}
-        >
-          {terrain ? <div aria-hidden="true" data-terrain-stripe="" className="h-1.5 bg-[var(--mj-primary)]" /> : null}
-          <div className="flex min-h-[52px] items-center px-2">
-            <Link
-              href="/equipment/inventura"
-              className="inline-flex min-h-11 items-center gap-1 rounded-[var(--mj-radius-md)] pr-2 pl-1 text-[15px] leading-5 font-bold text-[var(--mj-ink)] no-underline hover:bg-[var(--mj-surface-sunken)]"
-            >
-              <ChevronLeft size={22} strokeWidth={2.25} aria-hidden="true" />
-              Inventury
-            </Link>
-          </div>
-        </header>
+        {/* Hlavička terénu (proužek značky, ≥ 56 px); nadpis h1 zůstává v těle nad počítadly, ke kterým patří. */}
+        <TerrainHeader
+          backHref="/equipment/inventura"
+          backLabel="Inventury"
+          backVariant="text"
+          variant={terrain ? "terrain" : "office"}
+        />
 
         <div className="flex flex-col gap-3 px-4 pt-3.5 pb-4">
           <div className="flex flex-col gap-1">
