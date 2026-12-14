@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import path from "path";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -20,6 +22,8 @@ import CategoriesSettingsClient from "./categories/CategoriesSettingsClient";
 import PriceImportClient from "./ceny/PriceImportClient";
 import DataPrepClient from "./data-prep/DataPrepClient";
 import EquipmentImportClient from "../import/page";
+import { Box } from "../import/ImportPreviewBox";
+import { PREVIEW_LABEL, PREVIEW_SAFE_MARGIN } from "./labels/LabelsSettingsClient";
 import LabelsSettingsClient from "./labels/LabelsSettingsClient";
 import NotificationsSettingsClient from "./notifications/NotificationsSettingsClient";
 import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
@@ -205,5 +209,64 @@ describe("Import z Excelu", () => {
     const commit = buttonWithText(out, "Importovat nezařazený majetek")!;
     expect(commit).toMatch(/\sdisabled=""/);
     expect(primaries(out)).toEqual([commit]);
+  });
+});
+
+describe("Kolo oprav R45", () => {
+  /** Hodnota proměnné v bloku tématu (`selector { … }`) z majetek-theme.css. */
+  const themeCss = readFileSync(path.resolve(__dirname, "../_theme/majetek-theme.css"), "utf8");
+  function tokenIn(selectorStart: string, token: string): string {
+    const start = themeCss.indexOf(selectorStart);
+    const block = themeCss.slice(start, themeCss.indexOf("}", start));
+    const value = block.match(new RegExp(`${token}:\\s*(#[0-9A-Fa-f]{6})`))?.[1];
+    if (!value) throw new Error(`${token} v ${selectorStart} chybí`);
+    return value;
+  }
+  function luminance(hex: string): number {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) =>
+      c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+    );
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
+  it("náhled A4: štítky i bezpečný okraj kreslí --mj-line-strong, který má na papíře ≥ 3 : 1 světle i tmavě", () => {
+    for (const block of ['[data-module="majetek"] {', '.dark [data-module="majetek"] {']) {
+      const ratio = contrast(tokenIn(block, "--mj-line-strong"), tokenIn(block, "--mj-paper"));
+      expect(ratio).toBeGreaterThanOrEqual(3);
+    }
+    expect(PREVIEW_LABEL).toContain("border-[color:var(--mj-line-strong)]");
+    expect(PREVIEW_SAFE_MARGIN).toContain("border-[color:var(--mj-line-strong)]");
+    expect(`${PREVIEW_LABEL} ${PREVIEW_SAFE_MARGIN}`).not.toContain("--mj-ink-muted");
+  });
+
+  it("náhled A4: štítek a okraj jdou od sebe rozlišit (plná linka s výplní × čárkovaná bez výplně)", () => {
+    expect(PREVIEW_LABEL).toContain("border-solid");
+    expect(PREVIEW_LABEL).toMatch(/bg-\[color-mix\(in_srgb,var\(--mj-line-strong\)_\d+%,transparent\)\]/);
+    expect(PREVIEW_SAFE_MARGIN).toContain("border-dashed");
+    expect(PREVIEW_SAFE_MARGIN).not.toMatch(/\bbg-/);
+    const out = html(<LabelsSettingsClient />);
+    const preview = out.match(/<div[^>]*bg-\[var\(--mj-paper\)\][\s\S]*$/)?.[0] ?? "";
+    expect(preview).toContain(PREVIEW_LABEL);
+    expect(preview).toContain(PREVIEW_SAFE_MARGIN);
+  });
+
+  it("Import: seznam chyb a upozornění náhledu je role=status (ne alert), texty a limit 30 beze změny", () => {
+    const errors = Array.from({ length: 32 }, (_, i) => `Řádek ${i + 2}: chybí inventární číslo`);
+    const red = html(<Box title="Chyby" tone="red" items={errors} />);
+    expect(red).not.toContain('role="alert"');
+    expect(red).toMatch(/^<div[^>]*role="status"/);
+    expect(textOf(red)).toMatch(/^Chyby \(32\) Řádek 2: chybí inventární číslo/);
+    expect(red.match(/<li[\s>]/g)).toHaveLength(30); // ne <line> z ikony
+    expect(textOf(red)).toMatch(/…a dalších 2$/);
+    const amber = html(<Box title="Upozornění" tone="amber" items={["Skupina bez kódu"]} />);
+    expect(amber).toMatch(/^<div[^>]*role="status"/);
+    expect(textOf(amber)).toBe("Upozornění (1) Skupina bez kódu");
+    const gray = html(<Box title="Přeskočené (už v evidenci)" tone="gray" items={["100801 — Monitor (už existuje)"]} />);
+    expect(gray).not.toMatch(/role=/);
+    expect(textOf(gray)).toBe("Přeskočené (už v evidenci) (1) 100801 — Monitor (už existuje)");
   });
 });

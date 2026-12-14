@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { ArrowLeft, FileSpreadsheet, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Alert } from "../_components/ui/Alert";
+import { Box } from "./ImportPreviewBox";
 import { Button, ButtonLink } from "../_components/ui/Button";
 import { Card } from "../_components/ui/Card";
 import { Table, TBody, TD, TH, THead, TR } from "../_components/ui/Table";
@@ -285,44 +286,5 @@ function Stat({ label, value, hint }: { label: string; value: number; hint: stri
       <p className="m-0 text-[24px] leading-8 font-bold tabular-nums lining-nums">{value}</p>
       <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">{hint}</p>
     </div>
-  );
-}
-
-/** Seznam hlášek náhledu: chyby a upozornění jako hlášení sady, přeskočené jako neutrální rámeček. */
-function Box({
-  title,
-  tone,
-  items,
-}: {
-  title: string;
-  tone: "red" | "amber" | "gray";
-  items: string[];
-}) {
-  const shown = items.slice(0, 30);
-  const body = (
-    <>
-      <ul className="m-0 mt-2 list-inside list-disc p-0">
-        {shown.map((item, i) => (
-          <li key={`${i}-${item.slice(0, 40)}`}>{item}</li>
-        ))}
-      </ul>
-      {items.length > shown.length ? (
-        <p className="m-0 mt-1 text-[12px] leading-4">…a dalších {items.length - shown.length}</p>
-      ) : null}
-    </>
-  );
-  const heading = `${title} (${items.length})`;
-  if (tone === "gray") {
-    return (
-      <div className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] p-4 text-[14px] leading-5 text-[var(--mj-ink)]">
-        <p className="m-0 font-bold">{heading}</p>
-        {body}
-      </div>
-    );
-  }
-  return (
-    <Alert tone={tone === "red" ? "danger" : "warning"} title={heading}>
-      {body}
-    </Alert>
   );
 }

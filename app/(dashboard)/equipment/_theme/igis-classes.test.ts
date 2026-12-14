@@ -119,6 +119,7 @@ const REBUILT_FILES: Record<string, string[]> = {
     "settings/data-prep/DataPrepClient.tsx",
     "import/layout.tsx",
     "import/page.tsx",
+    "import/ImportPreviewBox.tsx",
   ],
 };
 

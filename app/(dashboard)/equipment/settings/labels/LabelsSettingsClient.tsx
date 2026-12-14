@@ -49,6 +49,16 @@ type ApiResponse = {
 
 const emptySpec: EquipmentLabelGridSpec = getTemplateSpec(DEFAULT_EQUIPMENT_LABEL_TEMPLATE);
 
+/*
+ * Náhled archu A4: papír `--mj-paper` je bílý v obou režimech, kreslí se proto jen tokenem, který je také v obou
+ * režimech stejný: `--mj-line-strong` (#837F80, na bílé asi 3,9 : 1). Štítek = plná linka + světlá výplň
+ * (stejná barva na 12 %), bezpečný okraj = čárkovaná linka bez výplně, takže se od sebe liší tvarem i plochou.
+ */
+export const PREVIEW_LABEL =
+  "absolute border border-solid border-[color:var(--mj-line-strong)] bg-[color-mix(in_srgb,var(--mj-line-strong)_12%,transparent)]";
+export const PREVIEW_SAFE_MARGIN =
+  "pointer-events-none absolute border border-dashed border-[color:var(--mj-line-strong)]";
+
 function GridPreview({ spec }: { spec: EquipmentLabelGridSpec }) {
   const scale = 1.1;
   const pageW = A4_WIDTH_MM * scale;
@@ -77,12 +87,12 @@ function GridPreview({ spec }: { spec: EquipmentLabelGridSpec }) {
       {cells.map((c, i) => (
         <div
           key={i}
-          className="absolute border border-[color:var(--mj-ink-muted)]"
+          className={PREVIEW_LABEL}
           style={{ left: c.left, top: c.top, width: c.w, height: c.h }}
         />
       ))}
       <div
-        className="pointer-events-none absolute border border-dashed border-[color:var(--mj-ink-muted)]"
+        className={PREVIEW_SAFE_MARGIN}
         style={{
           left: PAPER_SAFE_MARGIN_MM * scale,
           top: PAPER_SAFE_MARGIN_MM * scale,
