@@ -1,9 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { Bell, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Alert } from "../../_components/ui/Alert";
+import { Button, ButtonLink } from "../../_components/ui/Button";
+import { Card } from "../../_components/ui/Card";
+import { Field } from "../../_components/ui/Field";
 import { Select } from "../../_components/ui/Select";
+import { MUTED_TEXT, SettingsPageHeader } from "../_components/SettingsShell";
+
+/*
+ * Vzhled (Task 15, artboard Nastaveni): vše v jedné kartě jako dřív; Přidat a Odebrat jako vedlejší akce,
+ * jediná červená akce je Uložit.
+ */
 
 type UserOpt = { id: number; first_name: string; last_name: string; email?: string };
 
@@ -105,40 +115,26 @@ export default function NotificationsSettingsClient() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
-            <Bell className="h-7 w-7 text-red-600" />
-            Notifikace pohybů
-          </h1>
-          <p className="mt-1 text-gray-600">
-            Při přesunu a přiřazení se aplikace zeptá, zda poslat notifikaci držiteli a účtárně (oddělení Účetnictví). Zde přidáte další příjemce.
-          </p>
-        </div>
-        <Link
-          href="/equipment/settings"
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          Zpět
-        </Link>
-      </div>
+    <>
+      <SettingsPageHeader
+        crumb="Notifikace pohybů"
+        title="Notifikace pohybů"
+        subtitle="Při přesunu a přiřazení se aplikace zeptá, zda poslat notifikaci držiteli a účtárně (oddělení Účetnictví). Zde přidáte další příjemce."
+        actions={<ButtonLink href="/equipment/settings">Zpět</ButtonLink>}
+      />
 
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-        <p className="mb-4 text-sm text-gray-600">
+      <Card>
+        <p className={cn(MUTED_TEXT, "mb-4")}>
           Při přidělení, vrácení nebo přesunu majetku dostanou vybraní uživatelé in-app notifikaci a
           (pokud mají zapnuté e-maily pro majetek) i e-mail s odkazem na protokol.
         </p>
 
         {loading ? (
-          <p className="text-sm text-gray-500">Načítám…</p>
+          <p className={MUTED_TEXT}>Načítám…</p>
         ) : (
-          <div className="space-y-4">
+          <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-[220px] flex-1 text-sm text-gray-700">
-                <label htmlFor="notify-add-user" className="mb-1 block font-medium">
-                  Přidat uživatele
-                </label>
+              <Field htmlFor="notify-add-user" label="Přidat uživatele" className="min-w-[220px] flex-1">
                 <Select
                   id="notify-add-user"
                   value={addUserId}
@@ -146,56 +142,40 @@ export default function NotificationsSettingsClient() {
                   allLabel="— Vyberte —"
                   options={availableToAdd.map((u) => ({ value: String(u.id), label: personLabel(u) }))}
                 />
-              </div>
-              <button
-                type="button"
-                onClick={addUser}
-                disabled={!addUserId}
-                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 hover:bg-gray-50 disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" />
+              </Field>
+              <Button onClick={addUser} disabled={!addUserId}>
+                <Plus className="h-4 w-4" aria-hidden />
                 Přidat
-              </button>
+              </Button>
             </div>
 
             {selectedUsers.length === 0 ? (
-              <p className="text-sm text-gray-500">Zatím žádní dodateční příjemci.</p>
+              <p className={MUTED_TEXT}>Zatím žádní dodateční příjemci.</p>
             ) : (
-              <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+              <ul className="m-0 list-none divide-y divide-[color:var(--mj-line)] rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] p-0">
                 {selectedUsers.map((u) => (
-                  <li
-                    key={u.id}
-                    className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
-                  >
-                    <span className="font-medium text-gray-900">{personLabel(u)}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeUser(u.id)}
-                      className="inline-flex items-center gap-1 rounded border border-gray-200 px-2 py-1 text-xs text-gray-600 hover:bg-gray-50"
-                      title="Odebrat"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
+                  <li key={u.id} className="flex items-center justify-between gap-3 px-3 py-2 text-[14px] leading-5">
+                    <span className="font-bold text-[var(--mj-ink)]">{personLabel(u)}</span>
+                    <Button size="sm" variant="ghost" onClick={() => removeUser(u.id)} title="Odebrat">
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
                       Odebrat
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
             )}
 
-            {err ? <p className="text-sm text-red-600">{err}</p> : null}
-            {msg ? <p className="text-sm text-green-700">{msg}</p> : null}
+            {err ? <Alert tone="danger">{err}</Alert> : null}
+            {msg ? <Alert tone="success">{msg}</Alert> : null}
 
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={saving}
-              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              {saving ? "Ukládám…" : "Uložit"}
-            </button>
+            <div>
+              <Button variant="primary" onClick={() => void save()} disabled={saving}>
+                {saving ? "Ukládám…" : "Uložit"}
+              </Button>
+            </div>
           </div>
         )}
-      </div>
-    </div>
+      </Card>
+    </>
   );
 }

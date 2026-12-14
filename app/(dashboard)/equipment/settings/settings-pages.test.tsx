@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 import AccessSettingsClient from "./access/AccessSettingsClient";
 import CategoriesSettingsClient from "./categories/CategoriesSettingsClient";
 import LabelsSettingsClient from "./labels/LabelsSettingsClient";
+import NotificationsSettingsClient from "./notifications/NotificationsSettingsClient";
 import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -145,5 +146,19 @@ describe("Štítky / mřížka A4", () => {
     expect(attr(linkWithText(out, "Zpět na místnosti") ?? "", "href")).toBe("/equipment/rooms");
     expect(out).toMatch(/<h2[^>]*>Náhled A4<\/h2>/);
     expect(out).toContain("bg-[var(--mj-paper)]");
+  });
+});
+
+describe("Notifikace pohybů", () => {
+  it("hlavička s popisem, úvodní text a načítání (bez akcí, dokud se nenačte)", () => {
+    const out = html(<NotificationsSettingsClient />);
+    expectSettingsHeader(out, "Notifikace pohybů", "Notifikace pohybů");
+    expect(textOf(out)).toContain(
+      "Při přesunu a přiřazení se aplikace zeptá, zda poslat notifikaci držiteli a účtárně (oddělení Účetnictví). Zde přidáte další příjemce.",
+    );
+    expect(textOf(out)).toContain(
+      "Při přidělení, vrácení nebo přesunu majetku dostanou vybraní uživatelé in-app notifikaci a (pokud mají zapnuté e-maily pro majetek) i e-mail s odkazem na protokol. Načítám…",
+    );
+    expect(primaries(out)).toEqual([]);
   });
 });

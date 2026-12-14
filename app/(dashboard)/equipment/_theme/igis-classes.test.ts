@@ -105,6 +105,8 @@ const REBUILT_FILES: Record<string, string[]> = {
     "settings/categories/CategoriesSettingsClient.tsx",
     "settings/labels/page.tsx",
     "settings/labels/LabelsSettingsClient.tsx",
+    "settings/notifications/page.tsx",
+    "settings/notifications/NotificationsSettingsClient.tsx",
   ],
 };
 
