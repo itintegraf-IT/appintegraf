@@ -92,5 +92,5 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
 /** Všechny položky v pořadí rozcestníku. */
 export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = SETTINGS_NAV_GROUPS.flatMap((g) => g.items);
 
-/** Cesty jednotlivých stránek (pro `SettingsShell active`). */
+/** Cesta rozcestníku (pro `SettingsShell active`); v menu nemá položku, žádný odkaz tedy není aktivní. */
 export const SETTINGS_HUB_HREF = "/equipment/settings";
