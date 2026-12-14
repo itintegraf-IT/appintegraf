@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, LayoutGrid, List, Rows3, X } from "lucide-react";
-import { addToCart } from "./_lib/cart";
+import {
+  addToCart,
+  formatPriceInput,
+  parsePriceInput,
+  sanitizePriceDraft,
+} from "./_lib/cart";
 
 type Product = {
   id: number;
@@ -150,23 +155,16 @@ function QtyAndAdd({
   onBlur: () => void;
   onAdd: (unitPrice: number | null) => void;
 }) {
-  const [unitPrice, setUnitPrice] = useState<number | "">("");
+  const [priceDraft, setPriceDraft] = useState("");
 
-  function handlePriceChange(raw: string) {
-    const trimmed = raw.trim().replace(",", ".");
-    if (trimmed === "") {
-      setUnitPrice("");
-      return;
-    }
-    const n = Number(trimmed);
-    if (!Number.isFinite(n) || n < 0) return;
-    setUnitPrice(n === 0 ? "" : Math.round(n * 100) / 100);
+  function commitPriceDraft() {
+    const n = parsePriceInput(priceDraft);
+    setPriceDraft(n != null ? formatPriceInput(n) : "");
+    return n;
   }
 
   function handleAdd() {
-    const price =
-      typeof unitPrice === "number" && unitPrice > 0 ? unitPrice : null;
-    onAdd(price);
+    onAdd(commitPriceDraft());
   }
 
   return (
@@ -183,16 +181,15 @@ function QtyAndAdd({
         placeholder="ks"
       />
       <input
-        type="number"
-        min={0.01}
-        step="0.01"
+        type="text"
         inputMode="decimal"
-        value={unitPrice}
-        onChange={(e) => handlePriceChange(e.target.value)}
+        value={priceDraft}
+        onChange={(e) => setPriceDraft(sanitizePriceDraft(e.target.value))}
+        onBlur={commitPriceDraft}
         className="w-24 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-28"
         aria-label="Cena za kus (volitelné)"
-        title="Smluvní cena/ks (Kč), volitelné"
-        placeholder="Kč/ks"
+        title="Smluvní cena/ks (Kč), volitelné — např. 0,14 nebo ,14"
+        placeholder="0,14"
       />
       <button
         type="button"
