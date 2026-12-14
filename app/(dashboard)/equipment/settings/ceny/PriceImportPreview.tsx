@@ -3,6 +3,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
+import { Table, TBody, TD, TH, THead, TR } from "../../_components/ui/Table";
+import { CHECKBOX, TEXT_LINK } from "../_components/SettingsShell";
+
+/*
+ * Vzhled (Task 15): tabulka sady (`dense`, hlavička se lepí při posunu v rámečku 28 rem), skupiny jako
+ * sbalitelné karty s linkou. Texty, sloupce, formát cen a dat beze změny (hlídá prevzeti/prevzeti-ui.test.tsx).
+ */
 
 export type PreviewRow = {
   itemId: number;
@@ -42,8 +49,8 @@ export function formatDate(iso: string | null): string {
 
 export function OverThresholdNote() {
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap font-medium">
-      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+    <span className="inline-flex items-center gap-1 whitespace-nowrap font-bold">
+      <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--mj-warning)]" aria-hidden />
       Nad 80 000 Kč
     </span>
   );
@@ -68,65 +75,67 @@ export function PlanTable({
   const ids = rows.map((r) => r.itemId);
   const allOn = ids.length > 0 && ids.every((id) => checked.has(id));
   return (
-    <div className="max-h-[28rem] overflow-auto rounded-lg border border-border">
-      <table className="w-full min-w-[44rem] text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <thead className="sticky top-0 whitespace-nowrap bg-muted text-left">
-          <tr>
-            <th className="px-3 py-2">
+    <Table dense wrapClassName="max-h-[28rem] overflow-auto" className="min-w-[44rem]">
+      <caption className="sr-only">{caption}</caption>
+      <THead>
+        <tr>
+          <TH>
+            <input
+              type="checkbox"
+              className={CHECKBOX}
+              checked={allOn}
+              disabled={disabled}
+              onChange={() => onToggleAll(ids, !allOn)}
+              aria-label={`Vybrat vše: ${caption}`}
+            />
+          </TH>
+          <TH>Inv. č.</TH>
+          <TH>Název</TH>
+          <TH numeric>Cena teď</TH>
+          <TH numeric>Cena z Gen</TH>
+          <TH>Datum pořízení</TH>
+          <TH>Upozornění</TH>
+        </tr>
+      </THead>
+      <TBody>
+        {rows.map((r) => (
+          <TR key={r.itemId}>
+            <TD>
               <input
                 type="checkbox"
-                className="h-5 w-5"
-                checked={allOn}
+                className={CHECKBOX}
+                checked={checked.has(r.itemId)}
                 disabled={disabled}
-                onChange={() => onToggleAll(ids, !allOn)}
-                aria-label={`Vybrat vše: ${caption}`}
+                onChange={() => onToggle(r.itemId)}
+                aria-label={`Zapsat cenu ${r.assetTag}`}
               />
-            </th>
-            <th className="px-3 py-2">Inv. č.</th>
-            <th className="px-3 py-2">Název</th>
-            <th className="px-3 py-2 text-right">Cena teď</th>
-            <th className="px-3 py-2 text-right">Cena z Gen</th>
-            <th className="px-3 py-2">Datum pořízení</th>
-            <th className="px-3 py-2">Upozornění</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.itemId} className="border-t border-border">
-              <td className="px-3 py-1.5">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5"
-                  checked={checked.has(r.itemId)}
-                  disabled={disabled}
-                  onChange={() => onToggle(r.itemId)}
-                  aria-label={`Zapsat cenu ${r.assetTag}`}
-                />
-              </td>
-              <td className="px-3 py-1.5 font-mono">
-                <Link href={`/equipment/${r.itemId}`} className="text-primary hover:underline">
-                  {r.assetTag}
-                </Link>
-              </td>
-              <td className="px-3 py-1.5">{r.itemName}</td>
-              <td className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums text-muted-foreground">{formatPrice(r.oldPrice)}</td>
-              <td className="whitespace-nowrap px-3 py-1.5 text-right font-medium tabular-nums">{formatPrice(r.newPrice)}</td>
-              <td className="whitespace-nowrap px-3 py-1.5 tabular-nums">
-                {r.newDate === r.oldDate ? (
-                  formatDate(r.newDate)
-                ) : (
-                  <>
-                    <span className="text-muted-foreground">{formatDate(r.oldDate)}</span> → {formatDate(r.newDate)}
-                  </>
-                )}
-              </td>
-              <td className="px-3 py-1.5">{r.overThreshold ? <OverThresholdNote /> : null}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+            </TD>
+            <TD className="font-mono">
+              <Link href={`/equipment/${r.itemId}`} className={TEXT_LINK}>
+                {r.assetTag}
+              </Link>
+            </TD>
+            <TD>{r.itemName}</TD>
+            <TD numeric className="whitespace-nowrap text-[var(--mj-ink-muted)]">
+              {formatPrice(r.oldPrice)}
+            </TD>
+            <TD numeric className="whitespace-nowrap font-bold">
+              {formatPrice(r.newPrice)}
+            </TD>
+            <TD className="whitespace-nowrap tabular-nums">
+              {r.newDate === r.oldDate ? (
+                formatDate(r.newDate)
+              ) : (
+                <>
+                  <span className="text-[var(--mj-ink-muted)]">{formatDate(r.oldDate)}</span> → {formatDate(r.newDate)}
+                </>
+              )}
+            </TD>
+            <TD>{r.overThreshold ? <OverThresholdNote /> : null}</TD>
+          </TR>
+        ))}
+      </TBody>
+    </Table>
   );
 }
 
@@ -134,20 +143,22 @@ export function PlanTable({
 export function InfoGroup({ title, count, note, children }: { title: string; count: number; note?: string; children: ReactNode }) {
   if (count === 0) return null;
   return (
-    <details className="rounded-lg border border-border bg-card">
-      <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 px-3 text-sm">
-        <span className="font-medium">{title}</span>
-        {note ? <span className="text-muted-foreground">· {note}</span> : null}
-        <span className="ml-auto font-semibold tabular-nums">{count}</span>
+    <details className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] text-[var(--mj-ink)]">
+      <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 px-3 text-[14px] leading-5">
+        <span className="font-bold">{title}</span>
+        {note ? <span className="text-[var(--mj-ink-muted)]">· {note}</span> : null}
+        <span className="ml-auto font-bold tabular-nums">{count}</span>
       </summary>
-      <div className="max-h-60 overflow-y-auto border-t border-border px-3 py-2 text-sm">{children}</div>
+      <div className="max-h-60 overflow-y-auto border-t border-[color:var(--mj-line)] px-3 py-2 text-[14px] leading-5">
+        {children}
+      </div>
     </details>
   );
 }
 
 export function TagList({ tags }: { tags: string[] }) {
   return (
-    <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono">
+    <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 font-mono">
       {tags.map((t) => (
         <li key={t}>{t}</li>
       ))}

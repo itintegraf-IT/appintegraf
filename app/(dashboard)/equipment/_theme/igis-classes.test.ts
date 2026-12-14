@@ -108,6 +108,10 @@ const REBUILT_FILES: Record<string, string[]> = {
     "settings/notifications/page.tsx",
     "settings/notifications/NotificationsSettingsClient.tsx",
     "settings/qr-pool/page.tsx",
+    "settings/_components/SettingsNotice.tsx",
+    "settings/ceny/page.tsx",
+    "settings/ceny/PriceImportClient.tsx",
+    "settings/ceny/PriceImportPreview.tsx",
   ],
 };
 

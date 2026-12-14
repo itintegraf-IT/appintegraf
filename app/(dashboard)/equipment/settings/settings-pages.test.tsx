@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 
 import AccessSettingsClient from "./access/AccessSettingsClient";
 import CategoriesSettingsClient from "./categories/CategoriesSettingsClient";
+import PriceImportClient from "./ceny/PriceImportClient";
 import LabelsSettingsClient from "./labels/LabelsSettingsClient";
 import NotificationsSettingsClient from "./notifications/NotificationsSettingsClient";
 import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
@@ -160,5 +161,15 @@ describe("Notifikace pohybů", () => {
       "Při přidělení, vrácení nebo přesunu majetku dostanou vybraní uživatelé in-app notifikaci a (pokud mají zapnuté e-maily pro majetek) i e-mail s odkazem na protokol. Načítám…",
     );
     expect(primaries(out)).toEqual([]);
+  });
+});
+
+describe("Ceny z ABRA Gen", () => {
+  it("bez náhledu je jedinou červenou akcí Náhled (Zapsat vybrané ceny se objeví až s náhledem); importy bez legacy tříd IGIS", () => {
+    const out = html(<PriceImportClient />);
+    expectSettingsHeader(out, "Ceny z ABRA Gen", "Ceny z ABRA Gen");
+    expect(primaries(out)).toEqual([buttonWithText(out, "Náhled")]);
+    expect(out).not.toMatch(/bg-primary|text-muted-foreground|border-border|bg-card/);
+    expect(out).toMatch(/<section[^>]*aria-label="Soubor"/);
   });
 });
