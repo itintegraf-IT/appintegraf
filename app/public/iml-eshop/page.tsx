@@ -148,22 +148,55 @@ function QtyAndAdd({
   value: number | "";
   onChange: (raw: string) => void;
   onBlur: () => void;
-  onAdd: () => void;
+  onAdd: (unitPrice: number | null) => void;
 }) {
+  const [unitPrice, setUnitPrice] = useState<number | "">("");
+
+  function handlePriceChange(raw: string) {
+    const trimmed = raw.trim().replace(",", ".");
+    if (trimmed === "") {
+      setUnitPrice("");
+      return;
+    }
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || n < 0) return;
+    setUnitPrice(n === 0 ? "" : Math.round(n * 100) / 100);
+  }
+
+  function handleAdd() {
+    const price =
+      typeof unitPrice === "number" && unitPrice > 0 ? unitPrice : null;
+    onAdd(price);
+  }
+
   return (
-    <div className={`flex items-center gap-2 ${flex ? "w-full sm:w-auto" : ""}`}>
+    <div className={`flex flex-wrap items-center gap-2 ${flex ? "w-full" : ""}`}>
       <input
         type="number"
         min={1}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
-        className="w-32 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-36"
+        className="w-24 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-28"
         aria-label="Množství"
+        title="Množství"
+        placeholder="ks"
+      />
+      <input
+        type="number"
+        min={0.01}
+        step="0.01"
+        inputMode="decimal"
+        value={unitPrice}
+        onChange={(e) => handlePriceChange(e.target.value)}
+        className="w-24 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-28"
+        aria-label="Cena za kus (volitelné)"
+        title="Smluvní cena/ks (Kč), volitelné"
+        placeholder="Kč/ks"
       />
       <button
         type="button"
-        onClick={onAdd}
+        onClick={handleAdd}
         className={`rounded-md bg-[#E40101] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#c40101] ${
           flex ? "flex-1 sm:flex-none" : ""
         }`}
@@ -315,18 +348,26 @@ export default function ImlEshopCatalogPage() {
     setQtyById((prev) => ({ ...prev, [productId]: resolveQty(productId) }));
   }
 
-  function addProduct(p: Product) {
+  function addProduct(p: Product, unitPrice: number | null) {
     if (!me) return;
     const qty = resolveQty(p.id);
+    const price =
+      unitPrice != null && unitPrice > 0
+        ? Math.round(unitPrice * 100) / 100
+        : null;
     setQtyById((prev) => ({ ...prev, [p.id]: qty }));
     addToCart(me.id, {
       product_id: p.id,
       quantity: qty,
-      unit_price: null,
+      unit_price: price,
       ig_code: p.ig_code,
       label: p.client_name || p.ig_short_name || p.ig_code,
     });
-    setToast(`Přidáno: ${p.ig_code || p.client_name || p.id} (${qty} ks)`);
+    const pricePart =
+      price != null ? ` × ${price.toFixed(2)} Kč` : "";
+    setToast(
+      `Přidáno: ${p.ig_code || p.client_name || p.id} (${qty} ks${pricePart})`
+    );
     setTimeout(() => setToast(null), 2000);
   }
 
@@ -455,7 +496,7 @@ export default function ImlEshopCatalogPage() {
                     value={qtyById[p.id] ?? 1}
                     onChange={(raw) => setQtyFromInput(p.id, raw)}
                     onBlur={() => commitQty(p.id)}
-                    onAdd={() => addProduct(p)}
+                    onAdd={(unitPrice) => addProduct(p, unitPrice)}
                   />
                 </div>
               </div>
@@ -530,7 +571,7 @@ export default function ImlEshopCatalogPage() {
                         value={qtyById[p.id] ?? 1}
                         onChange={(raw) => setQtyFromInput(p.id, raw)}
                         onBlur={() => commitQty(p.id)}
-                        onAdd={() => addProduct(p)}
+                        onAdd={(unitPrice) => addProduct(p, unitPrice)}
                       />
                     </div>
                   </td>

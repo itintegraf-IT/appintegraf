@@ -109,13 +109,6 @@ export default function ImlEshopCartPage() {
       setError("Vyberte doručovací adresu");
       return;
     }
-    const missingPrice = items.find(
-      (it) => it.unit_price == null || !(it.unit_price > 0)
-    );
-    if (missingPrice) {
-      setError("Vyplňte smluvní cenu (Kč/ks) u všech položek.");
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
@@ -148,7 +141,8 @@ export default function ImlEshopCartPage() {
     <div className="mx-auto max-w-4xl">
       <h1 className="text-2xl font-extrabold text-[#303d48]">Košík</h1>
       <p className="mt-1 text-sm text-gray-500">
-        Uveďte smluvní cenu za kus (Kč). Součet se uloží do objednávky.
+        Smluvní cena za kus (Kč) je volitelná — pokud ji vyplníte, uloží se do
+        objednávky včetně součtů.
       </p>
 
       {items.length === 0 ? (

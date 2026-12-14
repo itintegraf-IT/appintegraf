@@ -13,7 +13,8 @@ const MAX_MONEY = 99_999_999.99;
 export type PortalOrderItemInput = {
   product_id: number;
   quantity: number;
-  unit_price: number;
+  /** Volitelná smluvní cena/ks. */
+  unit_price?: number | null;
 };
 
 export type PortalCreateOrderInput = {
@@ -33,6 +34,7 @@ function roundMoney(n: number): number {
 }
 
 function normalizeUnitPrice(raw: unknown): number | null {
+  if (raw == null || raw === "") return null;
   const n = typeof raw === "number" ? raw : Number(raw);
   if (!Number.isFinite(n) || n <= 0) return null;
   const rounded = roundMoney(n);
@@ -57,7 +59,11 @@ export async function createPortalOrder(
     };
   }
 
-  type NormRow = { product_id: number; quantity: number; unit_price: number };
+  type NormRow = {
+    product_id: number;
+    quantity: number;
+    unit_price: number | null;
+  };
   const itemsByProduct = new Map<number, NormRow>();
 
   for (const it of input.items) {
@@ -65,18 +71,13 @@ export async function createPortalOrder(
     const quantity = Math.floor(Number(it.quantity)) || 0;
     const unitPrice = normalizeUnitPrice(it.unit_price);
     if (!productId || quantity <= 0) continue;
-    if (unitPrice == null) {
-      return {
-        ok: false,
-        status: 400,
-        error: "U každé položky uveďte platnou smluvní cenu (Kč/ks)",
-        field: "unit_price",
-        product_id: productId || undefined,
-      };
-    }
     const existing = itemsByProduct.get(productId);
     if (existing) {
-      if (existing.unit_price !== unitPrice) {
+      if (
+        existing.unit_price != null &&
+        unitPrice != null &&
+        existing.unit_price !== unitPrice
+      ) {
         return {
           ok: false,
           status: 400,
@@ -86,6 +87,9 @@ export async function createPortalOrder(
         };
       }
       existing.quantity += quantity;
+      if (existing.unit_price == null && unitPrice != null) {
+        existing.unit_price = unitPrice;
+      }
     } else {
       itemsByProduct.set(productId, {
         product_id: productId,
@@ -141,11 +145,17 @@ export async function createPortalOrder(
   }
 
   const pricedRows = normalizedItems.map((row) => {
-    const subtotal = roundMoney(row.quantity * row.unit_price);
+    const subtotal =
+      row.unit_price != null
+        ? roundMoney(row.quantity * row.unit_price)
+        : null;
     return { ...row, subtotal };
   });
-  const orderTotal = roundMoney(pricedRows.reduce((s, r) => s + r.subtotal, 0));
-  if (orderTotal > MAX_MONEY) {
+  const allPriced = pricedRows.every((r) => r.subtotal != null);
+  const orderTotal = allPriced
+    ? roundMoney(pricedRows.reduce((s, r) => s + (r.subtotal ?? 0), 0))
+    : null;
+  if (orderTotal != null && orderTotal > MAX_MONEY) {
     return {
       ok: false,
       status: 400,
@@ -153,6 +163,8 @@ export async function createPortalOrder(
       field: "items",
     };
   }
+
+  const anyPrice = pricedRows.some((r) => r.unit_price != null);
 
   try {
     const order = await prisma.$transaction(async (tx: PrismaTransactionClient) => {
@@ -190,7 +202,7 @@ export async function createPortalOrder(
           custom_data: {
             source: "eshop",
             portal_user_id: input.portalUserId,
-            prices_source: "customer",
+            ...(anyPrice ? { prices_source: "customer" } : {}),
           },
           ...snap,
         },

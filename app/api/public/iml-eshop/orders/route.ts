@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { createPortalOrder } from "@/lib/iml/portal-create-order";
 import { requirePortalSession } from "@/lib/iml/portal-auth";
 import { notifyImlEshopOrderCreated } from "@/lib/iml/portal-order-notify";
+import { notifyPortalOrderConfirmation } from "@/lib/iml/portal-order-confirmation";
 
 export const runtime = "nodejs";
 
@@ -92,7 +93,10 @@ export async function POST(req: NextRequest) {
     ? body.items.map((it) => ({
         product_id: Number(it.product_id),
         quantity: Number(it.quantity),
-        unit_price: Number(it.unit_price),
+        unit_price:
+          it.unit_price == null || Number.isNaN(Number(it.unit_price))
+            ? null
+            : Number(it.unit_price),
       }))
     : [];
 
@@ -116,6 +120,7 @@ export async function POST(req: NextRequest) {
   }
 
   void notifyImlEshopOrderCreated(result.id);
+  void notifyPortalOrderConfirmation(result.id);
 
   return NextResponse.json({
     success: true,
