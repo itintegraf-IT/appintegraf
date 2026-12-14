@@ -210,6 +210,8 @@ describe("Převzetí stavu a Ceny: úvodní obrazovka (beze změny textů proti 
   it("Převzetí stavu: nadpis, popis, Zpět, soubor, Vybrat soubor a zakázaný Náhled", () => {
     const out = html(<BaselineImportClient />);
     expect(textOf(out)).toBe(
+      // Jediný přidaný text: drobečková cesta z artboardu Nastaveni (prostý text, ne odkaz).
+      "Nastavení majetku / Převzetí stavu " +
       "Převzetí stavu Nahrajte balíček převzetí stavu majetku z účetní evidence a inventury (Excel, list Převzetí). " +
         "Náhled ukáže, co se u každé akce provede, co je beze změny, co je v konfliktu a co čeká na rozhodnutí. " +
         "Existující údaje v aplikaci se nepřepisují — doplňuje se jen prázdné. Provedou se jen akce, které zaškrtnete. " +
@@ -232,6 +234,8 @@ describe("Převzetí stavu a Ceny: úvodní obrazovka (beze změny textů proti 
   it("Ceny z ABRA Gen: nadpis, popis, Zpět, soubor, Vybrat soubor a zakázaný Náhled", () => {
     const out = html(<PriceImportClient />);
     expect(textOf(out)).toBe(
+      // Jediný přidaný text: drobečková cesta z artboardu Nastaveni (prostý text, ne odkaz).
+      "Nastavení majetku / Ceny z ABRA Gen " +
       "Ceny z ABRA Gen Nahrajte export evidence drobného majetku z ABRA Gen (Excel). Položky se spárují podle inventárního " +
         "čísla a doplní se pořizovací cena bez DPH a datum pořízení. Náhled ukáže, co se změní, zapíše se jen to, co vyberete. " +
         "Existující jinou cenu přepíšete jen vědomě. Import jde i během inventarizace — do soupisu se ceny propíšou při schválení. " +

@@ -201,6 +201,3 @@ export function InlineError({ text, id, className }: { text: string; id?: string
     </p>
   );
 }
-
-/** Původní třídy tlačítek jen pro Nastavení (vlna 3): viz `legacy-button-classes.ts`. */
-export { primaryButton, secondaryButton } from "./legacy-button-classes";

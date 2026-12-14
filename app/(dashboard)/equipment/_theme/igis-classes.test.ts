@@ -112,6 +112,9 @@ const REBUILT_FILES: Record<string, string[]> = {
     "settings/ceny/page.tsx",
     "settings/ceny/PriceImportClient.tsx",
     "settings/ceny/PriceImportPreview.tsx",
+    "settings/prevzeti/page.tsx",
+    "settings/prevzeti/BaselineImportClient.tsx",
+    "settings/prevzeti/BaselineImportPreview.tsx",
   ],
 };
 

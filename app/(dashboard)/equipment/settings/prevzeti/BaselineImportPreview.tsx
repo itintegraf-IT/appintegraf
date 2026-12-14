@@ -9,12 +9,19 @@ import {
   baselineRowReason,
   type BaselineCounts,
 } from "@/lib/equipment/baseline-import/ui";
+import { cn } from "@/lib/utils";
+import { Table, TBody, TD, TH, THead, TR } from "../../_components/ui/Table";
+import { CHECKBOX, MUTED_TEXT, TEXT_LINK } from "../_components/SettingsShell";
 import { formatPrice } from "../ceny/PriceImportPreview";
 
 /** Víc řádků se v tabulce Konflikty / Provede se částečně / K rozhodnutí nevykreslí — stránka musí zůstat svižná. */
 export const ROWS_TABLE_LIMIT = 1000;
 
-const num = "whitespace-nowrap px-3 py-1.5 text-right tabular-nums";
+/*
+ * Vzhled (Task 15): tabulky sady (`dense`), čísla vpravo s `tabular-nums`. Výpočty, sloupce, texty a zaškrtávání
+ * beze změny (hlídá prevzeti-ui.test.tsx proti stavu před redesignem).
+ */
+const num = "whitespace-nowrap";
 
 /** Souhrn po akcích × stavy se zaškrtáváním akcí k provedení. */
 export function ActionSummaryTable({
@@ -32,69 +39,73 @@ export function ActionSummaryTable({
   const total = (a: BaselineAction) => BASELINE_STATES.reduce((sum, s) => sum + (counts[a]?.[s] ?? 0), 0);
   const column = (s: (typeof BASELINE_STATES)[number]) => actions.reduce((sum, a) => sum + (counts[a]?.[s] ?? 0), 0);
 
-  if (!actions.length) return <p className="text-sm text-muted-foreground">Soubor neobsahuje žádný řádek k převzetí.</p>;
+  if (!actions.length) return <p className={MUTED_TEXT}>Soubor neobsahuje žádný řádek k převzetí.</p>;
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full min-w-[40rem] text-sm">
-        <caption className="sr-only">Souhrn po akcích</caption>
-        <thead className="whitespace-nowrap bg-muted text-left">
-          <tr>
-            <th className="w-12 px-3 py-2">
-              <span className="sr-only">Provést</span>
-            </th>
-            <th className="px-3 py-2">Akce</th>
-            {BASELINE_STATES.map((s) => (
-              <th key={s} className="px-3 py-2 text-right">
-                {BASELINE_STATE_LABELS[s]}
-              </th>
-            ))}
-            <th className="px-3 py-2 text-right">Celkem</th>
-          </tr>
-        </thead>
-        <tbody>
-          {actions.map((a) => {
-            const canApply = (counts[a]?.apply ?? 0) > 0;
-            return (
-              <tr key={a} className="border-t border-border">
-                <td className="px-3 py-1.5">
-                  <input
-                    type="checkbox"
-                    className="h-5 w-5"
-                    checked={canApply && selected.has(a)}
-                    disabled={disabled || !canApply}
-                    onChange={() => onToggle(a)}
-                    aria-label={`Provést: ${BASELINE_ACTION_LABELS[a]}`}
-                  />
-                </td>
-                <td className="px-3 py-1.5 font-medium">{BASELINE_ACTION_LABELS[a]}</td>
-                {BASELINE_STATES.map((s) => {
-                  const n = counts[a]?.[s] ?? 0;
-                  return (
-                    <td key={s} className={`${num} ${n ? "" : "text-muted-foreground"}`}>
-                      {n}
-                    </td>
-                  );
-                })}
-                <td className={`${num} font-medium`}>{total(a)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-        <tfoot className="border-t-2 border-border font-semibold">
-          <tr>
-            <td />
-            <td className="px-3 py-1.5">Celkem</td>
-            {BASELINE_STATES.map((s) => (
-              <td key={s} className={num}>
-                {column(s)}
-              </td>
-            ))}
-            <td className={num}>{actions.reduce((sum, a) => sum + total(a), 0)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+    <Table dense className="min-w-[40rem]">
+      <caption className="sr-only">Souhrn po akcích</caption>
+      <THead>
+        <tr>
+          <TH className="w-12">
+            <span className="sr-only">Provést</span>
+          </TH>
+          <TH>Akce</TH>
+          {BASELINE_STATES.map((s) => (
+            <TH key={s} numeric>
+              {BASELINE_STATE_LABELS[s]}
+            </TH>
+          ))}
+          <TH numeric>Celkem</TH>
+        </tr>
+      </THead>
+      <TBody>
+        {actions.map((a) => {
+          const canApply = (counts[a]?.apply ?? 0) > 0;
+          return (
+            <TR key={a}>
+              <TD>
+                <input
+                  type="checkbox"
+                  className={CHECKBOX}
+                  checked={canApply && selected.has(a)}
+                  disabled={disabled || !canApply}
+                  onChange={() => onToggle(a)}
+                  aria-label={`Provést: ${BASELINE_ACTION_LABELS[a]}`}
+                />
+              </TD>
+              <TD className="font-bold">{BASELINE_ACTION_LABELS[a]}</TD>
+              {BASELINE_STATES.map((s) => {
+                const n = counts[a]?.[s] ?? 0;
+                return (
+                  <TD key={s} numeric className={cn(num, !n && "text-[var(--mj-ink-muted)]")}>
+                    {n}
+                  </TD>
+                );
+              })}
+              <TD numeric className={cn(num, "font-bold")}>
+                {total(a)}
+              </TD>
+            </TR>
+          );
+        })}
+      </TBody>
+      <tfoot className="font-bold">
+        <tr>
+          <TD dense className="border-t-2 border-b-0 border-t-[color:var(--mj-line-strong)]" />
+          <TD dense className="border-t-2 border-b-0 border-t-[color:var(--mj-line-strong)]">
+            Celkem
+          </TD>
+          {BASELINE_STATES.map((s) => (
+            <TD key={s} dense numeric className={cn(num, "border-t-2 border-b-0 border-t-[color:var(--mj-line-strong)]")}>
+              {column(s)}
+            </TD>
+          ))}
+          <TD dense numeric className={cn(num, "border-t-2 border-b-0 border-t-[color:var(--mj-line-strong)]")}>
+            {actions.reduce((sum, a) => sum + total(a), 0)}
+          </TD>
+        </tr>
+      </tfoot>
+    </Table>
   );
 }
 
@@ -141,30 +152,32 @@ export function TotalsTable({
     },
   ];
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full min-w-[36rem] text-sm">
-        <caption className="sr-only">{caption}</caption>
-        <thead className="whitespace-nowrap bg-muted text-left">
-          <tr>
-            <th className="px-3 py-2">{caption}</th>
-            <th className="px-3 py-2 text-right">Položek</th>
-            <th className="px-3 py-2 text-right">Hodnota</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l) => (
-            <tr key={l.label} className="border-t border-border">
-              <td className="px-3 py-1.5">
-                <span className="font-medium">{l.label}</span>
-                <span className="block text-xs text-muted-foreground">{l.note}</span>
-              </td>
-              <td className={num}>{l.count ?? "—"}</td>
-              <td className={`${num} font-medium`}>{l.value == null ? "—" : formatPrice(l.value)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table dense className="min-w-[36rem]">
+      <caption className="sr-only">{caption}</caption>
+      <THead>
+        <tr>
+          <TH>{caption}</TH>
+          <TH numeric>Položek</TH>
+          <TH numeric>Hodnota</TH>
+        </tr>
+      </THead>
+      <TBody>
+        {lines.map((l) => (
+          <TR key={l.label}>
+            <TD>
+              <span className="font-bold">{l.label}</span>
+              <span className="block text-[12px] leading-4 text-[var(--mj-ink-muted)]">{l.note}</span>
+            </TD>
+            <TD numeric className={num}>
+              {l.count ?? "—"}
+            </TD>
+            <TD numeric className={cn(num, "font-bold")}>
+              {l.value == null ? "—" : formatPrice(l.value)}
+            </TD>
+          </TR>
+        ))}
+      </TBody>
+    </Table>
   );
 }
 
@@ -173,41 +186,41 @@ export function PlanRowsTable({ rows, caption }: { rows: BaselinePlanRow[]; capt
   const shown = rows.length > ROWS_TABLE_LIMIT ? rows.slice(0, ROWS_TABLE_LIMIT) : rows;
   return (
     <>
-      <div className="max-h-[28rem] overflow-auto rounded-lg border border-border">
-        <table className="w-full min-w-[44rem] text-sm">
-          <caption className="sr-only">{caption}</caption>
-          <thead className="sticky top-0 whitespace-nowrap bg-muted text-left">
-            <tr>
-              <th className="px-3 py-2 text-right">Řádek</th>
-              <th className="px-3 py-2">Inv. číslo</th>
-              <th className="px-3 py-2">Název</th>
-              <th className="px-3 py-2">Akce</th>
-              <th className="px-3 py-2">Důvod</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={r.rowNumber} className="border-t border-border align-top">
-                <td className={num}>{r.rowNumber}</td>
-                <td className="whitespace-nowrap px-3 py-1.5 font-mono">
-                  {r.assetTag && r.itemId != null ? (
-                    <Link href={`/equipment/${r.itemId}`} className="text-primary hover:underline">
-                      {r.assetTag}
-                    </Link>
-                  ) : (
-                    (r.assetTag ?? "—")
-                  )}
-                </td>
-                <td className="px-3 py-1.5">{r.name ?? "—"}</td>
-                <td className="whitespace-nowrap px-3 py-1.5">{BASELINE_ACTION_LABELS[r.action]}</td>
-                <td className="px-3 py-1.5">{baselineRowReason(r) || "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table dense wrapClassName="max-h-[28rem] overflow-auto" className="min-w-[44rem]">
+        <caption className="sr-only">{caption}</caption>
+        <THead>
+          <tr>
+            <TH numeric>Řádek</TH>
+            <TH>Inv. číslo</TH>
+            <TH>Název</TH>
+            <TH>Akce</TH>
+            <TH>Důvod</TH>
+          </tr>
+        </THead>
+        <TBody>
+          {shown.map((r) => (
+            <TR key={r.rowNumber}>
+              <TD numeric className={cn(num, "align-top")}>
+                {r.rowNumber}
+              </TD>
+              <TD className="whitespace-nowrap align-top font-mono">
+                {r.assetTag && r.itemId != null ? (
+                  <Link href={`/equipment/${r.itemId}`} className={TEXT_LINK}>
+                    {r.assetTag}
+                  </Link>
+                ) : (
+                  (r.assetTag ?? "—")
+                )}
+              </TD>
+              <TD className="align-top">{r.name ?? "—"}</TD>
+              <TD className="whitespace-nowrap align-top">{BASELINE_ACTION_LABELS[r.action]}</TD>
+              <TD className="align-top">{baselineRowReason(r) || "—"}</TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
       {shown.length < rows.length ? (
-        <p className="text-sm text-muted-foreground">
+        <p className={MUTED_TEXT}>
           Zobrazeno prvních {shown.length} z {rows.length} řádků. Ostatní najdete v souboru podle čísla řádku.
         </p>
       ) : null}

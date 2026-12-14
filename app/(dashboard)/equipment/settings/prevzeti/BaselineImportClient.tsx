@@ -1,12 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { EquipmentDialog } from "../../_components/EquipmentDialog";
-import { StatusMessage, primaryButton, secondaryButton, type FieldMessage } from "../../inventura/[id]/FieldUi";
+import { Button, ButtonLink } from "../../_components/ui/Button";
+import { Card } from "../../_components/ui/Card";
+import { BODY_TEXT, MUTED_TEXT, SECTION_HEADING, SettingsPageHeader } from "../_components/SettingsShell";
+import { SettingsNotice, type SettingsMessage as FieldMessage } from "../_components/SettingsNotice";
 import { InfoGroup } from "../ceny/PriceImportPreview";
 import { readApiResponse } from "@/lib/equipment/api-response";
+import { cn } from "@/lib/utils";
 import { BASELINE_ACTIONS, type BaselineAction, type BaselinePlanRow } from "@/lib/equipment/baseline-import/types";
 import {
   appendPreviewFailure,
@@ -22,6 +25,12 @@ import {
   type BaselinePreviewResponse,
 } from "@/lib/equipment/baseline-import/ui";
 import { ActionSummaryTable, PlanRowsTable, TotalsTable } from "./BaselineImportPreview";
+
+/*
+ * Vzhled (Task 15, artboard Nastaveni): karty Soubor / Výsledek / Náhled, tlačítka a hlášky přímo ze sady.
+ * Převzetí stavu se použije pro ostré převzetí v produkci: náhled, kontrolní součty, výběr akcí, Provést i texty
+ * jsou beze změny (prevzeti-ui.test.tsx). S náhledem je jedinou červenou akcí Provést vybrané.
+ */
 
 const API = "/api/equipment/baseline-import";
 
@@ -179,172 +188,160 @@ export default function BaselineImportClient() {
   const notAppliedCount = outcome ? outcome.data.skipped.length + outcome.data.partial.length : 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Převzetí stavu</h1>
-          <p className="mt-1 max-w-prose text-muted-foreground">
-            Nahrajte balíček převzetí stavu majetku z účetní evidence a inventury (Excel, list Převzetí). Náhled ukáže, co
-            se u každé akce provede, co je beze změny, co je v konfliktu a co čeká na rozhodnutí. Existující údaje v
-            aplikaci se nepřepisují — doplňuje se jen prázdné. Provedou se jen akce, které zaškrtnete. Opakované nahrání
-            téhož balíčku nic nezdvojí.
-          </p>
-        </div>
-        <Link href="/equipment/settings" className={secondaryButton}>
-          Zpět
-        </Link>
-      </div>
+    <>
+      <SettingsPageHeader
+        crumb="Převzetí stavu"
+        title="Převzetí stavu"
+        subtitle="Nahrajte balíček převzetí stavu majetku z účetní evidence a inventury (Excel, list Převzetí). Náhled ukáže, co se u každé akce provede, co je beze změny, co je v konfliktu a co čeká na rozhodnutí. Existující údaje v aplikaci se nepřepisují — doplňuje se jen prázdné. Provedou se jen akce, které zaškrtnete. Opakované nahrání téhož balíčku nic nezdvojí."
+        actions={<ButtonLink href="/equipment/settings">Zpět</ButtonLink>}
+      />
 
-      <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-label="Soubor">
-        <div className="flex flex-wrap items-center gap-3">
-          <FileSpreadsheet className="h-8 w-8 shrink-0 text-muted-foreground" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">{file ? file.name : "Soubor není vybraný"}</p>
-            <p className="text-sm text-muted-foreground">Excel .xlsx, nejvýš 10 MB</p>
-          </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx"
-            className="hidden"
-            data-testid="baseline-import-file"
-            onChange={(e) => {
-              onFile(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-          <button type="button" className={secondaryButton} disabled={busy} onClick={() => fileInputRef.current?.click()}>
-            Vybrat soubor
-          </button>
-          <button type="button" className={primaryButton} disabled={!file || busy} onClick={() => file && loadPreview(file)}>
-            {loading === "preview" ? "Načítám náhled…" : preview ? "Načíst náhled znovu" : "Náhled"}
-          </button>
-        </div>
-        {message ? (
-          <StatusMessage message={message}>{message.detail ? <p>{message.detail}</p> : null}</StatusMessage>
-        ) : null}
-      </section>
-
-      {outcome ? (
-        <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-label="Výsledek">
-          <h2 className="text-lg font-semibold">Výsledek provedení</h2>
-          <p className="text-sm">
-            Provedeno <strong className="tabular-nums">{outcome.data.applied}</strong> · přeskočeno{" "}
-            <strong className="tabular-nums">{outcome.data.skipped.length}</strong> · částečně provedeno{" "}
-            <strong className="tabular-nums">{outcome.data.partial.length}</strong>
-          </p>
-          {outcome.data.failedBatch != null ? (
-            <StatusMessage
-              message={{
-                tone: "error",
-                text: `Zápis se zastavil na chybě v dávce ${outcome.data.failedBatch}. Řádky od této dávky dál jsou mezi přeskočenými.`,
+      <Card aria-label="Soubor">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <FileSpreadsheet className="h-8 w-8 shrink-0 text-[var(--mj-ink-muted)]" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="m-0 text-[15px] leading-[22px] font-bold [overflow-wrap:anywhere]">{file ? file.name : "Soubor není vybraný"}</p>
+              <p className={MUTED_TEXT}>Excel .xlsx, nejvýš 10 MB</p>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx"
+              className="hidden"
+              data-testid="baseline-import-file"
+              onChange={(e) => {
+                onFile(e.target.files?.[0]);
+                e.target.value = "";
               }}
             />
+            <Button disabled={busy} onClick={() => fileInputRef.current?.click()}>
+              Vybrat soubor
+            </Button>
+            {/* Červená je Náhled jen do načtení náhledu; s náhledem je jedinou červenou akcí Provést vybrané. */}
+            <Button variant={preview ? "secondary" : "primary"} disabled={!file || busy} onClick={() => file && loadPreview(file)}>
+              {loading === "preview" ? "Načítám náhled…" : preview ? "Načíst náhled znovu" : "Náhled"}
+            </Button>
+          </div>
+          {message ? (
+            <SettingsNotice message={message}>{message.detail ? <p className="m-0">{message.detail}</p> : null}</SettingsNotice>
           ) : null}
-          <div className="flex flex-col gap-2">
-            <InfoGroup title="Přeskočeno" count={outcome.data.skipped.length} note="řádek se neprovedl">
-              <NoteList notes={outcome.data.skipped} rows={outcome.rows} />
-            </InfoGroup>
-            <InfoGroup
-              title="Částečně provedeno"
-              count={outcome.data.partial.length}
-              note="provedlo se jen to, co nebylo v rozporu"
-            >
-              <NoteList notes={outcome.data.partial} rows={outcome.rows} />
-            </InfoGroup>
-          </div>
-          <div>
-            <button
-              type="button"
-              className={secondaryButton}
-              disabled={notAppliedCount === 0 || downloading}
-              onClick={() => void downloadNotApplied()}
-            >
-              <Download className="h-4 w-4" aria-hidden />
-              Stáhnout neprovedené řádky (Excel)
-            </button>
-          </div>
-          {outcome.data.totals ? (
-            <TotalsTable totals={outcome.data.totals} caption="Kontrolní součty po provedení" afterApply />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Kontrolní součty se po zápisu nepodařilo přepočítat. Aktuální stav ukáže nový náhled.
+        </div>
+      </Card>
+
+      {outcome ? (
+        <Card aria-label="Výsledek" title="Výsledek provedení">
+          <div className="flex flex-col gap-4">
+            <p className={cn(BODY_TEXT, "tabular-nums")}>
+              Provedeno <strong className="tabular-nums">{outcome.data.applied}</strong> · přeskočeno{" "}
+              <strong className="tabular-nums">{outcome.data.skipped.length}</strong> · částečně provedeno{" "}
+              <strong className="tabular-nums">{outcome.data.partial.length}</strong>
             </p>
-          )}
-        </section>
+            {outcome.data.failedBatch != null ? (
+              <SettingsNotice
+                message={{
+                  tone: "error",
+                  text: `Zápis se zastavil na chybě v dávce ${outcome.data.failedBatch}. Řádky od této dávky dál jsou mezi přeskočenými.`,
+                }}
+              />
+            ) : null}
+            <div className="flex flex-col gap-2">
+              <InfoGroup title="Přeskočeno" count={outcome.data.skipped.length} note="řádek se neprovedl">
+                <NoteList notes={outcome.data.skipped} rows={outcome.rows} />
+              </InfoGroup>
+              <InfoGroup
+                title="Částečně provedeno"
+                count={outcome.data.partial.length}
+                note="provedlo se jen to, co nebylo v rozporu"
+              >
+                <NoteList notes={outcome.data.partial} rows={outcome.rows} />
+              </InfoGroup>
+            </div>
+            <div>
+              <Button disabled={notAppliedCount === 0 || downloading} onClick={() => void downloadNotApplied()}>
+                <Download className="h-4 w-4" aria-hidden />
+                Stáhnout neprovedené řádky (Excel)
+              </Button>
+            </div>
+            {outcome.data.totals ? (
+              <TotalsTable totals={outcome.data.totals} caption="Kontrolní součty po provedení" afterApply />
+            ) : (
+              <p className={MUTED_TEXT}>
+                Kontrolní součty se po zápisu nepodařilo přepočítat. Aktuální stav ukáže nový náhled.
+              </p>
+            )}
+          </div>
+        </Card>
       ) : null}
 
       {preview ? (
-        <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-label="Náhled">
-          <p className="text-sm text-muted-foreground">Soubor: {preview.fileName}</p>
-          {blocked ? <StatusMessage message={{ tone: "warning", text: INVENTORY_NOTICE }} /> : null}
+        <Card aria-label="Náhled">
+          <div className="flex flex-col gap-4">
+            <p className={MUTED_TEXT}>Soubor: {preview.fileName}</p>
+            {blocked ? <SettingsNotice message={{ tone: "warning", text: INVENTORY_NOTICE }} /> : null}
 
-          <h2 className="text-lg font-semibold">Souhrn po akcích</h2>
-          <p className="text-sm text-muted-foreground">
-            Zaškrtnuté akce se provedou — jen jejich řádky ve stavu Provede se (řádky v tabulce Provede se částečně
-            jen v rozsahu prázdných polí). Konflikty a řádky k rozhodnutí se neprovádějí nikdy.
-          </p>
-          <ActionSummaryTable
-            counts={preview.counts}
-            selected={selectedActions}
-            disabled={busy || blocked}
-            onToggle={toggleAction}
-          />
+            <h2 className={SECTION_HEADING}>Souhrn po akcích</h2>
+            <p className={MUTED_TEXT}>
+              Zaškrtnuté akce se provedou — jen jejich řádky ve stavu Provede se (řádky v tabulce Provede se částečně
+              jen v rozsahu prázdných polí). Konflikty a řádky k rozhodnutí se neprovádějí nikdy.
+            </p>
+            <ActionSummaryTable
+              counts={preview.counts}
+              selected={selectedActions}
+              disabled={busy || blocked}
+              onToggle={toggleAction}
+            />
 
-          <h2 className="text-lg font-semibold">Kontrolní součty</h2>
-          <TotalsTable totals={preview.totals} />
+            <h2 className={SECTION_HEADING}>Kontrolní součty</h2>
+            <TotalsTable totals={preview.totals} />
 
-          {conflicts.length ? (
-            <>
-              <h2 className="text-lg font-semibold">Konflikty ({conflicts.length})</h2>
-              <p className="text-sm text-muted-foreground">
-                Údaj v aplikaci se liší od balíčku nebo řádek nejde provést. Nic se u nich nezmění — vyřešte je ručně a
-                nahrajte balíček znovu.
-              </p>
-              <PlanRowsTable rows={conflicts} caption="Konflikty" />
-            </>
-          ) : null}
+            {conflicts.length ? (
+              <>
+                <h2 className={SECTION_HEADING}>Konflikty ({conflicts.length})</h2>
+                <p className={MUTED_TEXT}>
+                  Údaj v aplikaci se liší od balíčku nebo řádek nejde provést. Nic se u nich nezmění — vyřešte je ručně a
+                  nahrajte balíček znovu.
+                </p>
+                <PlanRowsTable rows={conflicts} caption="Konflikty" />
+              </>
+            ) : null}
 
-          {partial.length ? (
-            <>
-              <h2 className="text-lg font-semibold">Provede se částečně ({partial.length})</h2>
-              <p className="text-sm text-muted-foreground">
-                Doplní se jen prázdná pole. Údaje, které jsou v aplikaci jinak, zůstanou beze změny — po provedení je
-                najdete mezi Částečně provedenými a vyřešte je jako konflikt.
-              </p>
-              <PlanRowsTable rows={partial} caption="Provede se částečně" />
-            </>
-          ) : null}
+            {partial.length ? (
+              <>
+                <h2 className={SECTION_HEADING}>Provede se částečně ({partial.length})</h2>
+                <p className={MUTED_TEXT}>
+                  Doplní se jen prázdná pole. Údaje, které jsou v aplikaci jinak, zůstanou beze změny — po provedení je
+                  najdete mezi Částečně provedenými a vyřešte je jako konflikt.
+                </p>
+                <PlanRowsTable rows={partial} caption="Provede se částečně" />
+              </>
+            ) : null}
 
-          {decide.length ? (
-            <>
-              <h2 className="text-lg font-semibold">K rozhodnutí ({decide.length})</h2>
-              <p className="text-sm text-muted-foreground">Tyto řádky čekají na rozhodnutí správce a neprovedou se.</p>
-              <PlanRowsTable rows={decide} caption="K rozhodnutí" />
-            </>
-          ) : null}
+            {decide.length ? (
+              <>
+                <h2 className={SECTION_HEADING}>K rozhodnutí ({decide.length})</h2>
+                <p className={MUTED_TEXT}>Tyto řádky čekají na rozhodnutí správce a neprovedou se.</p>
+                <PlanRowsTable rows={decide} caption="K rozhodnutí" />
+              </>
+            ) : null}
 
-          <InfoGroup title="Chyby řádků" count={rowErrors.length} note="řádek se neprovede">
-            <ul className="flex flex-col gap-1">
-              {rowErrors.map((e) => (
-                <li key={`${e.rowNumber}-${e.error}`}>
-                  Řádek {e.rowNumber}: {e.error}
-                </li>
-              ))}
-            </ul>
-          </InfoGroup>
+            <InfoGroup title="Chyby řádků" count={rowErrors.length} note="řádek se neprovede">
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {rowErrors.map((e) => (
+                  <li key={`${e.rowNumber}-${e.error}`}>
+                    Řádek {e.rowNumber}: {e.error}
+                  </li>
+                ))}
+              </ul>
+            </InfoGroup>
 
-          <div>
-            <button
-              type="button"
-              className={primaryButton}
-              disabled={toApply.length === 0 || busy || blocked}
-              onClick={() => setConfirmOpen(true)}
-            >
-              Provést vybrané ({toApply.length})
-            </button>
+            <div>
+              <Button variant="primary" disabled={toApply.length === 0 || busy || blocked} onClick={() => setConfirmOpen(true)}>
+                Provést vybrané ({toApply.length})
+              </Button>
+            </div>
           </div>
-        </section>
+        </Card>
       ) : null}
 
       <EquipmentDialog
@@ -356,8 +353,8 @@ export default function BaselineImportClient() {
         onConfirm={apply}
         onCancel={() => setConfirmOpen(false)}
       >
-        <p>Provedou se řádky ve stavu Provede se u těchto akcí:</p>
-        <ul className="mt-2 flex flex-col gap-1">
+        <p className="m-0">Provedou se řádky ve stavu Provede se u těchto akcí:</p>
+        <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">
           {chosenActions.map((a) => (
             <li key={a} className="flex justify-between gap-4">
               <span>{BASELINE_ACTION_LABELS[a]}</span>
@@ -366,22 +363,22 @@ export default function BaselineImportClient() {
           ))}
         </ul>
         {chosenActions.includes("vyradit") ? (
-          <p className="mt-2 font-medium">Vyřazení nelze vrátit.</p>
+          <p className="m-0 mt-2 font-bold">Vyřazení nelze vrátit.</p>
         ) : null}
-        <p className="mt-2">
+        <p className="m-0 mt-2">
           Zápis probíhá po dávkách podle souboru {preview?.fileName}; u velkého balíčku může trvat i minuty. Položka, která
           se od náhledu změnila, se přeskočí. Když některá dávka selže, předchozí zůstanou zapsané — opakované provedení
           nic nezdvojí.
         </p>
       </EquipmentDialog>
-    </div>
+    </>
   );
 }
 
 function NoteList({ notes, rows }: { notes: { rowNumber: number; reason: string }[]; rows: BaselinePlanRow[] }) {
   const byRow = new Map(rows.map((r) => [r.rowNumber, r]));
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {notes.map((n) => {
         const row = byRow.get(n.rowNumber);
         return (
