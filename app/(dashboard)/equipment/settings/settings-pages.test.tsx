@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 import AccessSettingsClient from "./access/AccessSettingsClient";
 import CategoriesSettingsClient from "./categories/CategoriesSettingsClient";
 import PriceImportClient from "./ceny/PriceImportClient";
+import DataPrepClient from "./data-prep/DataPrepClient";
 import LabelsSettingsClient from "./labels/LabelsSettingsClient";
 import NotificationsSettingsClient from "./notifications/NotificationsSettingsClient";
 import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
@@ -171,5 +172,18 @@ describe("Ceny z ABRA Gen", () => {
     expect(primaries(out)).toEqual([buttonWithText(out, "Náhled")]);
     expect(out).not.toMatch(/bg-primary|text-muted-foreground|border-border|bg-card/);
     expect(out).toMatch(/<section[^>]*aria-label="Soubor"/);
+  });
+});
+
+describe("Příprava dat", () => {
+  it("hlavička, dva kroky jako karty s nadpisy (aria-labelledby) a Načíst náhled; bez červené akce", () => {
+    const out = html(<DataPrepClient />);
+    expectSettingsHeader(out, "Příprava dat", "Příprava dat");
+    expect(out).toMatch(/<section[^>]*aria-labelledby="prep-rooms"/);
+    expect(out).toMatch(/<section[^>]*aria-labelledby="prep-holders"/);
+    expect(out).toMatch(/<h2 id="prep-rooms"[^>]*>\s*1\. Místnosti podle textu umístění\s*<\/h2>/);
+    expect(out).toMatch(/<h2 id="prep-holders"[^>]*>\s*2\. Držitelé z poznámek\s*<\/h2>/);
+    expect(out.match(/>Načíst náhled<\/button>/g)).toHaveLength(2);
+    expect(primaries(out)).toEqual([]);
   });
 });

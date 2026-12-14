@@ -2,9 +2,21 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { EquipmentDialog } from "../../_components/EquipmentDialog";
+import { Alert } from "../../_components/ui/Alert";
+import { Button, ButtonLink } from "../../_components/ui/Button";
+import { Card } from "../../_components/ui/Card";
+import { Table, TBody, TD, TH, THead, TR } from "../../_components/ui/Table";
 import { readApiResponse } from "@/lib/equipment/api-response";
+import { cn } from "@/lib/utils";
+import { BODY_TEXT, CHECKBOX, MUTED_TEXT, SECTION_HEADING, SettingsPageHeader, TEXT_LINK } from "../_components/SettingsShell";
+
+/*
+ * Vzhled (Task 15, artboard Nastaveni): dva kroky jako karty, tabulky sady, hlášky přes Alert (role jako dřív).
+ * Oba kroky jsou rovnocenné a mohou mít náhled zároveň, proto Zařadit / Přiřadit vybrané nejsou červené
+ * (pravidlo jedné červené akce na obrazovce); potvrzení v dialogu zůstává hlavní akcí dialogu.
+ */
 
 type GroupItem = { id: number; assetTag?: string | null; name?: string };
 type Group = { kind: string; label: string; count: number; items: GroupItem[] };
@@ -63,18 +75,12 @@ const GROUP_KIND: Record<string, string> = {
   inactive: "neaktivní účet (bývalý zaměstnanec) — vyřešte ručně",
 };
 
+/** Hláška kroku přes hlášení sady; role jako dřív: chyba a varování `alert`, informace a úspěch `status`. */
 function Banner({ tone, children }: { tone: "info" | "warning" | "error" | "success"; children: React.ReactNode }) {
-  const Icon = tone === "success" ? CheckCircle2 : tone === "error" ? AlertCircle : tone === "warning" ? AlertTriangle : Info;
-  const color =
-    tone === "success" ? "text-(--success)" : tone === "error" ? "text-destructive" : tone === "warning" ? "text-(--warning)" : "text-muted-foreground";
   return (
-    <p
-      role={tone === "error" || tone === "warning" ? "alert" : "status"}
-      className="flex items-start gap-2 rounded-lg border border-border bg-card p-3 text-sm"
-    >
-      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${color}`} aria-hidden />
-      <span>{children}</span>
-    </p>
+    <Alert tone={tone === "error" ? "danger" : tone} role={tone === "error" || tone === "warning" ? "alert" : "status"}>
+      {children}
+    </Alert>
   );
 }
 
@@ -83,28 +89,30 @@ function Groups({ groups, note }: { groups: Group[]; note: string }) {
   const total = groups.reduce((sum, g) => sum + g.count, 0);
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="font-semibold">Zůstane k ručnímu dořešení: {total}</h3>
-      <p className="text-sm text-muted-foreground">{note}</p>
-      <ul className="flex flex-col gap-1">
+      <h3 className="m-0 [font-family:var(--mj-font-heading)] text-[15px] leading-[22px] font-bold lining-nums text-[var(--mj-ink)]">
+        Zůstane k ručnímu dořešení: {total}
+      </h3>
+      <p className={MUTED_TEXT}>{note}</p>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {groups.map((g) => (
           <li key={`${g.kind}:${g.label}`}>
-            <details className="rounded-lg border border-border bg-card">
-              <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 px-3 text-sm">
-                <span className="font-medium">{g.label}</span>
-                <span className="text-muted-foreground">· {GROUP_KIND[g.kind] ?? g.kind}</span>
-                <span className="ml-auto font-semibold tabular-nums">{g.count}</span>
+            <details className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] text-[var(--mj-ink)]">
+              <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 px-3 text-[14px] leading-5">
+                <span className="font-bold">{g.label}</span>
+                <span className="text-[var(--mj-ink-muted)]">· {GROUP_KIND[g.kind] ?? g.kind}</span>
+                <span className="ml-auto font-bold tabular-nums">{g.count}</span>
               </summary>
-              <ul className="max-h-60 overflow-y-auto border-t border-border px-3 py-2 text-sm">
+              <ul className="m-0 max-h-60 list-none overflow-y-auto border-t border-[color:var(--mj-line)] px-3 py-2 text-[14px] leading-5">
                 {g.items.map((it) => (
                   <li key={it.id} className="flex gap-2 py-0.5">
-                    <Link href={`/equipment/${it.id}`} className="font-mono text-primary hover:underline">
+                    <Link href={`/equipment/${it.id}`} className={cn("font-mono", TEXT_LINK)}>
                       {it.assetTag ?? `#${it.id}`}
                     </Link>
                     <span className="min-w-0 truncate">{it.name}</span>
                   </li>
                 ))}
                 {g.count > g.items.length ? (
-                  <li className="py-0.5 text-muted-foreground">… a dalších {g.count - g.items.length}</li>
+                  <li className="py-0.5 text-[var(--mj-ink-muted)]">… a dalších {g.count - g.items.length}</li>
                 ) : null}
               </ul>
             </details>
@@ -194,25 +202,20 @@ function RoomsStep() {
     });
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-labelledby="prep-rooms">
+    <Card aria-labelledby="prep-rooms" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="prep-rooms" className="text-lg font-semibold">
+          <h2 id="prep-rooms" className={SECTION_HEADING}>
             1. Místnosti podle textu umístění
           </h2>
-          <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+          <p className={cn(MUTED_TEXT, "mt-1 max-w-prose")}>
             Položky z původní evidence mají místnost jen v textu („Název (kód)“). Automaticky se zařadí ty, kde sedí kód
             i název; návrhy potvrďte zaškrtnutím. Původní text zůstane a v historii bude „Z původní evidence“.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={load}
-          disabled={loading}
-          className="min-h-11 rounded-lg border border-border px-4 font-medium hover:bg-muted disabled:opacity-50"
-        >
+        <Button onClick={load} disabled={loading}>
           {loading ? "Načítám…" : preview ? "Načíst znovu" : "Načíst náhled"}
-        </button>
+        </Button>
       </div>
       {error ? <Banner tone="error">{error}</Banner> : null}
       {result ? <Banner tone={result.tone}>{result.text}</Banner> : null}
@@ -221,64 +224,57 @@ function RoomsStep() {
       ) : null}
       {preview ? (
         <>
-          <p className="text-sm">
+          <p className={cn(BODY_TEXT, "tabular-nums")}>
             Automaticky <strong>{preview.auto.length}</strong> · návrhy <strong>{preview.suggest.length}</strong> · už
             v místnosti {preview.skipped.alreadyPlaced} · vyřazené (nezařazují se) {preview.skipped.retired}
           </p>
           {rows.length > 0 ? (
-            <div className="max-h-[28rem] overflow-auto rounded-lg border border-border">
-              <table className="w-full min-w-[40rem] text-sm">
-                <thead className="sticky top-0 bg-muted text-left">
+            <Table dense wrapClassName="max-h-[28rem] overflow-auto" className="min-w-[40rem]">
+                <THead>
                   <tr>
-                    <th className="px-3 py-2">
+                    <TH>
                       <span className="sr-only">Vybrat</span>
-                    </th>
-                    <th className="px-3 py-2">Inv. č.</th>
-                    <th className="px-3 py-2">Název</th>
-                    <th className="px-3 py-2">Text umístění</th>
-                    <th className="px-3 py-2">Místnost</th>
-                    <th className="px-3 py-2">Shoda</th>
+                    </TH>
+                    <TH>Inv. č.</TH>
+                    <TH>Název</TH>
+                    <TH>Text umístění</TH>
+                    <TH>Místnost</TH>
+                    <TH>Shoda</TH>
                   </tr>
-                </thead>
-                <tbody>
+                </THead>
+                <TBody>
                   {rows.map((r) => (
-                    <tr key={r.itemId} className="border-t border-border">
-                      <td className="px-3 py-1.5">
+                    <TR key={r.itemId}>
+                      <TD>
                         <input
                           type="checkbox"
-                          className="h-5 w-5"
+                          className={CHECKBOX}
                           checked={checked.has(r.itemId)}
                           onChange={() => toggle(r.itemId)}
                           aria-label={`Zařadit ${r.assetTag ?? r.itemName}`}
                         />
-                      </td>
-                      <td className="px-3 py-1.5 font-mono">{r.assetTag ?? `#${r.itemId}`}</td>
-                      <td className="px-3 py-1.5">{r.itemName}</td>
-                      <td className="px-3 py-1.5 text-muted-foreground">{r.location}</td>
-                      <td className="px-3 py-1.5">
+                      </TD>
+                      <TD className="font-mono">{r.assetTag ?? `#${r.itemId}`}</TD>
+                      <TD>{r.itemName}</TD>
+                      <TD className="text-[var(--mj-ink-muted)]">{r.location}</TD>
+                      <TD>
                         {r.roomCode} – {r.roomName}
-                      </td>
-                      <td className={`px-3 py-1.5 ${r.reason === "code_name" || r.reason === "code_alias" ? "" : "font-medium text-(--warning)"}`}>
+                      </TD>
+                      <TD className={r.reason === "code_name" || r.reason === "code_alias" ? undefined : "font-bold text-[var(--mj-warning)]"}>
                         {ROOM_REASON[r.reason]}
-                      </td>
-                    </tr>
+                      </TD>
+                    </TR>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </TBody>
+            </Table>
           ) : (
             <Banner tone="info">Není co zařadit — všechno s rozpoznanou místností už v místnosti je.</Banner>
           )}
           {rows.length > 0 ? (
             <div>
-              <button
-                type="button"
-                disabled={selected.length === 0 || preview.inventoryInProgress || busy}
-                onClick={() => setConfirmOpen(true)}
-                className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              >
+              <Button disabled={selected.length === 0 || preview.inventoryInProgress || busy} onClick={() => setConfirmOpen(true)}>
                 Zařadit vybrané ({selected.length})
-              </button>
+              </Button>
             </div>
           ) : null}
           <Groups
@@ -303,7 +299,7 @@ function RoomsStep() {
           </EquipmentDialog>
         </>
       ) : null}
-    </section>
+    </Card>
   );
 }
 
@@ -342,25 +338,20 @@ function HoldersStep() {
     });
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6" aria-labelledby="prep-holders">
+    <Card aria-labelledby="prep-holders" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="prep-holders" className="text-lg font-semibold">
+          <h2 id="prep-holders" className={SECTION_HEADING}>
             2. Držitelé z poznámek
           </h2>
-          <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+          <p className={cn(MUTED_TEXT, "mt-1 max-w-prose")}>
             Poznámka „Pracovník: …“ z původní evidence. Předvybrané jsou jen shody celého jména; shodu podle příjmení
             zkontrolujte a zaškrtněte. Pracoviště a nejednoznačná jména se nepřiřadí. Nikomu nic neodejde.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={load}
-          disabled={loading}
-          className="min-h-11 rounded-lg border border-border px-4 font-medium hover:bg-muted disabled:opacity-50"
-        >
+        <Button onClick={load} disabled={loading}>
           {loading ? "Načítám…" : preview ? "Načíst znovu" : "Načíst náhled"}
-        </button>
+        </Button>
       </div>
       {error ? <Banner tone="error">{error}</Banner> : null}
       {result ? <Banner tone={result.tone}>{result.text}</Banner> : null}
@@ -369,75 +360,68 @@ function HoldersStep() {
       ) : null}
       {preview ? (
         <>
-          <p className="text-sm">
+          <p className={cn(BODY_TEXT, "tabular-nums")}>
             Celé jméno <strong>{rows.filter((r) => r.kind === "full").length}</strong> · jen příjmení{" "}
             <strong>{rows.filter((r) => r.kind === "surname").length}</strong> · s upozorněním{" "}
             <strong>{rows.filter((r) => r.warning).length}</strong>
           </p>
-          <p className="text-sm text-muted-foreground">
+          <p className={cn(MUTED_TEXT, "tabular-nums")}>
             Přeskočeno: mimo sklad {preview.skipped.notInStock} · držitele v aplikaci už měly{" "}
             {preview.skipped.alreadyAssigned} — u nich platí aplikace, ne poznámka z původní evidence.
           </p>
           {rows.length > 0 ? (
-            <div className="max-h-[28rem] overflow-auto rounded-lg border border-border">
-              <table className="w-full min-w-[40rem] text-sm">
-                <thead className="sticky top-0 bg-muted text-left">
+            <Table dense wrapClassName="max-h-[28rem] overflow-auto" className="min-w-[40rem]">
+                <THead>
                   <tr>
-                    <th className="px-3 py-2">
+                    <TH>
                       <span className="sr-only">Vybrat</span>
-                    </th>
-                    <th className="px-3 py-2">Inv. č.</th>
-                    <th className="px-3 py-2">Název</th>
-                    <th className="px-3 py-2">V poznámce</th>
-                    <th className="px-3 py-2">Držitel</th>
-                    <th className="px-3 py-2">Shoda</th>
+                    </TH>
+                    <TH>Inv. č.</TH>
+                    <TH>Název</TH>
+                    <TH>V poznámce</TH>
+                    <TH>Držitel</TH>
+                    <TH>Shoda</TH>
                   </tr>
-                </thead>
-                <tbody>
+                </THead>
+                <TBody>
                   {rows.map((r) => (
-                    <tr key={r.itemId} className="border-t border-border">
-                      <td className="px-3 py-1.5">
+                    <TR key={r.itemId}>
+                      <TD>
                         <input
                           type="checkbox"
-                          className="h-5 w-5"
+                          className={CHECKBOX}
                           checked={checked.has(r.itemId)}
                           onChange={() => toggle(r.itemId)}
                           aria-label={`Přiřadit ${r.assetTag ?? r.itemName}`}
                         />
-                      </td>
-                      <td className="px-3 py-1.5 font-mono">{r.assetTag ?? `#${r.itemId}`}</td>
-                      <td className="px-3 py-1.5">{r.itemName}</td>
-                      <td className="px-3 py-1.5 text-muted-foreground">{r.holderText}</td>
-                      <td className="px-3 py-1.5">{r.userName}</td>
-                      <td className="px-3 py-1.5">
-                        <span className={r.kind === "surname" ? "font-medium text-(--warning)" : ""}>
+                      </TD>
+                      <TD className="font-mono">{r.assetTag ?? `#${r.itemId}`}</TD>
+                      <TD>{r.itemName}</TD>
+                      <TD className="text-[var(--mj-ink-muted)]">{r.holderText}</TD>
+                      <TD>{r.userName}</TD>
+                      <TD>
+                        <span className={r.kind === "surname" ? "font-bold text-[var(--mj-warning)]" : ""}>
                           {r.kind === "full" ? "celé jméno" : "jen příjmení"}
                         </span>
                         {r.warning ? (
-                          <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-(--warning)">
+                          <span className="mt-0.5 flex items-center gap-1 text-[12px] leading-4 font-bold text-[var(--mj-warning)]">
                             <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
                             má podobnou položku — možná duplicita
                           </span>
                         ) : null}
-                      </td>
-                    </tr>
+                      </TD>
+                    </TR>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </TBody>
+            </Table>
           ) : (
             <Banner tone="info">Není koho přiřadit.</Banner>
           )}
           {rows.length > 0 ? (
             <div>
-              <button
-                type="button"
-                disabled={selected.length === 0 || preview.inventoryInProgress || busy}
-                onClick={() => setConfirmOpen(true)}
-                className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              >
+              <Button disabled={selected.length === 0 || preview.inventoryInProgress || busy} onClick={() => setConfirmOpen(true)}>
                 Přiřadit vybrané ({selected.length})
-              </button>
+              </Button>
             </div>
           ) : null}
           <Groups
@@ -462,27 +446,21 @@ function HoldersStep() {
           </EquipmentDialog>
         </>
       ) : null}
-    </section>
+    </Card>
   );
 }
 
 export default function DataPrepClient() {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Příprava dat</h1>
-          <p className="mt-1 max-w-prose text-muted-foreground">
-            Jednorázový úklid dat z původní evidence před lepením štítků a inventurou. Náhled ukáže, co se změní, provede se
-            jen to, co vyberete. Nic se nemaže a každá změna je v záznamu změn.
-          </p>
-        </div>
-        <Link href="/equipment/settings" className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 hover:bg-muted">
-          Zpět
-        </Link>
-      </div>
+    <>
+      <SettingsPageHeader
+        crumb="Příprava dat"
+        title="Příprava dat"
+        subtitle="Jednorázový úklid dat z původní evidence před lepením štítků a inventurou. Náhled ukáže, co se změní, provede se jen to, co vyberete. Nic se nemaže a každá změna je v záznamu změn."
+        actions={<ButtonLink href="/equipment/settings">Zpět</ButtonLink>}
+      />
       <RoomsStep />
       <HoldersStep />
-    </div>
+    </>
   );
 }
