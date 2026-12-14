@@ -6,7 +6,7 @@ import { EquipmentDialog } from "../../_components/EquipmentDialog";
 import { Button, ButtonLink } from "../../_components/ui/Button";
 import { Card } from "../../_components/ui/Card";
 import { BODY_TEXT, MUTED_TEXT, SECTION_HEADING, SettingsPageHeader } from "../_components/SettingsShell";
-import { SettingsNotice, type SettingsMessage as FieldMessage } from "../_components/SettingsNotice";
+import { MessageAlert, type AlertMessage as FieldMessage } from "../../_components/ui/Alert";
 import { InfoGroup } from "../ceny/PriceImportPreview";
 import { readApiResponse } from "@/lib/equipment/api-response";
 import { cn } from "@/lib/utils";
@@ -224,7 +224,7 @@ export default function BaselineImportClient() {
             </Button>
           </div>
           {message ? (
-            <SettingsNotice message={message}>{message.detail ? <p className="m-0">{message.detail}</p> : null}</SettingsNotice>
+            <MessageAlert message={message}>{message.detail ? <p className="m-0">{message.detail}</p> : null}</MessageAlert>
           ) : null}
         </div>
       </Card>
@@ -238,7 +238,7 @@ export default function BaselineImportClient() {
               <strong className="tabular-nums">{outcome.data.partial.length}</strong>
             </p>
             {outcome.data.failedBatch != null ? (
-              <SettingsNotice
+              <MessageAlert
                 message={{
                   tone: "error",
                   text: `Zápis se zastavil na chybě v dávce ${outcome.data.failedBatch}. Řádky od této dávky dál jsou mezi přeskočenými.`,
@@ -278,7 +278,7 @@ export default function BaselineImportClient() {
         <Card aria-label="Náhled">
           <div className="flex flex-col gap-4">
             <p className={MUTED_TEXT}>Soubor: {preview.fileName}</p>
-            {blocked ? <SettingsNotice message={{ tone: "warning", text: INVENTORY_NOTICE }} /> : null}
+            {blocked ? <MessageAlert message={{ tone: "warning", text: INVENTORY_NOTICE }} /> : null}
 
             <h2 className={SECTION_HEADING}>Souhrn po akcích</h2>
             <p className={MUTED_TEXT}>

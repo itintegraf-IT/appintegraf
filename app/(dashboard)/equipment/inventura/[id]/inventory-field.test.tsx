@@ -13,11 +13,13 @@ vi.mock("next/navigation", () => ({
 import type { FieldViewLine } from "@/lib/equipment/inventory-field-view";
 import { fieldCounters, groupLinesByRoom } from "@/lib/equipment/inventory-field-view";
 import { findForbiddenClasses } from "../../_theme/igis-classes";
+import { MessageAlert } from "../../_components/ui/Alert";
 import { DifferencesPanel } from "./DifferencesPanel";
 import { DocumentPanel } from "./DocumentPanel";
 import { CountDialog, ExplainDialog, ManualFindDialog, RoomSummaryDialog, SubmitDialog } from "./FieldDialogs";
 import { InventoryFieldClient, type FieldInventoryInfo } from "./InventoryFieldClient";
 import { RoomsPanel } from "./RoomsPanel";
+import { StatusMessage } from "./FieldUi";
 
 /**
  * Inventura skupiny (Task 14): terénní panely práce v místnostech (paleta B, vždy světlé, dotykové cíle ≥ 44 px,
@@ -623,5 +625,46 @@ describe("FieldDialogs", () => {
     expect(text).toContain("Inventuru zatím nelze odevzdat:");
     expect(text).toContain("U 2 chybějících položek chybí vysvětlení.");
     expect(findForbiddenClasses(out)).toEqual([]);
+  });
+});
+
+describe("StatusMessage (kancelářská část) = MessageAlert sady (jedna implementace s Nastavením)", () => {
+  const TONES = ["success", "warning", "info", "error"] as const;
+
+  it("pro všechny tóny, s doplňkem i bez, vykreslí totéž co MessageAlert", () => {
+    for (const tone of TONES) {
+      const message = { tone, text: `Text ${tone}` };
+      expect(renderToStaticMarkup(<StatusMessage message={message} />)).toBe(
+        renderToStaticMarkup(<MessageAlert message={message} />),
+      );
+      expect(
+        renderToStaticMarkup(
+          <StatusMessage message={message}>
+            <button type="button">Akce</button>
+          </StatusMessage>,
+        ),
+      ).toBe(
+        renderToStaticMarkup(
+          <MessageAlert message={message}>
+            <button type="button">Akce</button>
+          </MessageAlert>,
+        ),
+      );
+    }
+  });
+
+  it("značky hlášky se nezměnily (stejné jako dřívější SettingsNotice / StatusMessage)", () => {
+    const out = renderToStaticMarkup(
+      <MessageAlert message={{ tone: "error", text: "Text error" }}>
+        <p className="m-0">Doplněk</p>
+      </MessageAlert>,
+    ).replace(/<svg[^>]*>.*<\/svg>/, "<svg/>");
+    expect(out).toBe(
+      '<div role="alert" class="flex gap-3 rounded-[var(--mj-radius-md)] border border-current px-4 py-3 text-[14px] leading-5 bg-[var(--mj-danger-soft)] text-[var(--mj-danger)]"><svg/><div class="min-w-0 text-[var(--mj-ink)]"><strong class="block font-bold text-[var(--mj-ink)]">Chyba</strong><p class="m-0">Text error</p><div class="mt-2 flex flex-col items-start gap-2"><p class="m-0">Doplněk</p></div></div></div>',
+    );
+    const status = renderToStaticMarkup(<MessageAlert message={{ tone: "success", text: "Hotovo" }} />);
+    expect(status).toContain('role="status"');
+    expect(status).not.toContain("<strong");
+    expect(status).not.toContain("mt-2 flex flex-col");
   });
 });

@@ -6,7 +6,7 @@ import { fieldLineLabel, type FieldViewLine } from "@/lib/equipment/inventory-fi
 import type { StatusTone } from "@/lib/equipment/inventory-status";
 import { cn } from "@/lib/utils";
 import { TERRAIN_OUTLINE, TerrainStatus } from "../../_components/TerrainScreen";
-import { Alert, type AlertTone } from "../../_components/ui/Alert";
+import { MessageAlert, MessageBody, type AlertMessage } from "../../_components/ui/Alert";
 import { Badge } from "../../_components/ui/Badge";
 
 /**
@@ -33,19 +33,12 @@ export function ToneIcon({ tone, className = "h-4 w-4" }: { tone: StatusTone; cl
   return <Circle className={cls} aria-hidden />;
 }
 
-export type FieldMessage = { tone: "success" | "warning" | "info" | "error"; text: string };
-
-const ALERT_TONE: Record<FieldMessage["tone"], AlertTone> = {
-  success: "success",
-  warning: "warning",
-  info: "info",
-  error: "danger",
-};
+export type FieldMessage = AlertMessage;
 
 /**
  * Hláška (nad kamerou, v dialogu, na detailu inventarizace): chyba jako `alert`, ostatní `status`.
  * - `terrain`: stavové hlášení terénu (linka 2 px, plné kolečko, text 15 px tučně), jako Sken.
- * - jinak hlášení sady (`Alert`); chyba má navíc nadpis „Chyba“ (ikona i slovo, ne jen barva).
+ * - jinak hláška sady `MessageAlert` (stejná jako v Nastavení); chyba má navíc nadpis „Chyba“.
  */
 export function StatusMessage({
   message,
@@ -56,14 +49,14 @@ export function StatusMessage({
   children?: ReactNode;
   terrain?: boolean;
 }) {
-  const body = (
-    <>
-      <p className="m-0">{message.text}</p>
-      {children ? <div className="mt-2 flex flex-col items-start gap-2">{children}</div> : null}
-    </>
-  );
-  if (terrain) return <TerrainStatus tone={message.tone}>{body}</TerrainStatus>;
-  return <Alert tone={ALERT_TONE[message.tone]}>{body}</Alert>;
+  if (terrain) {
+    return (
+      <TerrainStatus tone={message.tone}>
+        <MessageBody text={message.text}>{children}</MessageBody>
+      </TerrainStatus>
+    );
+  }
+  return <MessageAlert message={message}>{children}</MessageAlert>;
 }
 
 /** Fotka položky (náhled), bez fotky ikona. */

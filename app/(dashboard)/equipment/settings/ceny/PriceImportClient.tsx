@@ -8,7 +8,7 @@ import { Card } from "../../_components/ui/Card";
 import { readApiResponse } from "@/lib/equipment/api-response";
 import { cn } from "@/lib/utils";
 import { BODY_TEXT, CHECKBOX, MUTED_TEXT, SECTION_HEADING, SettingsPageHeader } from "../_components/SettingsShell";
-import { SettingsNotice, type SettingsMessage as FieldMessage } from "../_components/SettingsNotice";
+import { MessageAlert, type AlertMessage as FieldMessage } from "../../_components/ui/Alert";
 import {
   InfoGroup,
   OverThresholdNote,
@@ -186,7 +186,7 @@ export default function PriceImportClient() {
               {loading === "preview" ? "Načítám náhled…" : preview ? "Načíst náhled znovu" : "Náhled"}
             </Button>
           </div>
-          {message ? <SettingsNotice message={message} /> : null}
+          {message ? <MessageAlert message={message} /> : null}
         </div>
       </Card>
 

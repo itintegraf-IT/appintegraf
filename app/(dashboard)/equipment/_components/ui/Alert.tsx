@@ -49,3 +49,38 @@ export function Alert({ tone, title, children, className, role, ...rest }: Alert
     </div>
   );
 }
+
+/** Hláška akce (výsledek uložení, importu, kontroly): tón a hlavní text. */
+export type AlertMessage = { tone: "success" | "warning" | "info" | "error"; text: string };
+
+const MESSAGE_TONE: Record<AlertMessage["tone"], AlertTone> = {
+  success: "success",
+  warning: "warning",
+  info: "info",
+  error: "danger",
+};
+
+/**
+ * Obsah hlášky: hlavní text v odstavci, volitelný doplněk (druhý řádek, akce) pod ním ve sloupci.
+ * Sdílí ho `MessageAlert` i terénní hlášení inventury (`StatusMessage terrain`), aby obsah byl všude stejný.
+ */
+export function MessageBody({ text, children }: { text: string; children?: ReactNode }) {
+  return (
+    <>
+      <p className="m-0">{text}</p>
+      {children ? <div className="mt-2 flex flex-col items-start gap-2">{children}</div> : null}
+    </>
+  );
+}
+
+/**
+ * Hláška akce v hlášení sady: chyba (`error`) jako `role="alert"` s nadpisem „Chyba“, ostatní tóny
+ * jako `role="status"`. Jediná implementace pro Nastavení (importy) i kancelářskou část inventury.
+ */
+export function MessageAlert({ message, children }: { message: AlertMessage; children?: ReactNode }) {
+  return (
+    <Alert tone={MESSAGE_TONE[message.tone]}>
+      <MessageBody text={message.text}>{children}</MessageBody>
+    </Alert>
+  );
+}
