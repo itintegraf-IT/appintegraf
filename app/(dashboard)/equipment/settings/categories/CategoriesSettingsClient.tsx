@@ -1,8 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { cn } from "@/lib/utils";
+import { CHOICE } from "../../_components/FormLayout";
+import { Alert } from "../../_components/ui/Alert";
+import { Badge } from "../../_components/ui/Badge";
+import { Button, ButtonLink } from "../../_components/ui/Button";
+import { Card } from "../../_components/ui/Card";
+import { Field, Input } from "../../_components/ui/Field";
 import { Select } from "../../_components/ui/Select";
+import { Table, TBody, TD, TH, THead, TR } from "../../_components/ui/Table";
+import { SettingsPageHeader } from "../_components/SettingsShell";
+
+/*
+ * Vzhled (Task 15, artboard Nastaveni): formulář skupiny v kartě (popisky polí místo dřívějších placeholderů se
+ * stejným textem), tabulka sady, stav jako štítek. Jediná červená akce je Přidat skupinu / Uložit změny;
+ * akce řádků jako tiché tlačítka.
+ */
 
 type Category = {
   id: number;
@@ -171,162 +185,125 @@ export default function CategoriesSettingsClient() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Skupiny majetku</h1>
-          <p className="text-gray-600">Přidání, úprava a mazání skupin a zodpovědných uživatelů</p>
-        </div>
-        <Link href="/equipment/settings" className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50">
-          Zpět
-        </Link>
-      </div>
+    <>
+      <SettingsPageHeader
+        crumb="Skupiny majetku"
+        title="Skupiny majetku"
+        subtitle="Přidání, úprava a mazání skupin a zodpovědných uživatelů"
+        actions={<ButtonLink href="/equipment/settings">Zpět</ButtonLink>}
+      />
 
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {okMsg ? <p className="text-sm text-green-700">{okMsg}</p> : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {okMsg ? <Alert tone="success">{okMsg}</Alert> : null}
 
-      <div ref={formRef} className="rounded-xl border bg-white p-4 shadow-sm">
-        <h2 className="mb-3 font-semibold">{editing ? "Upravit skupinu" : "Nová skupina"}</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input
-            className="rounded-lg border px-3 py-2"
-            placeholder="Název"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-          <input
-            className="rounded-lg border px-3 py-2 font-mono uppercase"
-            placeholder="Kód"
-            value={form.code}
-            onChange={(e) => setForm({ ...form, code: e.target.value })}
-          />
-          <input
-            className="rounded-lg border px-3 py-2 sm:col-span-2"
-            placeholder="Popis"
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-          />
-          <div className="sm:col-span-2">
-            <Select
-              aria-label="Zodpovědný uživatel"
-              value={form.responsible_user_id}
-              onChange={(value) => setForm({ ...form, responsible_user_id: value })}
-              allLabel="— Zodpovědný uživatel —"
-              options={users.map((u) => ({ value: String(u.id), label: `${u.last_name} ${u.first_name}` }))}
-            />
-          </div>
-          <label className="flex min-h-11 items-start gap-2 text-sm sm:col-span-2">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-5 w-5"
-              checked={form.label_required}
-              onChange={(e) => setForm({ ...form, label_required: e.target.checked })}
-            />
-            <span>
-              Tisknout štítky
-              <span className="block text-gray-500">
-                Vypněte u skupin, které se inventarizují podle dokladů (auta, budovy, software) — nebudou ve filtru Bez
-                štítku.
+      <div ref={formRef} className="scroll-mt-4">
+        <Card title={editing ? "Upravit skupinu" : "Nová skupina"} className="max-w-[760px]">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field htmlFor="category-name" label="Název">
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </Field>
+            <Field htmlFor="category-code" label="Kód">
+              <Input
+                className="font-mono uppercase"
+                value={form.code}
+                onChange={(e) => setForm({ ...form, code: e.target.value })}
+              />
+            </Field>
+            <Field htmlFor="category-description" label="Popis" className="sm:col-span-2">
+              <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            </Field>
+            <Field htmlFor="category-responsible" label="Zodpovědný uživatel" className="sm:col-span-2">
+              <Select
+                id="category-responsible"
+                value={form.responsible_user_id}
+                onChange={(value) => setForm({ ...form, responsible_user_id: value })}
+                allLabel="— Zodpovědný uživatel —"
+                options={users.map((u) => ({ value: String(u.id), label: `${u.last_name} ${u.first_name}` }))}
+              />
+            </Field>
+            <label className="flex min-h-11 items-start gap-2 text-[14px] leading-5 text-[var(--mj-ink)] sm:col-span-2">
+              <input
+                type="checkbox"
+                className={cn(CHOICE, "mt-0.5 h-5 w-5")}
+                checked={form.label_required}
+                onChange={(e) => setForm({ ...form, label_required: e.target.checked })}
+              />
+              <span>
+                Tisknout štítky
+                <span className="block text-[var(--mj-ink-muted)]">
+                  Vypněte u skupin, které se inventarizují podle dokladů (auta, budovy, software) — nebudou ve filtru Bez
+                  štítku.
+                </span>
               </span>
-            </span>
-          </label>
-        </div>
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void save()}
-            className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700 disabled:opacity-50"
-          >
-            {saving ? "Ukládám…" : editing ? "Uložit změny" : "Přidat skupinu"}
-          </button>
-          {editing ? (
-            <button type="button" onClick={resetForm} className="rounded-lg border px-4 py-2">
-              Zrušit
-            </button>
-          ) : null}
-        </div>
+            </label>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="primary" disabled={saving} onClick={() => void save()}>
+              {saving ? "Ukládám…" : editing ? "Uložit změny" : "Přidat skupinu"}
+            </Button>
+            {editing ? <Button onClick={resetForm}>Zrušit</Button> : null}
+          </div>
+        </Card>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
-        <table className="min-w-full text-sm">
-          <thead className="bg-gray-50 text-left">
+      <Table className="min-w-full">
+        <THead>
+          <tr>
+            <TH>Název</TH>
+            <TH>Kód</TH>
+            <TH>Zodpovědný</TH>
+            <TH numeric>Položek</TH>
+            <TH>Štítky</TH>
+            <TH>Stav</TH>
+            <TH>Akce</TH>
+          </tr>
+        </THead>
+        <TBody>
+          {rows.length === 0 ? (
             <tr>
-              <th className="px-3 py-2">Název</th>
-              <th className="px-3 py-2">Kód</th>
-              <th className="px-3 py-2">Zodpovědný</th>
-              <th className="px-3 py-2">Položek</th>
-              <th className="px-3 py-2">Štítky</th>
-              <th className="px-3 py-2">Stav</th>
-              <th className="px-3 py-2">Akce</th>
+              <TD colSpan={7} className="py-6 text-center text-[var(--mj-ink-muted)]">
+                Zatím žádné skupiny. Přidejte první výše.
+              </TD>
             </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-gray-500">
-                  Zatím žádné skupiny. Přidejte první výše.
-                </td>
-              </tr>
-            ) : (
-              rows.map((r) => {
-                const active = r.is_active !== false;
-                return (
-                  <tr
-                    key={r.id}
-                    className={`border-t ${active ? "" : "bg-gray-50 text-gray-500"}`}
-                  >
-                    <td className="px-3 py-2">{r.name}</td>
-                    <td className="px-3 py-2 font-mono">{r.code}</td>
-                    <td className="px-3 py-2">
-                      {r.users_responsible
-                        ? `${r.users_responsible.last_name} ${r.users_responsible.first_name}`
-                        : "—"}
-                    </td>
-                    <td className="px-3 py-2">{r._count?.equipment_items ?? 0}</td>
-                    <td className="px-3 py-2">{r.label_required === false ? "ne" : "ano"}</td>
-                    <td className="px-3 py-2">
+          ) : (
+            rows.map((r) => {
+              const active = r.is_active !== false;
+              return (
+                <TR key={r.id} className={active ? undefined : "[&>td]:bg-[var(--mj-surface-sunken)] [&>td]:text-[var(--mj-ink-muted)]"}>
+                  <TD>{r.name}</TD>
+                  <TD className="font-mono">{r.code}</TD>
+                  <TD>
+                    {r.users_responsible
+                      ? `${r.users_responsible.last_name} ${r.users_responsible.first_name}`
+                      : "—"}
+                  </TD>
+                  <TD numeric>{r._count?.equipment_items ?? 0}</TD>
+                  <TD>{r.label_required === false ? "ne" : "ano"}</TD>
+                  <TD>
+                    {active ? <Badge tone="success">Aktivní</Badge> : <Badge tone="neutral">Neaktivní</Badge>}
+                  </TD>
+                  <TD>
+                    <div className="flex flex-wrap gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => startEdit(r)}>
+                        Upravit
+                      </Button>
                       {active ? (
-                        <span className="text-green-700">Aktivní</span>
+                        <Button size="sm" variant="ghost" onClick={() => void remove(r)}>
+                          {(r._count?.equipment_items ?? 0) > 0 ? "Deaktivovat" : "Smazat"}
+                        </Button>
                       ) : (
-                        <span>Neaktivní</span>
+                        <Button size="sm" variant="ghost" onClick={() => void reactivate(r)}>
+                          Obnovit
+                        </Button>
                       )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex flex-wrap gap-3">
-                        <button
-                          type="button"
-                          className="text-red-700 hover:underline"
-                          onClick={() => startEdit(r)}
-                        >
-                          Upravit
-                        </button>
-                        {active ? (
-                          <button
-                            type="button"
-                            className="text-gray-700 hover:underline"
-                            onClick={() => void remove(r)}
-                          >
-                            {(r._count?.equipment_items ?? 0) > 0 ? "Deaktivovat" : "Smazat"}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="text-green-700 hover:underline"
-                            onClick={() => void reactivate(r)}
-                          >
-                            Obnovit
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                    </div>
+                  </TD>
+                </TR>
+              );
+            })
+          )}
+        </TBody>
+      </Table>
+    </>
   );
 }

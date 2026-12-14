@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import AccessSettingsClient from "./access/AccessSettingsClient";
+import CategoriesSettingsClient from "./categories/CategoriesSettingsClient";
 import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -92,5 +93,32 @@ describe("Přístupy", () => {
     expect(save).toMatch(/\sdisabled=""/);
     expect(primaries(out)).toEqual([save]);
     expect(out).toMatch(/<h2[^>]*>Aktuální nahlížení<\/h2>/);
+  });
+});
+
+describe("Skupiny majetku", () => {
+  it("hlavička, formulář Nová skupina s popisky, Přidat skupinu jako jediná červená akce, prázdná tabulka", () => {
+    const out = html(<CategoriesSettingsClient />);
+    expectSettingsHeader(out, "Skupiny majetku", "Skupiny majetku");
+    expect(out).toContain("Přidání, úprava a mazání skupin a zodpovědných uživatelů");
+    expect(out).toMatch(/<h2[^>]*>Nová skupina<\/h2>/);
+    for (const [id, label] of [
+      ["category-name", "Název"],
+      ["category-code", "Kód"],
+      ["category-description", "Popis"],
+      ["category-responsible", "Zodpovědný uživatel"],
+    ]) {
+      expect(out).toMatch(new RegExp(`<label[^>]*for="${id}"[^>]*>${label}</label>`));
+    }
+    expect(textOf(out)).toContain("— Zodpovědný uživatel —");
+    expect(textOf(out)).toContain(
+      "Tisknout štítky Vypněte u skupin, které se inventarizují podle dokladů (auta, budovy, software) — nebudou ve filtru Bez štítku.",
+    );
+    const checkbox = tags(out, "input").find((t) => attr(t, "type") === "checkbox")!;
+    expect(checkbox).toMatch(/\schecked=""/);
+    const add = buttonWithText(out, "Přidat skupinu")!;
+    expect(primaries(out)).toEqual([add]);
+    expect(buttonWithText(out, "Zrušit")).toBeUndefined();
+    expect(textOf(out)).toContain("Název Kód Zodpovědný Položek Štítky Stav Akce Zatím žádné skupiny. Přidejte první výše.");
   });
 });
