@@ -7,8 +7,8 @@
  * barva z palety Tailwindu (ani `white` / `black`), žádné `dark:`, `focus:ring` ani hex barva:
  * všechno jde přes proměnné `--mj-*` nebo sadu `_components/ui`.
  *
- * Kontroluje se kód bez komentářů (dokumentace tyto třídy zmiňuje). Seznam souborů drží test každého tasku
- * (`igis-classes.test.ts`), přestavěné stránky se do něj přidávají.
+ * Kontroluje se kód bez komentářů (dokumentace tyto třídy zmiňuje). Strážní test (`igis-classes.test.ts`)
+ * prochází všechny zdrojové soubory modulu (`listSourceFiles`) a výjimky drží ve výslovném seznamu.
  */
 
 const PALETTE =
@@ -37,7 +37,7 @@ export function findForbiddenClasses(source: string): string[] {
 }
 
 /**
- * Zakázané třídy v daných souborech (sdílený pomocník strážních testů jednotlivých tasků).
+ * Zakázané třídy v daných souborech (pomocník strážního testu modulu).
  * `read` dostává cestu souboru (v testu `readFileSync(…, "utf8")`); vrací jen soubory s nálezem.
  */
 export function forbiddenClassesInFiles(
