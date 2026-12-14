@@ -24,7 +24,7 @@ import { EquipmentTableActions } from "../EquipmentTableActions";
 import { EquipmentCodeBadge } from "./EquipmentCodeBadge";
 import { EquipmentFilterCombobox } from "./EquipmentFilterCombobox";
 import { SKLADEM_HREF } from "./module-nav";
-import { equipmentListPath, legacyOverviewTiles, tilesOutsideNav } from "./overview-links";
+import { equipmentListPath, legacyOverviewTiles, resolveOverviewScope, tilesOutsideNav } from "./overview-links";
 import { equipmentStatusTone, requestStatusTone } from "./status-tone";
 import { Segmented } from "./ui/Segmented";
 import { itemKey, Tabs } from "./ui/Tabs";
@@ -341,5 +341,23 @@ describe("Tabs: dvě záložky se stejným href (Požadavky → zpět na Vybaven
     expect(new Set(keys).size).toBe(2);
     const out = html(<Tabs ariaLabel="Majetek" linkCurrent="true" items={items} />);
     expect(out.match(/<a /g)).toHaveLength(2);
+  });
+});
+
+describe("výchozí rozsah Přehledu (rozhodnutí Vojty 14. 12. 2026: správcům rovnou všechno vybavení)", () => {
+  it("správce evidence bez parametru vidí celou evidenci, zaměstnanec své vybavení", () => {
+    expect(resolveOverviewScope(undefined, true)).toBe("all");
+    expect(resolveOverviewScope(undefined, false)).toBe("mine");
+  });
+  it("výslovný parametr má přednost (správce se přepne na své vybavení přes scope=mine)", () => {
+    expect(resolveOverviewScope("mine", true)).toBe("mine");
+    expect(resolveOverviewScope("all", true)).toBe("all");
+    expect(resolveOverviewScope("all", false)).toBe("all");
+    expect(resolveOverviewScope("nesmysl", true)).toBe("all");
+    expect(resolveOverviewScope("nesmysl", false)).toBe("mine");
+  });
+  it("odkaz na Moje vybavení nese scope=mine, jinak by správce skončil zase v celé evidenci", () => {
+    expect(equipmentListPath({ scope: "mine" })).toBe("/equipment?scope=mine");
+    expect(equipmentListPath({ tab: "requests", scope: "mine" })).toBe("/equipment?tab=requests&scope=mine");
   });
 });

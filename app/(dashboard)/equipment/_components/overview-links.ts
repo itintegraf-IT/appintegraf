@@ -7,7 +7,8 @@ import { buildModuleNav, moduleNavHrefs } from "./module-nav";
 
 export type EquipmentListPathOptions = {
   tab?: "requests";
-  scope?: "all";
+  /** `all` = celá evidence, `mine` = výslovně vlastní vybavení (správci jinak dostanou celou evidenci). */
+  scope?: "all" | "mine";
   sort?: string;
   dir?: string;
   view?: string;
@@ -19,11 +20,21 @@ export type EquipmentListPathOptions = {
   labelMissing?: boolean;
 };
 
+/**
+ * Rozsah Přehledu: výslovný parametr `scope=all|mine` má přednost, jinak správce evidence
+ * (`canManageRegister`) vidí celou evidenci a zaměstnanec své vybavení
+ * (rozhodnutí Vojty 14. 12. 2026; do té doby bylo výchozí `mine` pro všechny).
+ */
+export function resolveOverviewScope(param: string | undefined, registerManager: boolean): "all" | "mine" {
+  if (param === "all" || param === "mine") return param;
+  return registerManager ? "all" : "mine";
+}
+
 /** Zachová `tab`, `scope` a řazení při přepínání záložek (beze změny proti stavu před redesignem). */
 export function equipmentListPath(opts: EquipmentListPathOptions) {
   const q = new URLSearchParams();
   if (opts.tab === "requests") q.set("tab", "requests");
-  if (opts.scope === "all") q.set("scope", "all");
+  if (opts.scope === "all" || opts.scope === "mine") q.set("scope", opts.scope);
   if (opts.sort) q.set("sort", opts.sort);
   if (opts.dir) q.set("dir", opts.dir);
   if (opts.view) q.set("view", opts.view);

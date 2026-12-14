@@ -34,7 +34,7 @@ import {
 import { canAdministerEquipment, canManageRegister, canSeeEquipmentRequests } from "@/lib/equipment/access";
 import { buildLabelMissingWhere } from "@/lib/equipment/label-filters";
 import type { Prisma } from "@prisma/client";
-import { equipmentListPath, tilesOutsideNav, type OverviewTileIcon } from "./_components/overview-links";
+import { equipmentListPath, resolveOverviewScope, tilesOutsideNav, type OverviewTileIcon } from "./_components/overview-links";
 import { equipmentStatusTone } from "./_components/status-tone";
 import { Badge } from "./_components/ui/Badge";
 import { ButtonLink } from "./_components/ui/Button";
@@ -81,7 +81,7 @@ export default async function EquipmentPage({
   const canAdminEquipment = await canAdministerEquipment(userId);
   const equipmentRead = await hasModuleAccess(userId, "equipment", "read");
   const params = await searchParams;
-  const scope = params.scope ?? "mine";
+  const scope = resolveOverviewScope(params.scope, registerManager);
   const tab = params.tab ?? "equipment";
   const sort = parseEquipmentListSort(params.sort);
   const dir = parseEquipmentListDir(params.dir, sort);
@@ -194,7 +194,8 @@ export default async function EquipmentPage({
   const formatDate = (d: Date | null) =>
     d ? new Date(d).toLocaleDateString("cs-CZ") : "-";
 
-  const scopeAll = scope === "all" ? ("all" as const) : undefined;
+  /** Záložky Vybavení/Požadavky zachovají rozsah; „mine“ výslovně, jinak by správce skončil v celé evidenci. */
+  const scopeAll = scope;
   const onRequestsTab = tab === "requests";
   const showAdminList = registerManager && scope === "all";
 
@@ -254,7 +255,7 @@ export default async function EquipmentPage({
             <ButtonLink
               href={equipmentListPath({
                 tab: onRequestsTab ? "requests" : undefined,
-                scope: scope === "all" ? undefined : "all",
+                scope: scope === "all" ? "mine" : "all",
                 unassigned: scope === "all" ? unassigned : false,
                 noHolder: scope === "all" ? noHolder : false,
               })}
