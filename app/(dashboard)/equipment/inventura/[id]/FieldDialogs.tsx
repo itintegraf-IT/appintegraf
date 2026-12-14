@@ -271,9 +271,9 @@ export function ExplainDialog({
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="např. vyřazeno v létě, zapůjčeno na pobočku…"
-              // Rozdíly se vysvětlují i na telefonu: písmo 16 px, jinak iOS při fokusu přiblíží stránku
-              // (výchozích 15 px sady se nemění; kancelářský dialog, proto bez linky terénu).
-              className="text-[16px]"
+              // Písmo 16 px na všech šířkách (jako dosud; na telefonu ho dá i sada). `leading-[22px]` znovu,
+              // protože tailwind-merge s `text-[16px]` zahodí výšku řádku sady. Kancelářský dialog, bez linky terénu.
+              className="text-[16px] leading-[22px]"
             />
           </div>
           <fieldset className="m-0 flex flex-col border-0 p-0">

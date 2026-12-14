@@ -8,7 +8,7 @@ import { Badge } from "./Badge";
 import { Button, ButtonLink } from "./Button";
 import { Card } from "./Card";
 import { Chip, ChipValue } from "./Chip";
-import { countElementsWithId, Field, FieldError, Input, Label, Textarea } from "./Field";
+import { CONTROL_TEXT, countElementsWithId, Field, FieldError, Input, Label, Textarea } from "./Field";
 import { KeyValue } from "./KeyValue";
 import { handleTablistKeyDown, nextTabIndex, SubNav, Tabs } from "./Tabs";
 
@@ -751,5 +751,21 @@ describe("Card a Badge předávají id a atributy; Card má headingLevel", () =>
     expect(attrOf(tag, "id")).toBe("b1");
     expect(attrOf(tag, "aria-label")).toBe("Stav: Přiřazeno");
     expect(attrOf(tag, "data-testid")).toBe("badge");
+  });
+});
+
+describe("písmo polí sady: 15 px, na telefonu 16 px (iOS při fokusu nepřiblíží stránku)", () => {
+  const classes = (tag: string) => tag.match(/\sclass="([^"]*)"/)![1].split(/\s+/);
+
+  it("Input a Textarea: text-[15px] + leading-[22px] + max-sm:text-[16px] (tailwind-merge nic nezahodí)", () => {
+    for (const tag of [tagWith(html(<Input name="a" />), "<input"), tagWith(html(<Textarea name="b" />), "<textarea")]) {
+      expect(classes(tag)).toEqual(expect.arrayContaining(["text-[15px]", "leading-[22px]", "max-sm:text-[16px]"]));
+    }
+    expect(CONTROL_TEXT.split(" ")).toEqual(["text-[15px]", "leading-[22px]", "max-sm:text-[16px]"]);
+  });
+
+  it("i v neplatném stavu a s vlastní třídou bez velikosti písma zůstává 16 px na telefonu a výška řádku", () => {
+    const tag = tagWith(html(<Input name="a" invalid className="max-w-60" />), "<input");
+    expect(classes(tag)).toEqual(expect.arrayContaining(["text-[15px]", "leading-[22px]", "max-sm:text-[16px]", "max-w-60"]));
   });
 });

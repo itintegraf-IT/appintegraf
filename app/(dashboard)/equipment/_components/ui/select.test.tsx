@@ -403,9 +403,19 @@ describe("Select size=\"lg\" (terénní obrazovky, Task 12)", () => {
     expect(cls).not.toContain("h-12");
   });
 
+  it("md na telefonu: spouštěč 16 px (iOS nepřiblíží), výška řádku 22 px zůstane i v neplatném stavu", () => {
+    for (const invalid of [false, true]) {
+      const cls = classOf(html(<Select options={opts} value="" onChange={noop} allLabel="— Vyberte —" invalid={invalid} />));
+      expect(cls).toEqual(expect.arrayContaining(["text-[15px]", "max-sm:text-[16px]", "leading-[22px]"]));
+    }
+    const md = selectSizeClasses("md");
+    expect(md.trigger.split(" ")).toEqual(["h-9", "text-[15px]", "leading-[22px]", "max-sm:text-[16px]"]);
+    expect(md.search.split(" ")).toEqual(["h-9", "text-[14px]", "max-sm:text-[16px]"]);
+  });
+
   it("lg: spouštěč 48 px, linka 2 px v barvě textu a písmo 16 px", () => {
     const cls = classOf(html(<Select options={opts} value="" onChange={noop} allLabel="— Vyberte —" size="lg" />));
-    expect(cls).toEqual(expect.arrayContaining(["h-12", "border-2", "text-[16px]", "border-[color:var(--mj-ink)]"]));
+    expect(cls).toEqual(expect.arrayContaining(["h-12", "border-2", "text-[16px]", "leading-[22px]", "border-[color:var(--mj-ink)]"]));
     expect(cls).not.toContain("h-9");
     expect(cls).not.toContain("text-[15px]");
     expect(cls).not.toContain("border-[color:var(--mj-line-strong)]");

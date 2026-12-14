@@ -586,6 +586,13 @@ describe("FieldDialogs", () => {
     expect(out).toContain('role="alert"');
   });
 
+  it("ExplainDialog: Vysvětlení má 16 px i výšku řádku 22 px (tailwind-merge ji s text-[16px] nezahodí)", () => {
+    const out = html(<ExplainDialog line={LINES[2]} busy={false} error="" onSave={() => undefined} onCancel={() => undefined} />);
+    const cls = classesOf(tags(out, "textarea").find((t) => t.includes('id="inv-explain"')));
+    expect(cls).toEqual(expect.arrayContaining(["text-[16px]", "leading-[22px]"]));
+    expect(cls).not.toContain("text-[15px]");
+  });
+
   it("textová pole všech dialogů inventury mají písmo ≥ 16 px (iOS při fokusu nepřibližuje; R44 — Vysvětlení bylo 15 px)", () => {
     const dialogs = [
       html(<ExplainDialog line={LINES[2]} busy={false} error="" onSave={() => undefined} onCancel={() => undefined} />),

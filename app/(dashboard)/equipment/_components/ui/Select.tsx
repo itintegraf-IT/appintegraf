@@ -71,16 +71,26 @@ export type SelectProps = {
 
 export type SelectSize = "md" | "lg";
 
-/** Třídy velikosti spouštěče, hledání a voleb (čistá funkce, testovaná zvlášť). */
+/**
+ * Třídy velikosti spouštěče, hledání a voleb (čistá funkce, testovaná zvlášť).
+ * `leading-[22px]` patří až ZA velikost písma: tailwind-merge při `text-[…px]` zahodí dřívější `leading-*`
+ * (proto není ve společném `TRIGGER`).
+ */
 export function selectSizeClasses(size: SelectSize): { trigger: string; triggerOk: string; search: string; item: string } {
   return size === "lg"
     ? {
-        trigger: "h-12 border-2 text-[16px]",
+        trigger: "h-12 border-2 text-[16px] leading-[22px]",
         triggerOk: "border-[color:var(--mj-ink)]",
         search: "h-11 text-[16px]",
         item: "min-h-11 py-2 text-[16px]",
       }
-    : { trigger: "h-9 text-[15px]", triggerOk: "", search: "h-9 text-[14px]", item: "py-1.5" };
+    : // Na telefonu (pod sm) spouštěč i hledání 16 px: iOS při fokusu pole pod 16 px přiblíží stránku.
+      {
+        trigger: "h-9 text-[15px] leading-[22px] max-sm:text-[16px]",
+        triggerOk: "",
+        search: "h-9 text-[14px] max-sm:text-[16px]",
+        item: "py-1.5",
+      };
 }
 
 /**
@@ -228,7 +238,7 @@ export const invalidFocusClaims = new WeakSet<object>();
 
 const TRIGGER =
   "box-border inline-flex w-full min-w-0 items-center justify-between gap-2 rounded-[var(--mj-radius-md)] border " +
-  "bg-[var(--mj-surface-raised)] px-3 text-left leading-[22px] text-[var(--mj-ink)] cursor-pointer " +
+  "bg-[var(--mj-surface-raised)] px-3 text-left text-[var(--mj-ink)] cursor-pointer " +
   "disabled:cursor-not-allowed disabled:opacity-60";
 const TRIGGER_OK = "border-[color:var(--mj-line-strong)] focus:border-[color:var(--mj-ink)] data-[state=open]:border-[color:var(--mj-ink)]";
 const TRIGGER_INVALID = "border-[color:var(--mj-danger)]";

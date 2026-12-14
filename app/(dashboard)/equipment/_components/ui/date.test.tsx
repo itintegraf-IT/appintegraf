@@ -254,6 +254,13 @@ describe("DateInput (zavřený stav)", () => {
     expect(attrOf(tagWith(markup, 'name="warranty_until"'), "value")).toBe("");
   });
 
+  it("písmo pole jako sada: 15 px, na telefonu 16 px, výška řádku 22 px (i v neplatném stavu)", () => {
+    for (const invalid of [false, true]) {
+      const cls = textInput(html(<DateInput value="" onChange={noop} invalid={invalid} />)).match(/\sclass="([^"]*)"/)![1].split(/\s+/);
+      expect(cls).toEqual(expect.arrayContaining(["text-[15px]", "leading-[22px]", "max-sm:text-[16px]", "h-9"]));
+    }
+  });
+
   it("bez name se skryté pole nekreslí", () => {
     const markup = html(<DateInput value="2026-09-30" onChange={noop} />);
     expect(markup).not.toContain('type="hidden"');

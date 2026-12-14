@@ -19,7 +19,7 @@ import { cs } from "react-day-picker/locale";
 import { cn } from "@/lib/utils";
 
 import { dateToIso, formatCzDate, isoToDate, parseCzDate } from "./date-cz";
-import { FieldError, useFieldControl, useFieldHasError } from "./Field";
+import { CONTROL_TEXT, FieldError, useFieldControl, useFieldHasError } from "./Field";
 import { claimInvalidFocus, findThemeContainer, invalidFocusClaims } from "./Select";
 
 /**
@@ -150,7 +150,8 @@ export function DateMessage({ id, children }: { id: string; children: ReactNode 
 
 const CONTROL =
   "box-border h-9 w-full min-w-0 rounded-[var(--mj-radius-md)] border bg-[var(--mj-surface-raised)] pl-3 pr-10 " +
-  "text-[15px] leading-[22px] tabular-nums text-[var(--mj-ink)] placeholder:text-[var(--mj-ink-muted)] " +
+  // Písmo jako pole sady (Field `CONTROL_TEXT`): 15 px, na telefonu 16 px proti přiblížení v iOS.
+  `${CONTROL_TEXT} tabular-nums text-[var(--mj-ink)] placeholder:text-[var(--mj-ink-muted)] ` +
   "disabled:cursor-not-allowed disabled:opacity-60";
 const CONTROL_OK = "border-[color:var(--mj-line-strong)] focus:border-[color:var(--mj-ink)]";
 const CONTROL_INVALID = "border-[color:var(--mj-danger)]";

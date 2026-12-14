@@ -75,8 +75,14 @@ export function countElementsWithId(root: { querySelectorAll(selector: string): 
   return root.querySelectorAll(`[id="${id.replace(/["\\]/g, "\\$&")}"]`).length;
 }
 
+/**
+ * Písmo polí 15 px, na telefonu (pod `sm`) 16 px: iOS při fokusu pole s písmem pod 16 px přiblíží stránku.
+ * `max-sm:text-[16px]` má jinou variantu než `leading-[22px]`, takže ho tailwind-merge nezahodí (výška řádku zůstává).
+ */
+export const CONTROL_TEXT = "text-[15px] leading-[22px] max-sm:text-[16px]";
+
 const CONTROL =
-  "box-border w-full rounded-[var(--mj-radius-md)] border bg-[var(--mj-surface-raised)] px-3 text-[15px] leading-[22px] text-[var(--mj-ink)] " +
+  `box-border w-full rounded-[var(--mj-radius-md)] border bg-[var(--mj-surface-raised)] px-3 ${CONTROL_TEXT} text-[var(--mj-ink)] ` +
   "placeholder:text-[var(--mj-ink-muted)] disabled:cursor-not-allowed disabled:opacity-60";
 const CONTROL_OK = "border-[color:var(--mj-line-strong)] focus:border-[color:var(--mj-ink)]";
 const CONTROL_INVALID = "border-[color:var(--mj-danger)]";
