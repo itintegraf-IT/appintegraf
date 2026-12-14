@@ -104,8 +104,8 @@ function QtyAndAdd({
         onBlur={commitPriceDraft}
         className="w-24 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-28"
         aria-label="Cena za kus (volitelné)"
-        title="Smluvní cena/ks (Kč), volitelné — např. 0,14 nebo ,14"
-        placeholder="0,14"
+        title="Smluvní cena/ks (Kč), volitelné — např. 0,00 nebo ,00"
+        placeholder="0,00"
       />
       <button
         type="button"

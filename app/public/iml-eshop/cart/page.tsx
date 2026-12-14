@@ -207,10 +207,10 @@ export default function ImlEshopCartPage() {
                           updatePriceDraft(it.product_id, e.target.value)
                         }
                         onBlur={() => commitPrice(it.product_id)}
-                        placeholder="0,14"
+                        placeholder="0,00"
                         className="w-32 rounded-md border border-gray-300 px-2 py-1.5 sm:w-36"
                         aria-label="Cena za kus"
-                        title="Např. 0,14 nebo ,14"
+                        title="Např. 0,00 nebo ,00"
                       />
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-[#303d48]">
