@@ -93,6 +93,11 @@ const REBUILT_FILES: Record<string, string[]> = {
     "inventarizace/[id]/CampaignGroupRow.tsx",
     "inventarizace/[id]/CampaignDialogs.tsx",
   ],
+  "Task 15 — Nastavení a import": [
+    "settings/_components/SettingsShell.tsx",
+    "settings/_components/settings-nav.ts",
+    "settings/page.tsx",
+  ],
 };
 
 describe("findForbiddenClasses", () => {
