@@ -121,6 +121,10 @@ const REBUILT_FILES: Record<string, string[]> = {
     "import/page.tsx",
     "import/ImportPreviewBox.tsx",
   ],
+  "Task 16 — Reporty a veřejný formulář požadavku": [
+    "reporty/page.tsx",
+    "reporty/ReportSummary.tsx",
+  ],
 };
 
 describe("findForbiddenClasses", () => {

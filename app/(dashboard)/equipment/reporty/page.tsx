@@ -1,18 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Download } from "lucide-react";
 import { Select } from "../_components/ui/Select";
+import { Field } from "../_components/ui/Field";
+import { ButtonLink, buttonClasses } from "../_components/ui/Button";
+import { ReportSummaryView, reportCsvUrl, reportSummaryUrl, type Summary } from "./ReportSummary";
 
-type Summary = {
-  count: number;
-  totalValue: number;
-  byCategory: Record<string, { count: number; value: number }>;
-  byRoom: Record<string, { count: number; value: number }>;
-  warrantySoon: number;
-  withoutRoom: number;
-};
-
+/**
+ * Reporty a sestavy (Task 16): hlavička s rozsahem, Export CSV a Zpět podle artboardu „Protokol (= Reporty)“.
+ * Načítání, parametry, CSV i texty beze změny. Export CSV je sekundární tlačítko jako v artboardu:
+ * stránka jen zobrazuje, hlavní (červenou) akci nemá.
+ */
 export default function ReportyClient() {
   const [scope, setScope] = useState("all");
   const [scopeId, setScopeId] = useState("");
@@ -21,9 +20,7 @@ export default function ReportyClient() {
   const [rooms, setRooms] = useState<{ id: number; name: string; code: string }[]>([]);
 
   const load = () => {
-    const q = new URLSearchParams({ scope });
-    if (scopeId) q.set("scope_id", scopeId);
-    fetch(`/api/equipment/reports/summary?${q}`)
+    fetch(reportSummaryUrl(scope, scopeId))
       .then((r) => r.json())
       .then(setSummary);
   };
@@ -42,121 +39,67 @@ export default function ReportyClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, scopeId]);
 
-  const csvUrl = () => {
-    const q = new URLSearchParams({ scope, format: "csv" });
-    if (scopeId) q.set("scope_id", scopeId);
-    return `/api/equipment/reports/summary?${q}`;
-  };
-
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Reporty a sestavy</h1>
-          <p className="text-gray-600">Hodnoty majetku dle rozsahu</p>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="m-0 text-[28px] leading-9 font-extrabold text-[var(--mj-ink)]">Reporty a sestavy</h1>
+          <p className="m-0 text-[15px] leading-[22px] text-[var(--mj-ink-muted)]">Hodnoty majetku dle rozsahu</p>
         </div>
-        <Link href="/equipment" className="rounded-lg border px-3 py-2 text-sm">
-          Zpět
-        </Link>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <div className="w-44">
-          <Select
-            aria-label="Rozsah"
-            value={scope}
-            onChange={(value) => {
-              setScope(value);
-              setScopeId("");
-            }}
-            options={[
-              { value: "all", label: "Kompletní" },
-              { value: "category", label: "Skupina" },
-              { value: "room", label: "Místnost" },
-            ]}
-          />
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Rozsah" htmlFor="report-scope" className="w-44">
+            <Select
+              id="report-scope"
+              aria-label="Rozsah"
+              value={scope}
+              onChange={(value) => {
+                setScope(value);
+                setScopeId("");
+              }}
+              options={[
+                { value: "all", label: "Kompletní" },
+                { value: "category", label: "Skupina" },
+                { value: "room", label: "Místnost" },
+              ]}
+            />
+          </Field>
+          {scope === "category" ? (
+            <Field label="Skupina" htmlFor="report-scope-category" className="w-60">
+              <Select
+                id="report-scope-category"
+                aria-label="Skupina"
+                value={scopeId}
+                onChange={setScopeId}
+                allLabel="—"
+                options={cats.map((c) => ({ value: String(c.id), label: c.name }))}
+              />
+            </Field>
+          ) : null}
+          {scope === "room" ? (
+            <Field label="Místnost" htmlFor="report-scope-room" className="w-60">
+              <Select
+                id="report-scope-room"
+                aria-label="Místnost"
+                value={scopeId}
+                onChange={setScopeId}
+                allLabel="—"
+                options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
+              />
+            </Field>
+          ) : null}
+          {/* Stahování z API route: obyčejný odkaz jako dřív (ne next/link). */}
+          <a href={reportCsvUrl(scope, scopeId)} className={buttonClasses({ variant: "secondary" })}>
+            <Download className="h-4 w-4" aria-hidden />
+            Export CSV
+          </a>
+          <ButtonLink href="/equipment">Zpět</ButtonLink>
         </div>
-        {scope === "category" ? (
-          <div className="w-60">
-            <Select
-              aria-label="Skupina"
-              value={scopeId}
-              onChange={setScopeId}
-              allLabel="—"
-              options={cats.map((c) => ({ value: String(c.id), label: c.name }))}
-            />
-          </div>
-        ) : null}
-        {scope === "room" ? (
-          <div className="w-60">
-            <Select
-              aria-label="Místnost"
-              value={scopeId}
-              onChange={setScopeId}
-              allLabel="—"
-              options={rooms.map((r) => ({ value: String(r.id), label: `${r.code} – ${r.name}` }))}
-            />
-          </div>
-        ) : null}
-        <a href={csvUrl()} className="rounded-lg bg-red-600 px-4 py-2 text-white">
-          Export CSV
-        </a>
       </div>
 
       {summary ? (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border bg-white p-4">
-              <p className="text-sm text-gray-500">Položek</p>
-              <p className="text-2xl font-bold">{summary.count}</p>
-            </div>
-            <div className="rounded-xl border bg-white p-4">
-              <p className="text-sm text-gray-500">Celková hodnota</p>
-              <p className="text-2xl font-bold">
-                {new Intl.NumberFormat("cs-CZ").format(summary.totalValue)} Kč
-              </p>
-            </div>
-            <div className="rounded-xl border bg-white p-4">
-              <p className="text-sm text-gray-500">Záruka do 30 dní</p>
-              <p className="text-2xl font-bold">{summary.warrantySoon}</p>
-            </div>
-            <div className="rounded-xl border bg-white p-4">
-              <p className="text-sm text-gray-500">Bez místnosti</p>
-              <p className="text-2xl font-bold">{summary.withoutRoom}</p>
-            </div>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-xl border bg-white p-4">
-              <h2 className="mb-2 font-semibold">Podle skupiny</h2>
-              <ul className="text-sm space-y-1">
-                {Object.entries(summary.byCategory).map(([k, v]) => (
-                  <li key={k} className="flex justify-between">
-                    <span>{k}</span>
-                    <span>
-                      {v.count} ks / {new Intl.NumberFormat("cs-CZ").format(v.value)} Kč
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl border bg-white p-4">
-              <h2 className="mb-2 font-semibold">Podle místnosti</h2>
-              <ul className="text-sm space-y-1 max-h-64 overflow-auto">
-                {Object.entries(summary.byRoom).map(([k, v]) => (
-                  <li key={k} className="flex justify-between gap-2">
-                    <span className="truncate">{k}</span>
-                    <span className="shrink-0">
-                      {v.count} / {new Intl.NumberFormat("cs-CZ").format(v.value)} Kč
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </>
+        <ReportSummaryView summary={summary} />
       ) : (
-        <p className="text-gray-500">Načítání…</p>
+        <p className="m-0 text-[14px] leading-5 text-[var(--mj-ink-muted)]">Načítání…</p>
       )}
     </div>
   );
