@@ -45,7 +45,10 @@ export async function buildEshopOrderConfirmationPdf(
   const pageH = page.getHeight();
   let y = pageH - margin;
 
-  const draw = (text: string, opts: { size?: number; bold?: boolean; x?: number }) => {
+  const draw = (
+    text: string,
+    opts: { size?: number; bold?: boolean; x?: number } = {}
+  ) => {
     const size = opts.size ?? 10;
     page.drawText(text, {
       x: opts.x ?? margin,
