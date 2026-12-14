@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 
 import AccessSettingsClient from "./access/AccessSettingsClient";
 import CategoriesSettingsClient from "./categories/CategoriesSettingsClient";
+import LabelsSettingsClient from "./labels/LabelsSettingsClient";
 import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -120,5 +121,29 @@ describe("Skupiny majetku", () => {
     expect(primaries(out)).toEqual([add]);
     expect(buttonWithText(out, "Zrušit")).toBeUndefined();
     expect(textOf(out)).toContain("Název Kód Zodpovědný Položek Štítky Stav Akce Zatím žádné skupiny. Přidejte první výše.");
+  });
+});
+
+describe("Štítky / mřížka A4", () => {
+  it("hlavička, načítání, pole s popisky, rozměry zakázané bez vlastních rozměrů, Uložit jako jediná červená akce", () => {
+    const out = html(<LabelsSettingsClient />);
+    expectSettingsHeader(out, "Štítky / mřížka A4", "Štítky / mřížka A4");
+    expect(out).toContain("Rozložení QR štítků na arch A4 — jeden formát pro majetek i místnosti");
+    expect(textOf(out)).toContain("Načítání…");
+    expect(out).toMatch(/<label[^>]*for="labels-template"[^>]*>Výchozí šablona<\/label>/);
+    expect(out).toMatch(/<label[^>]*for="labels-owner-text"[^>]*>Text vlastníka na štítku<\/label>/);
+    expect(textOf(out)).toContain("Prázdné pole = štítek bez řádku vlastníka.");
+    expect(textOf(out)).toContain("Použít vlastní rozměry (mm) místo vestavěné šablony");
+    const numbers = tags(out, "input").filter((t) => attr(t, "type") === "number");
+    expect(numbers).toHaveLength(8);
+    expect(numbers.every((t) => /\sdisabled=""/.test(t))).toBe(true);
+    for (const label of ["Sloupce", "Řádky", "Šířka štítku (mm)", "Výška štítku (mm)", "Horní okraj (mm)", "Levý okraj (mm)", "Mezera sloupců (mm)", "Mezera řádků (mm)"]) {
+      expect(out).toContain(`>${label}</label>`);
+    }
+    expect(primaries(out)).toEqual([buttonWithText(out, "Uložit")]);
+    expect(buttonWithText(out, "Obnovit ze šablony")).toBeDefined();
+    expect(attr(linkWithText(out, "Zpět na místnosti") ?? "", "href")).toBe("/equipment/rooms");
+    expect(out).toMatch(/<h2[^>]*>Náhled A4<\/h2>/);
+    expect(out).toContain("bg-[var(--mj-paper)]");
   });
 });

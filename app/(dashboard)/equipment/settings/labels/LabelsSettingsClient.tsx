@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
   A4_HEIGHT_MM,
   A4_WIDTH_MM,
@@ -14,7 +13,20 @@ import {
   type EquipmentLabelTemplateKey,
 } from "@/lib/equipment/label-layout";
 import { DEFAULT_LABEL_OWNER_TEXT, LABEL_OWNER_TEXT_MAX } from "@/lib/equipment/label-text";
+import { cn } from "@/lib/utils";
+import { CHOICE } from "../../_components/FormLayout";
+import { Alert } from "../../_components/ui/Alert";
+import { Button, ButtonLink } from "../../_components/ui/Button";
+import { Card } from "../../_components/ui/Card";
+import { Field, Input } from "../../_components/ui/Field";
 import { Select } from "../../_components/ui/Select";
+import { INLINE_ERROR, MUTED_TEXT, SettingsPageHeader } from "../_components/SettingsShell";
+
+/*
+ * Vzhled (Task 15, artboard Nastaveni): nastavení v kartě (pole sady s popisky jako dřív), náhled A4 v druhé kartě.
+ * Arch v náhledu je papír `--mj-paper` (bílý i v tmavém režimu), štítky obrysem, bezpečný okraj čárkovaně.
+ * Jediná červená akce je Uložit. Chyba rozměrů zůstává jako `role="alert"` u polí.
+ */
 
 type TemplateOpt = {
   key: EquipmentLabelTemplateKey;
@@ -58,19 +70,19 @@ function GridPreview({ spec }: { spec: EquipmentLabelGridSpec }) {
 
   return (
     <div
-      className="relative mx-auto border border-gray-300 bg-white shadow-sm"
+      className="relative mx-auto border border-[color:var(--mj-line-strong)] bg-[var(--mj-paper)] [color-scheme:light]"
       style={{ width: pageW, height: pageH }}
       aria-hidden
     >
       {cells.map((c, i) => (
         <div
           key={i}
-          className="absolute border border-red-300 bg-red-50/60"
+          className="absolute border border-[color:var(--mj-ink-muted)]"
           style={{ left: c.left, top: c.top, width: c.w, height: c.h }}
         />
       ))}
       <div
-        className="pointer-events-none absolute border border-dashed border-gray-400"
+        className="pointer-events-none absolute border border-dashed border-[color:var(--mj-ink-muted)]"
         style={{
           left: PAPER_SAFE_MARGIN_MM * scale,
           top: PAPER_SAFE_MARGIN_MM * scale,
@@ -172,142 +184,120 @@ export default function LabelsSettingsClient() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Štítky / mřížka A4</h1>
-          <p className="mt-1 text-gray-600">
-            Rozložení QR štítků na arch A4 — jeden formát pro majetek i místnosti
-          </p>
-        </div>
-        <Link href="/equipment/settings" className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50">
-          Zpět
-        </Link>
-      </div>
+    <>
+      <SettingsPageHeader
+        crumb="Štítky / mřížka A4"
+        title="Štítky / mřížka A4"
+        subtitle="Rozložení QR štítků na arch A4 — jeden formát pro majetek i místnosti"
+        actions={<ButtonLink href="/equipment/settings">Zpět</ButtonLink>}
+      />
 
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {okMsg ? <p className="text-sm text-green-700">{okMsg}</p> : null}
-      {loading ? <p className="text-sm text-gray-500">Načítání…</p> : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      {okMsg ? <Alert tone="success">{okMsg}</Alert> : null}
+      {loading ? <p className={MUTED_TEXT}>Načítání…</p> : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-4 rounded-xl border bg-white p-4 shadow-sm">
-          <div>
-            <label htmlFor="labels-template" className="mb-1 block text-sm font-medium text-gray-700">
-              Výchozí šablona
+        <Card>
+          <div className="flex flex-col gap-4">
+            <Field htmlFor="labels-template" label="Výchozí šablona">
+              <Select
+                id="labels-template"
+                value={templateKey}
+                onChange={(value) => {
+                  const key = value as EquipmentLabelTemplateKey;
+                  setTemplateKey(key);
+                  if (!useCustom) applyTemplateToCustom(key);
+                }}
+                options={templates.map((t) => ({ value: t.key, label: `${t.label} · ${t.labelsPerPage}/stránku` }))}
+              />
+            </Field>
+
+            <Field htmlFor="labels-owner-text" label="Text vlastníka na štítku" hint="Prázdné pole = štítek bez řádku vlastníka.">
+              <Input
+                type="text"
+                maxLength={LABEL_OWNER_TEXT_MAX}
+                value={ownerText}
+                onChange={(e) => setOwnerText(e.target.value)}
+              />
+            </Field>
+
+            <label className="flex min-h-9 items-center gap-2 text-[14px] leading-5 text-[var(--mj-ink)]">
+              <input
+                type="checkbox"
+                className={CHOICE}
+                checked={useCustom}
+                onChange={(e) => {
+                  setUseCustom(e.target.checked);
+                  if (e.target.checked) applyTemplateToCustom(templateKey);
+                }}
+              />
+              Použít vlastní rozměry (mm) místo vestavěné šablony
             </label>
-            <Select
-              id="labels-template"
-              value={templateKey}
-              onChange={(value) => {
-                const key = value as EquipmentLabelTemplateKey;
-                setTemplateKey(key);
-                if (!useCustom) applyTemplateToCustom(key);
-              }}
-              options={templates.map((t) => ({ value: t.key, label: `${t.label} · ${t.labelsPerPage}/stránku` }))}
-            />
-          </div>
 
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-gray-700">Text vlastníka na štítku</span>
-            <input
-              type="text"
-              maxLength={LABEL_OWNER_TEXT_MAX}
-              className="w-full rounded-lg border px-3 py-2"
-              value={ownerText}
-              onChange={(e) => setOwnerText(e.target.value)}
-            />
-            <span className="mt-1 block text-gray-500">Prázdné pole = štítek bez řádku vlastníka.</span>
-          </label>
+            <div className={cn("grid gap-3 sm:grid-cols-2", !useCustom && "opacity-50")}>
+              {(
+                [
+                  ["cols", "Sloupce"],
+                  ["rows", "Řádky"],
+                  ["labelWidthMm", "Šířka štítku (mm)"],
+                  ["labelHeightMm", "Výška štítku (mm)"],
+                  ["marginTopMm", "Horní okraj (mm)"],
+                  ["marginLeftMm", "Levý okraj (mm)"],
+                  ["colGapMm", "Mezera sloupců (mm)"],
+                  ["rowGapMm", "Mezera řádků (mm)"],
+                ] as const
+              ).map(([key, label]) => (
+                <Field key={key} htmlFor={`labels-${key}`} label={label}>
+                  <Input
+                    type="number"
+                    step={key === "cols" || key === "rows" ? 1 : 0.5}
+                    disabled={!useCustom}
+                    className="tabular-nums"
+                    value={spec[key]}
+                    onChange={(e) => setNum(key, e.target.value)}
+                  />
+                </Field>
+              ))}
+            </div>
 
-          <label className="flex items-center gap-2 text-sm text-gray-800">
-            <input
-              type="checkbox"
-              checked={useCustom}
-              onChange={(e) => {
-                setUseCustom(e.target.checked);
-                if (e.target.checked) applyTemplateToCustom(templateKey);
-              }}
-            />
-            Použít vlastní rozměry (mm) místo vestavěné šablony
-          </label>
-
-          <div className={`grid gap-3 sm:grid-cols-2 ${useCustom ? "" : "opacity-50"}`}>
-            {(
-              [
-                ["cols", "Sloupce"],
-                ["rows", "Řádky"],
-                ["labelWidthMm", "Šířka štítku (mm)"],
-                ["labelHeightMm", "Výška štítku (mm)"],
-                ["marginTopMm", "Horní okraj (mm)"],
-                ["marginLeftMm", "Levý okraj (mm)"],
-                ["colGapMm", "Mezera sloupců (mm)"],
-                ["rowGapMm", "Mezera řádků (mm)"],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key} className="block text-sm">
-                <span className="mb-1 block text-gray-600">{label}</span>
-                <input
-                  type="number"
-                  step={key === "cols" || key === "rows" ? 1 : 0.5}
-                  disabled={!useCustom}
-                  className="w-full rounded-lg border px-3 py-2"
-                  value={spec[key]}
-                  onChange={(e) => setNum(key, e.target.value)}
-                />
-              </label>
-            ))}
-          </div>
-
-          {fitError ? (
-            <p role="alert" className="text-sm font-medium text-destructive">
-              {fitError}
+            {fitError ? (
+              <p role="alert" className={INLINE_ERROR}>
+                {fitError}
+              </p>
+            ) : null}
+            <p className={MUTED_TEXT}>
+              Obsah štítku drží odstup {PAPER_SAFE_MARGIN_MM} mm od okraje papíru (čárkovaně v náhledu), aby ho tiskárna
+              neořízla.
             </p>
-          ) : null}
-          <p className="text-sm text-gray-600">
-            Obsah štítku drží odstup {PAPER_SAFE_MARGIN_MM} mm od okraje papíru (čárkovaně v náhledu), aby ho tiskárna
-            neořízla.
-          </p>
-          <p className="text-sm text-gray-600">
-            Na stránku: <strong>{labelsPerPage(previewSpec)}</strong> štítků (
-            {previewSpec.cols}×{previewSpec.rows}, {previewSpec.labelWidthMm}×
-            {previewSpec.labelHeightMm} mm)
-          </p>
+            <p className={cn(MUTED_TEXT, "tabular-nums")}>
+              Na stránku: <strong className="text-[var(--mj-ink)]">{labelsPerPage(previewSpec)}</strong> štítků (
+              {previewSpec.cols}×{previewSpec.rows}, {previewSpec.labelWidthMm}×
+              {previewSpec.labelHeightMm} mm)
+            </p>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={saving || Boolean(fitError)}
-              onClick={() => void save()}
-              className="rounded-lg bg-red-600 px-4 py-2 text-white disabled:opacity-50"
-            >
-              {saving ? "Ukládám…" : "Uložit"}
-            </button>
-            <button
-              type="button"
-              className="rounded-lg border px-4 py-2 text-sm"
-              onClick={() => {
-                setUseCustom(false);
-                applyTemplateToCustom(templateKey);
-              }}
-            >
-              Obnovit ze šablony
-            </button>
-            <Link
-              href="/equipment/rooms"
-              className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
-            >
-              Zpět na místnosti
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" disabled={saving || Boolean(fitError)} onClick={() => void save()}>
+                {saving ? "Ukládám…" : "Uložit"}
+              </Button>
+              <Button
+                onClick={() => {
+                  setUseCustom(false);
+                  applyTemplateToCustom(templateKey);
+                }}
+              >
+                Obnovit ze šablony
+              </Button>
+              <ButtonLink href="/equipment/rooms">Zpět na místnosti</ButtonLink>
+            </div>
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border bg-gray-50 p-4 shadow-sm">
-          <h2 className="mb-3 text-sm font-semibold text-gray-800">Náhled A4</h2>
+        <Card title="Náhled A4" className="bg-[var(--mj-surface-sunken)]">
           <div className="overflow-auto">
             <GridPreview spec={previewSpec} />
           </div>
-        </div>
+        </Card>
       </div>
-    </div>
+    </>
   );
 }
