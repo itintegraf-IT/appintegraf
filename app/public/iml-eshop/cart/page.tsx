@@ -7,8 +7,11 @@ import {
   cartTotal,
   clearCart,
   formatMoneyCz,
+  formatPriceInput,
   lineSubtotal,
+  parsePriceInput,
   readCart,
+  sanitizePriceDraft,
   writeCart,
 } from "../_lib/cart";
 
@@ -34,6 +37,10 @@ export default function ImlEshopCartPage() {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Draft ceny při psaní (product_id → text), aby šlo zadat ,14. */
+  const [priceDraftById, setPriceDraftById] = useState<Record<number, string>>(
+    {}
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +53,13 @@ export default function ImlEshopCartPage() {
       const meData = await meRes.json();
       if (cancelled) return;
       setMe(meData.user);
-      setItems(readCart(meData.user.id));
+      const cart = readCart(meData.user.id);
+      setItems(cart);
+      setPriceDraftById(
+        Object.fromEntries(
+          cart.map((it) => [it.product_id, formatPriceInput(it.unit_price)])
+        )
+      );
       if (addrRes.ok) {
         const addrData = await addrRes.json();
         const list: Address[] = addrData.addresses || [];
@@ -79,20 +92,21 @@ export default function ImlEshopCartPage() {
     persist(next);
   }
 
-  function updatePrice(productId: number, raw: string) {
+  function updatePriceDraft(productId: number, raw: string) {
+    setPriceDraftById((prev) => ({
+      ...prev,
+      [productId]: sanitizePriceDraft(raw),
+    }));
+  }
+
+  function commitPrice(productId: number) {
     if (!me) return;
-    const trimmed = raw.trim().replace(",", ".");
-    let unit_price: number | null = null;
-    if (trimmed !== "") {
-      const n = Number(trimmed);
-      if (Number.isFinite(n) && n > 0) {
-        unit_price = Math.round(n * 100) / 100;
-      } else if (trimmed === "" || trimmed === ".") {
-        unit_price = null;
-      } else {
-        return;
-      }
-    }
+    const draft = priceDraftById[productId] ?? "";
+    const unit_price = parsePriceInput(draft);
+    setPriceDraftById((prev) => ({
+      ...prev,
+      [productId]: unit_price != null ? formatPriceInput(unit_price) : "",
+    }));
     const next = items.map((it) =>
       it.product_id === productId ? { ...it, unit_price } : it
     );
@@ -107,13 +121,6 @@ export default function ImlEshopCartPage() {
     }
     if (!shippingId) {
       setError("Vyberte doručovací adresu");
-      return;
-    }
-    const missingPrice = items.find(
-      (it) => it.unit_price == null || !(it.unit_price > 0)
-    );
-    if (missingPrice) {
-      setError("Vyplňte smluvní cenu (Kč/ks) u všech položek.");
       return;
     }
     setBusy(true);
@@ -148,7 +155,8 @@ export default function ImlEshopCartPage() {
     <div className="mx-auto max-w-4xl">
       <h1 className="text-2xl font-extrabold text-[#303d48]">Košík</h1>
       <p className="mt-1 text-sm text-gray-500">
-        Uveďte smluvní cenu za kus (Kč). Součet se uloží do objednávky.
+        Smluvní cena za kus (Kč) je volitelná — pokud ji vyplníte, uloží se do
+        objednávky včetně součtů.
       </p>
 
       {items.length === 0 ? (
@@ -189,15 +197,20 @@ export default function ImlEshopCartPage() {
                     </td>
                     <td className="px-4 py-3">
                       <input
-                        type="number"
-                        min={0.01}
-                        step="0.01"
+                        type="text"
                         inputMode="decimal"
-                        value={it.unit_price ?? ""}
-                        onChange={(e) => updatePrice(it.product_id, e.target.value)}
+                        value={
+                          priceDraftById[it.product_id] ??
+                          formatPriceInput(it.unit_price)
+                        }
+                        onChange={(e) =>
+                          updatePriceDraft(it.product_id, e.target.value)
+                        }
+                        onBlur={() => commitPrice(it.product_id)}
                         placeholder="0,00"
                         className="w-32 rounded-md border border-gray-300 px-2 py-1.5 sm:w-36"
                         aria-label="Cena za kus"
+                        title="Např. 0,00 nebo ,00"
                       />
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-[#303d48]">

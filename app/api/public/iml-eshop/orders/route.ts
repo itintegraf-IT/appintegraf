@@ -3,6 +3,11 @@ import { prisma } from "@/lib/db";
 import { createPortalOrder } from "@/lib/iml/portal-create-order";
 import { requirePortalSession } from "@/lib/iml/portal-auth";
 import { notifyImlEshopOrderCreated } from "@/lib/iml/portal-order-notify";
+import { notifyPortalOrderConfirmation } from "@/lib/iml/portal-order-confirmation";
+import {
+  eshopPageWindow,
+  parseEshopApiPerPage,
+} from "@/lib/iml/eshop-pagination";
 
 export const runtime = "nodejs";
 
@@ -12,16 +17,23 @@ function moneyNumber(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const authz = await requirePortalSession();
   if (!authz.ok) {
     return NextResponse.json({ error: authz.error }, { status: authz.status });
   }
 
+  const where = { customer_id: authz.session.customerId };
+  const per = parseEshopApiPerPage(req.nextUrl.searchParams.get("per_page"));
+  const pageRaw = parseInt(req.nextUrl.searchParams.get("page") || "1", 10);
+  const total = await prisma.iml_orders.count({ where });
+  const win = eshopPageWindow(total, per, pageRaw);
+
   const orders = await prisma.iml_orders.findMany({
-    where: { customer_id: authz.session.customerId },
+    where,
     orderBy: [{ order_date: "desc" }, { id: "desc" }],
-    take: 100,
+    skip: win.skip,
+    take: win.take,
     select: {
       id: true,
       order_number: true,
@@ -73,6 +85,12 @@ export async function GET() {
         product: it.iml_products,
       })),
     })),
+    total,
+    page: win.page,
+    page_count: win.pageCount,
+    per_page: win.perPage,
+    page_size: orders.length,
+    skip: win.skip,
   });
 }
 
@@ -92,7 +110,10 @@ export async function POST(req: NextRequest) {
     ? body.items.map((it) => ({
         product_id: Number(it.product_id),
         quantity: Number(it.quantity),
-        unit_price: Number(it.unit_price),
+        unit_price:
+          it.unit_price == null || Number.isNaN(Number(it.unit_price))
+            ? null
+            : Number(it.unit_price),
       }))
     : [];
 
@@ -116,6 +137,7 @@ export async function POST(req: NextRequest) {
   }
 
   void notifyImlEshopOrderCreated(result.id);
+  void notifyPortalOrderConfirmation(result.id);
 
   return NextResponse.json({
     success: true,

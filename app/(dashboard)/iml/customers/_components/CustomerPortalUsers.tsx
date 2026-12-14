@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Copy, KeyRound, Mail, Plus, Power, RefreshCw } from "lucide-react";
+import { Copy, KeyRound, Mail, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
 
 /** Shodné s lib/iml/portal-auth.ts (client-safe, bez server importů). */
 const TTL_HOURS_DEFAULT = 48;
@@ -72,6 +72,7 @@ export default function CustomerPortalUsers({
   } | null>(null);
   const [resetDialog, setResetDialog] = useState<PortalUser | null>(null);
   const [resetHours, setResetHours] = useState(TTL_HOURS_DEFAULT);
+  const [deleteDialog, setDeleteDialog] = useState<PortalUser | null>(null);
   const [copied, setCopied] = useState(false);
   const [emailSending, setEmailSending] = useState(false);
   const [emailSentMsg, setEmailSentMsg] = useState<string | null>(null);
@@ -185,6 +186,27 @@ export default function CustomerPortalUsers({
         setError(data.error || "Změna stavu selhala");
         return;
       }
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!canWrite || !deleteDialog) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/iml/customers/${customerId}/portal-users/${deleteDialog.id}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Smazání selhalo");
+        return;
+      }
+      setDeleteDialog(null);
       await load();
     } finally {
       setBusy(false);
@@ -369,6 +391,16 @@ export default function CustomerPortalUsers({
                           <Power className="h-3.5 w-3.5" />
                           {u.is_active ? "Deaktivovat" : "Aktivovat"}
                         </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setDeleteDialog(u)}
+                          className="inline-flex items-center gap-1 rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
+                          title="Smazat účet"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Smazat
+                        </button>
                       </div>
                     </td>
                   ) : null}
@@ -387,6 +419,35 @@ export default function CustomerPortalUsers({
         <RefreshCw className="h-3.5 w-3.5" />
         Obnovit
       </button>
+
+      {deleteDialog ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+            <h3 className="text-lg font-semibold text-gray-900">Smazat e-shop účet</h3>
+            <p className="mt-1 text-sm text-gray-600">
+              Účet <strong>{deleteDialog.email}</strong> se trvale smaže. Objednávky
+              zůstanou. E-mail bude možné použít znovu pro nový účet.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteDialog(null)}
+                className="rounded-md border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50"
+              >
+                Zrušit
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void confirmDelete()}
+                className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                Smazat
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {resetDialog ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

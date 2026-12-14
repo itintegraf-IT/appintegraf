@@ -11,11 +11,51 @@ export function cartStorageKey(portalUserId: number): string {
   return `iml-eshop-cart:${portalUserId}`;
 }
 
-function parseUnitPrice(raw: unknown): number | null {
-  if (raw == null || raw === "") return null;
-  const n = typeof raw === "number" ? raw : Number(String(raw).replace(",", "."));
+/**
+ * Sanitizace zápisu ceny: povolí číslice a jednu čárku/tečku,
+ * `,14` / `.14` doplní na `0,14` / `0.14`.
+ */
+export function sanitizePriceDraft(raw: string): string {
+  let s = raw.replace(/\s/g, "").replace(/[^\d.,]/g, "");
+  if (!s) return "";
+  const comma = s.indexOf(",");
+  const dot = s.indexOf(".");
+  let sepIdx = -1;
+  if (comma >= 0 && dot >= 0) {
+    // nechat první oddělovač, ostatní vyhodit
+    sepIdx = Math.min(comma, dot);
+    const sep = s[sepIdx];
+    const rest = s.slice(sepIdx + 1).replace(/[.,]/g, "");
+    s = s.slice(0, sepIdx) + sep + rest;
+  } else if (comma >= 0) sepIdx = comma;
+  else if (dot >= 0) sepIdx = dot;
+
+  if (s.startsWith(",") || s.startsWith(".")) s = "0" + s;
+  return s;
+}
+
+/** Draft → číslo (haléře, max 2 des. místa). 0 / neplatné → null. */
+export function parsePriceInput(raw: string): number | null {
+  const s = sanitizePriceDraft(raw).replace(",", ".");
+  if (!s || s === "." || s === "0.") return null;
+  const n = Number(s);
   if (!Number.isFinite(n) || n <= 0) return null;
   return Math.round(n * 100) / 100;
+}
+
+/** Číslo → zobrazení v poli s českou čárkou (0.14 → "0,14"). */
+export function formatPriceInput(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return "";
+  return String(n).replace(".", ",");
+}
+
+function parseUnitPrice(raw: unknown): number | null {
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    return Math.round(raw * 100) / 100;
+  }
+  return parsePriceInput(String(raw));
 }
 
 export function readCart(portalUserId: number): CartItem[] {

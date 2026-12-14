@@ -3,6 +3,10 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { resolveCatalogCustomerId } from "@/lib/iml-customer-catalog";
 import { requirePortalSession } from "@/lib/iml/portal-auth";
+import {
+  eshopPageWindow,
+  parseEshopApiPerPage,
+} from "@/lib/iml/eshop-pagination";
 
 export const runtime = "nodejs";
 
@@ -14,6 +18,8 @@ export async function GET(req: NextRequest) {
 
   const catalogCustomerId = await resolveCatalogCustomerId(authz.session.customerId);
   const q = req.nextUrl.searchParams.get("q")?.trim() || "";
+  const per = parseEshopApiPerPage(req.nextUrl.searchParams.get("per_page"));
+  const pageRaw = parseInt(req.nextUrl.searchParams.get("page") || "1", 10);
 
   const where: Prisma.iml_productsWhereInput = {
     customer_id: catalogCustomerId,
@@ -30,10 +36,14 @@ export async function GET(req: NextRequest) {
     ];
   }
 
+  const total = await prisma.iml_products.count({ where });
+  const win = eshopPageWindow(total, per, pageRaw);
+
   const products = await prisma.iml_products.findMany({
     where,
     orderBy: [{ ig_code: "asc" }, { id: "asc" }],
-    take: 500,
+    skip: win.skip,
+    take: win.take,
     select: {
       id: true,
       ig_code: true,
@@ -67,5 +77,11 @@ export async function GET(req: NextRequest) {
         ? `/api/public/iml-eshop/products/${p.id}/image`
         : null,
     })),
+    total,
+    page: win.page,
+    page_count: win.pageCount,
+    per_page: win.perPage,
+    page_size: products.length,
+    skip: win.skip,
   });
 }
