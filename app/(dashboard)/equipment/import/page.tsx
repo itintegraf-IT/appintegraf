@@ -1,8 +1,19 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import Link from "next/link";
 import { ArrowLeft, FileSpreadsheet, Upload } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Alert } from "../_components/ui/Alert";
+import { Button, ButtonLink } from "../_components/ui/Button";
+import { Card } from "../_components/ui/Card";
+import { Table, TBody, TD, TH, THead, TR } from "../_components/ui/Table";
+import { SettingsPageHeader } from "../settings/_components/SettingsShell";
+
+/*
+ * Vzhled (Task 15, artboard Nastaveni): stránka je v menu nastavení (obal v `layout.tsx`), Zpět vede jako dřív
+ * na přehled majetku. Jediná červená akce je Importovat nezařazený majetek, po dokončení importu odkaz
+ * Zobrazit nezařazený majetek (tlačítko importu je pak zakázané).
+ */
 
 type Preview = {
   stats: {
@@ -100,50 +111,36 @@ export default function EquipmentImportClient() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Import majetku z Excelu</h1>
-          <p className="mt-1 text-gray-600">
-            Záložky majetek, kategorie a místnosti. Položky vzniknou jako nezařazené (bez místnosti),
-            původní umístění se uloží jako nápověda pro inventuru.
-          </p>
-        </div>
-        <Link
-          href="/equipment"
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Zpět
-        </Link>
-      </div>
+    <>
+      <SettingsPageHeader
+        crumb="Import z Excelu"
+        title="Import majetku z Excelu"
+        subtitle="Záložky majetek, kategorie a místnosti. Položky vzniknou jako nezařazené (bez místnosti), původní umístění se uloží jako nápověda pro inventuru."
+        actions={
+          <ButtonLink href="/equipment">
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            Zpět
+          </ButtonLink>
+        }
+      />
 
-      {error ? <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div> : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
 
       {result ? (
-        <div className="rounded-lg bg-green-50 p-4 text-sm text-green-900">
-          <p className="font-medium">Import dokončen.</p>
-          <ul className="mt-2 list-inside list-disc">
+        <Alert tone="success" title="Import dokončen.">
+          <ul className="m-0 mt-2 list-inside list-disc p-0 tabular-nums">
             <li>Skupiny: {result.categoriesCreated}</li>
             <li>Místnosti: {result.roomsCreated}</li>
             <li>Položky (nezařazené): {result.itemsCreated}</li>
             <li>Přeskočeno (už existuje): {result.itemsSkipped}</li>
           </ul>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link
-              href="/equipment?scope=all&unassigned=1"
-              className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700"
-            >
+            <ButtonLink href="/equipment?scope=all&unassigned=1" variant="primary">
               Zobrazit nezařazený majetek
-            </Link>
-            <Link
-              href="/equipment?scope=all"
-              className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-700 hover:bg-gray-50"
-            >
-              Celý seznam
-            </Link>
+            </ButtonLink>
+            <ButtonLink href="/equipment?scope=all">Celý seznam</ButtonLink>
           </div>
-        </div>
+        </Alert>
       ) : null}
 
       <div
@@ -157,15 +154,16 @@ export default function EquipmentImportClient() {
           setDragOver(true);
         }}
         onDragLeave={() => setDragOver(false)}
-        className={`rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
-          dragOver ? "border-red-400 bg-red-50" : "border-gray-300 bg-gray-50 hover:border-gray-400"
-        }`}
+        className={cn(
+          "rounded-[var(--mj-radius-lg)] border-2 border-dashed p-8 text-center text-[var(--mj-ink)] transition-colors duration-[120ms] motion-reduce:transition-none",
+          dragOver
+            ? "border-[color:var(--mj-ink)] bg-[var(--mj-surface-sunken)]"
+            : "border-[color:var(--mj-line-strong)] bg-[var(--mj-surface-raised)] hover:border-[color:var(--mj-ink-muted)]",
+        )}
       >
-        <FileSpreadsheet className="mx-auto mb-2 h-10 w-10 text-gray-500" />
-        <p className="mb-2 text-sm font-medium text-gray-700">
-          Přetáhněte soubor sem nebo klikněte pro výběr
-        </p>
-        <p className="mb-4 text-xs text-gray-500">Excel .xlsx / .xls (vzor: Podklady pro inventuru majetku)</p>
+        <FileSpreadsheet className="mx-auto mb-2 h-10 w-10 text-[var(--mj-ink-muted)]" aria-hidden />
+        <p className="m-0 mb-2 text-[14px] leading-5 font-bold">Přetáhněte soubor sem nebo klikněte pro výběr</p>
+        <p className="m-0 mb-4 text-[12px] leading-4 text-[var(--mj-ink-muted)]">Excel .xlsx / .xls (vzor: Podklady pro inventuru majetku)</p>
         <input
           ref={fileInputRef}
           type="file"
@@ -173,42 +171,31 @@ export default function EquipmentImportClient() {
           className="hidden"
           onChange={(e) => onFile(e.target.files?.[0])}
         />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          Vybrat soubor
-        </button>
+        <Button onClick={() => fileInputRef.current?.click()}>Vybrat soubor</Button>
         {file ? (
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="m-0 mt-2 text-[14px] leading-5 [overflow-wrap:anywhere]">
             <strong>{file.name}</strong>
           </p>
         ) : null}
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={!file || loading != null}
-          onClick={() => send("/api/equipment/import/preview", "preview")}
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
-        >
+        <Button disabled={!file || loading != null} onClick={() => send("/api/equipment/import/preview", "preview")}>
           {loading === "preview" ? "Načítám náhled…" : "Náhled"}
-        </button>
-        <button
-          type="button"
+        </Button>
+        {/* Po dokončení importu je tlačítko zakázané a červená patří odkazu Zobrazit nezařazený majetek. */}
+        <Button
+          variant={result ? "secondary" : "primary"}
           disabled={!file || !preview || preview.blocked || loading != null || !!result}
           onClick={() => send("/api/equipment/import", "commit")}
-          className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
         >
-          <Upload className="h-4 w-4" />
+          <Upload className="h-4 w-4" aria-hidden />
           {loading === "commit" ? "Importuji…" : "Importovat nezařazený majetek"}
-        </button>
+        </Button>
       </div>
 
       {preview ? (
-        <div className="space-y-4">
+        <div className="flex flex-col gap-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <Stat
               label="Položky k založení"
@@ -235,49 +222,45 @@ export default function EquipmentImportClient() {
           ) : null}
 
           {preview.categoriesToCreate.length > 0 ? (
-            <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-              <h2 className="mb-2 font-semibold text-gray-900">Nové skupiny</h2>
-              <ul className="text-sm text-gray-700">
+            <Card title="Nové skupiny">
+              <ul className="m-0 list-none p-0 text-[14px] leading-5">
                 {preview.categoriesToCreate.map((c) => (
                   <li key={c.code}>
-                    {c.name} <span className="font-mono text-xs text-gray-500">({c.code})</span>
+                    {c.name} <span className="font-mono text-[12px] text-[var(--mj-ink-muted)]">({c.code})</span>
                     {c.responsibleLabel ? ` — ${c.responsibleLabel}` : ""}
                   </li>
                 ))}
               </ul>
-            </div>
+            </Card>
           ) : null}
 
           {preview.itemsSample.length > 0 ? (
-            <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-              <h2 className="border-b border-gray-100 px-4 py-3 font-semibold text-gray-900">
-                Vzorek položek (nezařazené)
-              </h2>
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-left text-gray-600">
+            <Card title="Vzorek položek (nezařazené)">
+              <Table dense>
+                <THead>
                   <tr>
-                    <th className="px-4 py-2">Inv. č.</th>
-                    <th className="px-4 py-2">Název</th>
-                    <th className="px-4 py-2">Skupina</th>
-                    <th className="px-4 py-2">Ks</th>
-                    <th className="px-4 py-2">Rok</th>
-                    <th className="px-4 py-2">Původní umístění</th>
+                    <TH>Inv. č.</TH>
+                    <TH>Název</TH>
+                    <TH>Skupina</TH>
+                    <TH numeric>Ks</TH>
+                    <TH numeric>Rok</TH>
+                    <TH>Původní umístění</TH>
                   </tr>
-                </thead>
-                <tbody>
+                </THead>
+                <TBody>
                   {preview.itemsSample.map((row) => (
-                    <tr key={row.assetTag} className="border-t border-gray-100">
-                      <td className="px-4 py-2 font-mono">{row.assetTag}</td>
-                      <td className="px-4 py-2">{row.name}</td>
-                      <td className="px-4 py-2">{row.categoryName}</td>
-                      <td className="px-4 py-2">{row.quantity}</td>
-                      <td className="px-4 py-2">{row.year ?? "—"}</td>
-                      <td className="px-4 py-2 text-gray-600">{row.location ?? "—"}</td>
-                    </tr>
+                    <TR key={row.assetTag}>
+                      <TD className="font-mono">{row.assetTag}</TD>
+                      <TD>{row.name}</TD>
+                      <TD>{row.categoryName}</TD>
+                      <TD numeric>{row.quantity}</TD>
+                      <TD numeric>{row.year ?? "—"}</TD>
+                      <TD className="text-[var(--mj-ink-muted)]">{row.location ?? "—"}</TD>
+                    </TR>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </TBody>
+              </Table>
+            </Card>
           ) : null}
 
           {preview.itemsToSkipSample.length > 0 ? (
@@ -291,20 +274,21 @@ export default function EquipmentImportClient() {
           ) : null}
         </div>
       ) : null}
-    </div>
+    </>
   );
 }
 
 function Stat({ label, value, hint }: { label: string; value: number; hint: string }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className="text-2xl font-bold text-gray-900">{value}</p>
-      <p className="text-xs text-gray-500">{hint}</p>
+    <div className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-4 text-[var(--mj-ink)]">
+      <p className="m-0 text-[14px] leading-5 text-[var(--mj-ink-muted)]">{label}</p>
+      <p className="m-0 text-[24px] leading-8 font-bold tabular-nums lining-nums">{value}</p>
+      <p className="m-0 text-[12px] leading-4 text-[var(--mj-ink-muted)]">{hint}</p>
     </div>
   );
 }
 
+/** Seznam hlášek náhledu: chyby a upozornění jako hlášení sady, přeskočené jako neutrální rámeček. */
 function Box({
   title,
   tone,
@@ -314,26 +298,31 @@ function Box({
   tone: "red" | "amber" | "gray";
   items: string[];
 }) {
-  const cls =
-    tone === "red"
-      ? "border-red-200 bg-red-50 text-red-800"
-      : tone === "amber"
-        ? "border-amber-200 bg-amber-50 text-amber-900"
-        : "border-gray-200 bg-gray-50 text-gray-800";
   const shown = items.slice(0, 30);
-  return (
-    <div className={`rounded-xl border p-4 text-sm ${cls}`}>
-      <p className="font-semibold">
-        {title} ({items.length})
-      </p>
-      <ul className="mt-2 list-inside list-disc">
+  const body = (
+    <>
+      <ul className="m-0 mt-2 list-inside list-disc p-0">
         {shown.map((item, i) => (
           <li key={`${i}-${item.slice(0, 40)}`}>{item}</li>
         ))}
       </ul>
       {items.length > shown.length ? (
-        <p className="mt-1 text-xs">…a dalších {items.length - shown.length}</p>
+        <p className="m-0 mt-1 text-[12px] leading-4">…a dalších {items.length - shown.length}</p>
       ) : null}
-    </div>
+    </>
+  );
+  const heading = `${title} (${items.length})`;
+  if (tone === "gray") {
+    return (
+      <div className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-sunken)] p-4 text-[14px] leading-5 text-[var(--mj-ink)]">
+        <p className="m-0 font-bold">{heading}</p>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <Alert tone={tone === "red" ? "danger" : "warning"} title={heading}>
+      {body}
+    </Alert>
   );
 }

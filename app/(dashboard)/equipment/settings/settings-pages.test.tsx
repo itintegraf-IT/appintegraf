@@ -19,6 +19,7 @@ import AccessSettingsClient from "./access/AccessSettingsClient";
 import CategoriesSettingsClient from "./categories/CategoriesSettingsClient";
 import PriceImportClient from "./ceny/PriceImportClient";
 import DataPrepClient from "./data-prep/DataPrepClient";
+import EquipmentImportClient from "../import/page";
 import LabelsSettingsClient from "./labels/LabelsSettingsClient";
 import NotificationsSettingsClient from "./notifications/NotificationsSettingsClient";
 import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
@@ -185,5 +186,24 @@ describe("Příprava dat", () => {
     expect(out).toMatch(/<h2 id="prep-holders"[^>]*>\s*2\. Držitelé z poznámek\s*<\/h2>/);
     expect(out.match(/>Načíst náhled<\/button>/g)).toHaveLength(2);
     expect(primaries(out)).toEqual([]);
+  });
+});
+
+describe("Import z Excelu", () => {
+  it("hlavička, Zpět na přehled majetku jako dřív, oblast pro soubor, Náhled a Importovat (jediná červená, zakázaná bez náhledu)", () => {
+    const out = html(<EquipmentImportClient />);
+    expect(out).toContain("Nastavení majetku / Import z Excelu");
+    expect(textOf(out.match(/<h1[^>]*>[\s\S]*?<\/h1>/)?.[0] ?? "")).toBe("Import majetku z Excelu");
+    expect(textOf(out)).toContain(
+      "Záložky majetek, kategorie a místnosti. Položky vzniknou jako nezařazené (bez místnosti), původní umístění se uloží jako nápověda pro inventuru.",
+    );
+    expect(attr(linkWithText(out, "Zpět") ?? "", "href")).toBe("/equipment");
+    expect(textOf(out)).toContain("Přetáhněte soubor sem nebo klikněte pro výběr Excel .xlsx / .xls (vzor: Podklady pro inventuru majetku) Vybrat soubor");
+    const file = tags(out, "input").find((t) => attr(t, "type") === "file")!;
+    expect(attr(file, "accept")).toBe(".xlsx,.xls");
+    expect(buttonWithText(out, "Náhled")).toMatch(/\sdisabled=""/);
+    const commit = buttonWithText(out, "Importovat nezařazený majetek")!;
+    expect(commit).toMatch(/\sdisabled=""/);
+    expect(primaries(out)).toEqual([commit]);
   });
 });

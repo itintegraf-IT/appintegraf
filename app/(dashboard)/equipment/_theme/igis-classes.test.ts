@@ -117,6 +117,8 @@ const REBUILT_FILES: Record<string, string[]> = {
     "settings/prevzeti/BaselineImportPreview.tsx",
     "settings/data-prep/page.tsx",
     "settings/data-prep/DataPrepClient.tsx",
+    "import/layout.tsx",
+    "import/page.tsx",
   ],
 };
 
