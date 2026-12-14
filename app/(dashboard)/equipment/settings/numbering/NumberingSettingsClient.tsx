@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, CheckCircle2, Hash } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { EquipmentDialog } from "../../_components/EquipmentDialog";
+import { Alert } from "../../_components/ui/Alert";
+import { Button, ButtonLink } from "../../_components/ui/Button";
+import { Card } from "../../_components/ui/Card";
+import { Field, Input } from "../../_components/ui/Field";
+import { KeyValue } from "../../_components/ui/KeyValue";
 import { readApiResponse } from "@/lib/equipment/api-response";
+import { cn } from "@/lib/utils";
+import { INLINE_ERROR, MONO, SettingsPageHeader } from "../_components/SettingsShell";
 
 type Props = {
   start: number | null;
@@ -15,7 +21,10 @@ type Props = {
   nextTag: string | null;
 };
 
-const errorClass = "flex items-start gap-2 text-sm font-medium text-primary dark:text-(--danger)";
+/*
+ * Vzhled (Task 15, artboard Nastaveni): karta Stav řady (KeyValue) a karta formuláře; jediná červená akce je
+ * Nastavit řadu… / Změnit start řady…. Chyba zadání zůstává jako dřív bez role (ohlásí se až chyba uložení).
+ */
 
 export function NumberingSettingsClient({ start, lastIssued, maxInDb, minAllowed, nextTag }: Props) {
   const router = useRouter();
@@ -68,64 +77,46 @@ export function NumberingSettingsClient({ start, lastIssued, maxInDb, minAllowed
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-            <Hash className="h-7 w-7 text-primary" aria-hidden />
-            Inventární čísla
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            Číselná řada drobného majetku. Navazuje na řadu 100xxx z účetnictví.
-          </p>
-        </div>
-        <Link
-          href="/equipment/settings"
-          className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm hover:bg-muted"
-        >
-          Zpět
-        </Link>
-      </div>
+    <>
+      <SettingsPageHeader
+        crumb="Inventární čísla"
+        title="Inventární čísla"
+        subtitle="Číselná řada drobného majetku. Navazuje na řadu 100xxx z účetnictví."
+        actions={<ButtonLink href="/equipment/settings">Zpět</ButtonLink>}
+      />
 
-      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm">
-        <dl className="grid gap-3 text-sm sm:grid-cols-4">
-          <div>
-            <dt className="text-muted-foreground">Start řady</dt>
-            <dd className="mt-0.5 font-mono text-base">{start ?? "nenastaven"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Nejvyšší číslo řady v aplikaci</dt>
-            <dd className="mt-0.5 font-mono text-base">{maxInDb ?? "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Poslední vydané aplikací</dt>
-            <dd className="mt-0.5 font-mono text-base">{lastIssued ?? "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Další přidělené číslo</dt>
-            <dd className="mt-0.5 font-mono text-base">{nextTag ?? "—"}</dd>
-          </div>
-        </dl>
+      <Card title="Stav řady">
+        <KeyValue
+          rows={[
+            { label: "Start řady", value: <span className={MONO}>{start ?? "nenastaven"}</span> },
+            { label: "Nejvyšší číslo řady v aplikaci", value: <span className={MONO}>{maxInDb ?? "—"}</span> },
+            { label: "Poslední vydané aplikací", value: <span className={MONO}>{lastIssued ?? "—"}</span> },
+            { label: "Další přidělené číslo", value: <span className={cn(MONO, "font-bold")}>{nextTag ?? "—"}</span> },
+          ]}
+        />
 
         {start == null ? (
-          <p role="status" className={`mt-4 ${errorClass}`}>
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <Alert tone="warning" role="status" className="mt-4">
             Řada zatím není nastavená. Dokud ji nenastavíte, nový majetek s automatickým číslem nejde uložit.
-          </p>
+          </Alert>
         ) : null}
+      </Card>
 
+      <Card title={start == null ? "Nastavit řadu" : "Změnit start řady"}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             if (canSubmit) setConfirmOpen(true);
           }}
-          className="mt-5 space-y-3"
+          className="flex flex-col gap-4"
         >
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium">
-              Nejvyšší použité inventární číslo drobného majetku (i z dřívější evidence)
-            </span>
-            <input
+          <Field
+            htmlFor="series-last"
+            label="Nejvyšší použité inventární číslo drobného majetku (i z dřívější evidence)"
+            hint="Opište nejvyšší číslo řady 100xxx, které už bylo použité — i v dřívější účetní evidenci. Aplikace pak čísluje od dalšího čísla postupně a žádné číslo nepoužije dvakrát."
+            className="max-w-[420px]"
+          >
+            <Input
               type="text"
               inputMode="numeric"
               value={lastGen}
@@ -134,46 +125,32 @@ export function NumberingSettingsClient({ start, lastIssued, maxInDb, minAllowed
                 setSavedStart(null);
               }}
               placeholder="např. 100875"
-              aria-invalid={inputError ? true : undefined}
-              aria-describedby="series-last-hint"
-              className="w-48 rounded-lg border border-border bg-background px-3 py-2 font-mono aria-[invalid=true]:border-primary"
+              invalid={Boolean(inputError)}
+              className="w-48 font-mono tabular-nums"
             />
-          </label>
-          <p id="series-last-hint" className="text-sm text-muted-foreground">
-            Opište nejvyšší číslo řady 100xxx, které už bylo použité — i v dřívější účetní evidenci. Aplikace pak čísluje od dalšího čísla
-            postupně a žádné číslo nepoužije dvakrát.
-          </p>
+          </Field>
           {inputError ? (
-            <p className={errorClass}>
+            <p className={INLINE_ERROR}>
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               {inputError}
             </p>
           ) : newStart !== null ? (
-            <p className="text-sm">
-              První číslo, které přidělí aplikace: <span className="font-mono font-semibold">{newStart}</span>
+            <p className="m-0 text-[14px] leading-5 text-[var(--mj-ink-muted)]">
+              První číslo, které přidělí aplikace:{" "}
+              <span className={cn(MONO, "font-bold text-[var(--mj-ink)]")}>{newStart}</span>
             </p>
           ) : null}
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="min-h-11 rounded-lg bg-primary px-4 font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-          >
-            {start == null ? "Nastavit řadu…" : "Změnit start řady…"}
-          </button>
-          {error ? (
-            <p role="alert" className={errorClass}>
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              {error}
-            </p>
-          ) : null}
+          <div>
+            <Button type="submit" variant="primary" disabled={!canSubmit}>
+              {start == null ? "Nastavit řadu…" : "Změnit start řady…"}
+            </Button>
+          </div>
+          {error ? <Alert tone="danger">{error}</Alert> : null}
           {savedStart !== null ? (
-            <p role="status" className="flex items-start gap-2 text-sm font-medium">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-(--success)" aria-hidden />
-              Uloženo. Aplikace přidělí jako další číslo nejméně {savedStart}.
-            </p>
+            <Alert tone="success">Uloženo. Aplikace přidělí jako další číslo nejméně {savedStart}.</Alert>
           ) : null}
         </form>
-      </div>
+      </Card>
 
       <EquipmentDialog
         open={confirmOpen}
@@ -183,17 +160,17 @@ export function NumberingSettingsClient({ start, lastIssued, maxInDb, minAllowed
         onConfirm={() => void save()}
         onCancel={() => setConfirmOpen(false)}
       >
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Nejvyšší použité inventární číslo drobného majetku (i z dřívější evidence)</dt>
-          <dd className="font-mono">{lastGenNumber}</dd>
-          <dt className="text-muted-foreground">První číslo z aplikace</dt>
-          <dd className="font-mono font-semibold">{newStart}</dd>
+        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[14px] leading-5">
+          <dt className="text-[var(--mj-ink-muted)]">Nejvyšší použité inventární číslo drobného majetku (i z dřívější evidence)</dt>
+          <dd className="m-0 font-mono tabular-nums">{lastGenNumber}</dd>
+          <dt className="text-[var(--mj-ink-muted)]">První číslo z aplikace</dt>
+          <dd className="m-0 font-mono font-bold tabular-nums">{newStart}</dd>
         </dl>
-        <p className="mt-3 text-sm">
+        <p className="m-0 mt-3 text-[14px] leading-5">
           Čísla od {newStart} výš bude přidělovat jen aplikace — jinde je pro drobný majetek už nepoužívejte.
           Jakmile aplikace číslo vydá, start už nejde snížit pod něj.
         </p>
       </EquipmentDialog>
-    </div>
+    </>
   );
 }

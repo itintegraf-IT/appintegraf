@@ -9,11 +9,13 @@ import {
   readAssetTagSeries,
 } from "@/lib/equipment/asset-number";
 import { NumberingSettingsClient } from "./NumberingSettingsClient";
+import { SettingsShell } from "../_components/SettingsShell";
 
 export default async function EquipmentNumberingSettingsPage() {
   const session = await auth();
   const userId = session?.user?.id ? parseInt(session.user.id, 10) : 0;
-  if (!(await canAdministerEquipment(userId))) redirect("/equipment");
+  const canAdmin = await canAdministerEquipment(userId);
+  if (!canAdmin) redirect("/equipment");
 
   const series = await readAssetTagSeries(prisma);
   const maxInDb = await maxSeriesTagInDb(prisma);
@@ -28,12 +30,14 @@ export default async function EquipmentNumberingSettingsPage() {
   }
 
   return (
-    <NumberingSettingsClient
-      start={series?.start ?? null}
-      lastIssued={series?.lastIssued ?? null}
-      maxInDb={maxInDb}
-      minAllowed={minAllowed}
-      nextTag={nextTag}
-    />
+    <SettingsShell active="/equipment/settings/numbering" canAdmin={canAdmin}>
+      <NumberingSettingsClient
+        start={series?.start ?? null}
+        lastIssued={series?.lastIssued ?? null}
+        maxInDb={maxInDb}
+        minAllowed={minAllowed}
+        nextTag={nextTag}
+      />
+    </SettingsShell>
   );
 }

@@ -121,3 +121,9 @@ export const CHECKBOX = "h-5 w-5 shrink-0 cursor-pointer accent-[var(--mj-ink)] 
 
 /** Odkaz v textu / tabulce (inventární číslo na detail položky). */
 export const TEXT_LINK = "text-[var(--mj-primary-text)] no-underline hover:underline";
+
+/** Hodnota v neproporcionálním písmu (inventární čísla řady). */
+export const MONO = "font-mono text-[15px] tabular-nums";
+
+/** Chyba zadání u pole bez vlastní role (jako dřív): ikona + text v `--mj-danger`. */
+export const INLINE_ERROR = "m-0 flex items-start gap-2 text-[14px] leading-5 font-bold text-[var(--mj-danger)]";

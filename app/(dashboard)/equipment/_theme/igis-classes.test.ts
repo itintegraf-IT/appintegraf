@@ -97,6 +97,8 @@ const REBUILT_FILES: Record<string, string[]> = {
     "settings/_components/SettingsShell.tsx",
     "settings/_components/settings-nav.ts",
     "settings/page.tsx",
+    "settings/numbering/page.tsx",
+    "settings/numbering/NumberingSettingsClient.tsx",
   ],
 };
 

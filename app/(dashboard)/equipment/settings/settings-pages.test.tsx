@@ -1,0 +1,81 @@
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+/**
+ * Stránky Nastavení v novém vzhledu (Task 15, artboard Nastaveni) — úvodní vykreslení klientů.
+ *
+ * Vitest běží bez DOM: efekty (načítání přes fetch) se nespustí, kontroluje se tedy výchozí obrazovka:
+ * nadpis a texty jako dřív, odkaz Zpět se stejným cílem, nejvýš jedna červená akce, žádný nativní vzhled IGIS.
+ */
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => undefined, refresh: () => undefined, replace: () => undefined }),
+  usePathname: () => "/equipment/settings",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
+
+const html = (el: ReactElement) => renderToStaticMarkup(el);
+const decode = (s: string) => s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ");
+const classesOf = (tag: string | undefined) => decode((tag ?? "").match(/\sclass="([^"]*)"/)?.[1] ?? "").split(/\s+/);
+const tags = (markup: string, name: string): string[] => markup.match(new RegExp(`<${name}(\\s[^>]*)?>`, "g")) ?? [];
+const textOf = (markup: string) =>
+  decode(markup.replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).trim();
+const withoutDialogs = (markup: string) => markup.replace(/<dialog[\s\S]*?<\/dialog>/g, "");
+const PRIMARY_BG = "bg-[var(--mj-action,var(--mj-primary))]";
+/** Prvky (tlačítka i odkazy) ve vzhledu hlavní akce, mimo zavřené dialogy. */
+const primaries = (markup: string) =>
+  [...tags(withoutDialogs(markup), "button"), ...tags(withoutDialogs(markup), "a")].filter((t) => classesOf(t).includes(PRIMARY_BG));
+const attr = (tag: string, name: string) => tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1];
+function linkWithText(markup: string, text: string): string | undefined {
+  for (const m of markup.matchAll(/(<a\s[^>]*>)([\s\S]*?)<\/a>/g)) if (textOf(m[2]) === text) return m[1];
+  return undefined;
+}
+function buttonWithText(markup: string, text: string): string | undefined {
+  for (const m of markup.matchAll(/(<button[^>]*>)([\s\S]*?)<\/button>/g)) if (textOf(m[2]) === text) return m[1];
+  return undefined;
+}
+/** Hlavička stránky nastavení: drobečková cesta (prostý text), h1, odkaz Zpět na rozcestník. */
+function expectSettingsHeader(markup: string, crumb: string, h1: string) {
+  expect(markup).toContain(`Nastavení majetku / ${crumb}`);
+  expect(textOf(markup.match(/<h1[^>]*>[\s\S]*?<\/h1>/)?.[0] ?? "")).toBe(h1);
+  expect(attr(linkWithText(markup, "Zpět") ?? "", "href")).toBe("/equipment/settings");
+}
+
+describe("Inventární čísla", () => {
+  const props = { start: 100801, lastIssued: 100868, maxInDb: 100868, minAllowed: 100869, nextTag: "100869" };
+
+  it("hlavička, stav řady (KeyValue) a jediná červená akce Změnit start řady…", () => {
+    const out = html(<NumberingSettingsClient {...props} />);
+    expectSettingsHeader(out, "Inventární čísla", "Inventární čísla");
+    expect(textOf(out)).toContain("Start řady 100801 Nejvyšší číslo řady v aplikaci 100868 Poslední vydané aplikací 100868 Další přidělené číslo 100869");
+    expect(primaries(out)).toHaveLength(1);
+    const submit = buttonWithText(out, "Změnit start řady…")!;
+    expect(attr(submit, "type")).toBe("submit");
+    expect(submit).toMatch(/\sdisabled=""/);
+    expect(classesOf(submit)).toContain(PRIMARY_BG);
+  });
+
+  it("pole: popisek, nápověda se stejným id jako dřív, numerická klávesnice a vzorový text", () => {
+    const out = html(<NumberingSettingsClient {...props} />);
+    const input = tags(out, "input")[0];
+    expect(attr(input, "id")).toBe("series-last");
+    expect(attr(input, "inputMode") ?? attr(input, "inputmode")).toBe("numeric");
+    expect(attr(input, "placeholder")).toBe("např. 100875");
+    expect(attr(input, "aria-describedby")).toBe("series-last-hint");
+    expect(out).toMatch(/<label[^>]*for="series-last"[^>]*>Nejvyšší použité inventární číslo drobného majetku \(i z dřívější evidence\)<\/label>/);
+    expect(out).toContain(
+      'id="series-last-hint"',
+    );
+  });
+
+  it("nenastavená řada: hláška jako status, tlačítko Nastavit řadu…, hodnoty nenastaven / —", () => {
+    const out = html(<NumberingSettingsClient start={null} lastIssued={null} maxInDb={null} minAllowed={100001} nextTag={null} />);
+    expect(textOf(out)).toContain("Start řady nenastaven Nejvyšší číslo řady v aplikaci — Poslední vydané aplikací — Další přidělené číslo —");
+    const notice = out.match(/<div[^>]*role="status"[^>]*>[\s\S]*?<\/div><\/div>/)?.[0] ?? "";
+    expect(textOf(notice)).toBe("Řada zatím není nastavená. Dokud ji nenastavíte, nový majetek s automatickým číslem nejde uložit.");
+    expect(buttonWithText(out, "Nastavit řadu…")).toBeDefined();
+  });
+});
