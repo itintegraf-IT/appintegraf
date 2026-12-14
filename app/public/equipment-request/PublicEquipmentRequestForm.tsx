@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { PUBLIC_REQUEST_HONEYPOT_FIELD } from "@/lib/equipment/public-request-validation";
 import { Select } from "@/app/(dashboard)/equipment/_components/ui/Select";
+import { Field, Input, Textarea } from "@/app/(dashboard)/equipment/_components/ui/Field";
+import { Button } from "@/app/(dashboard)/equipment/_components/ui/Button";
+import { Alert } from "@/app/(dashboard)/equipment/_components/ui/Alert";
 
 export function PublicEquipmentRequestForm({ showInternalLink = false }: { showInternalLink?: boolean }) {
   const [loading, setLoading] = useState(false);
@@ -62,18 +65,19 @@ export function PublicEquipmentRequestForm({ showInternalLink = false }: { showI
   return (
     <>
       {showInternalLink && (
-        <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+        <Alert tone="info" className="mb-4">
           Jste přihlášeni. Pro předvyplněný formulář a přehled požadavků použijte{" "}
-          <Link href="/pozadavky" className="font-medium underline">
+          <Link href="/pozadavky" className="font-bold underline">
             interní stránku IT požadavků
           </Link>
           .
-        </div>
+        </Alert>
       )}
 
+      {/* Formulář je zároveň karta (linka místo stínu); tokeny --mj-* následují tmavý režim IGIS (R21). */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm"
+        className="rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)] p-6 text-[var(--mj-ink)]"
       >
         {/* Past na roboty: člověk pole nevidí ani nevyplní. */}
         <input
@@ -86,83 +90,70 @@ export function PublicEquipmentRequestForm({ showInternalLink = false }: { showI
           defaultValue=""
         />
         {error && (
-          <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>
+          <Alert tone="danger" className="mb-4">
+            {error}
+          </Alert>
         )}
         {success && (
-          <div className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">{success}</div>
+          <Alert tone="success" className="mb-4">
+            {success}
+          </Alert>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Jméno *</label>
-            <input
+          <Field label="Jméno" htmlFor="public-request-name" required>
+            <Input
               type="text"
               required
               maxLength={100}
               value={form.requester_name}
               onChange={(e) => setForm({ ...form, requester_name: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">E-mail *</label>
-            <input
+          </Field>
+          <Field label="E-mail" htmlFor="public-request-email" required>
+            <Input
               type="email"
               required
               maxLength={100}
               value={form.requester_email}
               onChange={(e) => setForm({ ...form, requester_email: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Telefon</label>
-            <input
+          </Field>
+          <Field label="Telefon" htmlFor="public-request-phone">
+            <Input
               type="tel"
               maxLength={20}
               value={form.requester_phone}
               onChange={(e) => setForm({ ...form, requester_phone: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Oddělení</label>
-            <input
+          </Field>
+          <Field label="Oddělení" htmlFor="public-request-department">
+            <Input
               type="text"
               maxLength={100}
               value={form.department}
               onChange={(e) => setForm({ ...form, department: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Pozice</label>
-            <input
+          </Field>
+          <Field label="Pozice" htmlFor="public-request-position">
+            <Input
               type="text"
               maxLength={100}
               value={form.position}
               onChange={(e) => setForm({ ...form, position: e.target.value })}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">
-              Typ vybavení *
-            </label>
-            <input
+          </Field>
+          <Field label="Typ vybavení" htmlFor="public-request-equipment-type" required>
+            <Input
               type="text"
               required
               maxLength={100}
               value={form.equipment_type}
               onChange={(e) => setForm({ ...form, equipment_type: e.target.value })}
               placeholder="např. notebook, monitor"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
-          </div>
-          <div>
-            <label htmlFor="public-request-priority" className="mb-1 block text-sm font-medium text-gray-700">
-              Priorita
-            </label>
+          </Field>
+          <Field label="Priorita" htmlFor="public-request-priority">
             <Select
               id="public-request-priority"
               value={form.priority}
@@ -173,28 +164,22 @@ export function PublicEquipmentRequestForm({ showInternalLink = false }: { showI
                 { value: "vysok_", label: "Vysoká" },
               ]}
             />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Popis požadavku *</label>
-            <textarea
+          </Field>
+          <Field label="Popis požadavku" htmlFor="public-request-description" required className="sm:col-span-2">
+            <Textarea
               required
               maxLength={5000}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               rows={4}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
-          </div>
+          </Field>
         </div>
 
         <div className="mt-6">
-          <button
-            type="submit"
-            disabled={loading}
-            className="rounded-lg bg-red-600 px-6 py-2 font-medium text-white hover:bg-red-700 disabled:opacity-50"
-          >
+          <Button type="submit" variant="primary" disabled={loading}>
             {loading ? "Odesílám…" : "Odeslat požadavek"}
-          </button>
+          </Button>
         </div>
       </form>
     </>

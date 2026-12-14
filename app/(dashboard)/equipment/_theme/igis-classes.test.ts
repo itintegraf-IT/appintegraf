@@ -121,9 +121,12 @@ const REBUILT_FILES: Record<string, string[]> = {
     "import/page.tsx",
     "import/ImportPreviewBox.tsx",
   ],
+  // Veřejná stránka požadavku leží mimo modul (app/public), cesty jsou proto relativní o dvě úrovně výš.
   "Task 16 — Reporty a veřejný formulář požadavku": [
     "reporty/page.tsx",
     "reporty/ReportSummary.tsx",
+    "../../public/equipment-request/page.tsx",
+    "../../public/equipment-request/PublicEquipmentRequestForm.tsx",
   ],
 };
 
