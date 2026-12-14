@@ -52,7 +52,8 @@ type Props = {
 const HEADING = "m-0 [font-family:var(--mj-font-heading)] text-[17px] leading-6 font-bold lining-nums text-[var(--mj-ink)]";
 const BOX = "rounded-[var(--mj-radius-lg)] border border-[color:var(--mj-line)] bg-[var(--mj-surface-raised)]";
 const MUTED = "m-0 text-[14px] leading-5 text-[var(--mj-ink-muted)]";
-const LINK = "font-bold text-[var(--mj-primary-text)] underline underline-offset-2 hover:text-[var(--mj-primary-hover)]";
+// Hover jen zesílí podtržení: barva zůstává --mj-primary-text (tmavší --mj-primary-hover má v tmavém režimu kontrast ~2,2 : 1).
+const LINK = "font-bold text-[var(--mj-primary-text)] underline underline-offset-2 hover:decoration-2";
 const DT = "text-[12px] leading-4 font-bold tracking-[0.04em] text-[var(--mj-ink-muted)] uppercase";
 const DD = "m-0 font-bold text-[var(--mj-ink)]";
 

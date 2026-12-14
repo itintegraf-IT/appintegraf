@@ -13,7 +13,8 @@ function DialogError({ text }: { text: string }) {
   return <InlineError text={text} className="mt-3" />;
 }
 
-const LINK = "font-bold text-[var(--mj-primary-text)] underline underline-offset-2 hover:text-[var(--mj-primary-hover)]";
+// Hover jen zesílí podtržení: barva zůstává --mj-primary-text (tmavší --mj-primary-hover má v tmavém režimu kontrast ~2,2 : 1).
+const LINK = "font-bold text-[var(--mj-primary-text)] underline underline-offset-2 hover:decoration-2";
 
 /** Potvrzení spuštění inventarizace. */
 export function StartDialog({

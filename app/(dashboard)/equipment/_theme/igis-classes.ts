@@ -48,3 +48,26 @@ export function forbiddenClassesInFiles(
     .map((file) => ({ file, found: findForbiddenClasses(read(file)) }))
     .filter((entry) => entry.found.length > 0);
 }
+
+/** Zdrojový soubor modulu ke kontrole: `.ts` / `.tsx`, ne test (`*.test.*`, `*.spec.*`) ani typová deklarace. */
+export function isCheckedSourceFile(name: string): boolean {
+  return /\.tsx?$/.test(name) && !/\.(test|spec)\.tsx?$/.test(name) && !name.endsWith(".d.ts");
+}
+
+/**
+ * Všechny kontrolované zdrojové soubory pod `dir` (rekurzivně, seřazené). `listDir` vrací položky složky
+ * (v testu `readdirSync(…, { withFileTypes: true })`), aby pomocník nezávisel přímo na `fs`.
+ */
+export function listSourceFiles(
+  dir: string,
+  listDir: (dir: string) => { name: string; isDirectory(): boolean }[],
+  join: (...parts: string[]) => string,
+): string[] {
+  return listDir(dir)
+    .flatMap((entry) => {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === "node_modules" ? [] : listSourceFiles(full, listDir, join);
+      return isCheckedSourceFile(entry.name) ? [full] : [];
+    })
+    .sort();
+}

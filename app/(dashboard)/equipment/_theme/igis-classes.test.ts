@@ -1,8 +1,8 @@
-import { readFileSync } from "fs";
+import { readdirSync, readFileSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 
-import { findForbiddenClasses, forbiddenClassesInFiles, stripComments } from "./igis-classes";
+import { findForbiddenClasses, forbiddenClassesInFiles, listSourceFiles, stripComments } from "./igis-classes";
 
 /**
  * Strážní test přestavěných stránek: žádné třídy, které `app/globals.css` přemapuje na barvy IGIS
@@ -180,4 +180,16 @@ describe("přestavěné stránky modulu bez barev IGIS", () => {
       expect(offenders.map((o) => `${path.relative(MODULE_DIR, o.file)}: ${o.found.join(", ")}`)).toEqual([]);
     });
   }
+});
+
+describe("textové odkazy na hover nemění barvu na --mj-primary-hover", () => {
+  // Tmavší červená #AD0010 má na tmavém povrchu kontrast ~2,2 : 1. Odkaz v textu na hover zůstává
+  // --mj-primary-text a zvýrazní se podtržením (tlačítka s plným pozadím používají hover pozadí, ne text).
+  it("žádný soubor modulu nepoužívá hover:text-[var(--mj-primary-hover)]", () => {
+    const dirs = [MODULE_DIR, path.resolve(MODULE_DIR, "../q"), path.resolve(MODULE_DIR, "../../public/equipment-request")];
+    const files = dirs.flatMap((dir) => listSourceFiles(dir, (d) => readdirSync(d, { withFileTypes: true }), path.join));
+    expect(files.length).toBeGreaterThan(50);
+    const offenders = files.filter((file) => readFileSync(file, "utf8").includes("hover:text-[var(--mj-primary-hover)]"));
+    expect(offenders.map((file) => path.relative(MODULE_DIR, file))).toEqual([]);
+  });
 });
