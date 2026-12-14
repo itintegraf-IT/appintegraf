@@ -90,6 +90,8 @@ const PROTOKOL_DIR = __dirname;
 /** Třída primárního tlačítka sady (podle ní se počítají červené akce). */
 const PRIMARY_MARK = "bg-[var(--mj-action,var(--mj-primary))]";
 const SHEET_OPEN = '<div class="equipment-protocol-print';
+/** Dotykový cíl tlačítek lišty na telefonu (terénní tok Přesun/Sken → „Tisk protokolu“ končí tady). */
+const PHONE_TOUCH = "max-sm:h-11";
 
 /** Hodnota atributu tak, jak ji vypíše renderToStaticMarkup (& → &amp;). */
 const attr = (value: string) => value.replace(/&/g, "&amp;");
@@ -119,8 +121,18 @@ describe("ProtocolToolbar — lišta nad listem", () => {
 
   it("Tisknout je jediná primární (červená) akce, Zpět je sekundární odkaz", () => {
     expect(count(out, PRIMARY_MARK)).toBe(1);
-    expect(out).toContain(`class="${attr(buttonClasses({ variant: "primary" }))}"`);
-    expect(out).toContain(`class="${attr(buttonClasses({ variant: "secondary" }))}"`);
+    expect(out).toContain(`class="${attr(buttonClasses({ variant: "primary" }, PHONE_TOUCH))}"`);
+    expect(out).toContain(`class="${attr(buttonClasses({ variant: "secondary" }, PHONE_TOUCH))}"`);
+  });
+
+  it("na telefonu mají Zpět i Tisknout dotykový cíl 44 px (max-sm:h-11), na počítači výška md beze změny (R44)", () => {
+    const targets = [...(out.match(/<a [^>]*>/g) ?? []), ...(out.match(/<button [^>]*>/g) ?? [])];
+    expect(targets).toHaveLength(2);
+    for (const t of targets) {
+      const classes = (t.match(/\sclass="([^"]*)"/)?.[1] ?? "").split(/\s+/);
+      expect(classes, t).toContain("max-sm:h-11");
+      expect(classes, t).toContain(buttonClasses().split(/\s+/).find((c) => /^h-\d+$/.test(c)));
+    }
   });
 
   it("netiskne se: no-print z protocol-print.css i print:hidden", () => {
