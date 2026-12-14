@@ -99,6 +99,8 @@ const REBUILT_FILES: Record<string, string[]> = {
     "settings/page.tsx",
     "settings/numbering/page.tsx",
     "settings/numbering/NumberingSettingsClient.tsx",
+    "settings/access/page.tsx",
+    "settings/access/AccessSettingsClient.tsx",
   ],
 };
 

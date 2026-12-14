@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+import AccessSettingsClient from "./access/AccessSettingsClient";
 import { NumberingSettingsClient } from "./numbering/NumberingSettingsClient";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
@@ -77,5 +78,19 @@ describe("Inventární čísla", () => {
     const notice = out.match(/<div[^>]*role="status"[^>]*>[\s\S]*?<\/div><\/div>/)?.[0] ?? "";
     expect(textOf(notice)).toBe("Řada zatím není nastavená. Dokud ji nenastavíte, nový majetek s automatickým číslem nejde uložit.");
     expect(buttonWithText(out, "Nastavit řadu…")).toBeDefined();
+  });
+});
+
+describe("Přístupy", () => {
+  it("hlavička, výběr uživatele s popiskem Uživatel, zakázané Uložit přístupy jako jediná červená akce, karta Aktuální nahlížení", () => {
+    const out = html(<AccessSettingsClient />);
+    expectSettingsHeader(out, "Přístupy", "Přístupy nahlížení");
+    expect(out).toContain("Přiřazení skupin majetku uživatelům (read)");
+    expect(out).toMatch(/<label[^>]*for="access-user"[^>]*>Uživatel<\/label>/);
+    expect(textOf(out)).toContain("— Vyberte uživatele —");
+    const save = buttonWithText(out, "Uložit přístupy")!;
+    expect(save).toMatch(/\sdisabled=""/);
+    expect(primaries(out)).toEqual([save]);
+    expect(out).toMatch(/<h2[^>]*>Aktuální nahlížení<\/h2>/);
   });
 });

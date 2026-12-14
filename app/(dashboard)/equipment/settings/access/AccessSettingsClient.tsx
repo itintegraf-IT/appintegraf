@@ -1,8 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { CHOICE } from "../../_components/FormLayout";
+import { Alert } from "../../_components/ui/Alert";
+import { Button, ButtonLink } from "../../_components/ui/Button";
+import { Card } from "../../_components/ui/Card";
+import { Field } from "../../_components/ui/Field";
 import { Select } from "../../_components/ui/Select";
+import { SettingsPageHeader } from "../_components/SettingsShell";
+
+/*
+ * Vzhled (Task 15, artboard Nastaveni): karta s výběrem uživatele a skupin, jediná červená akce Uložit přístupy,
+ * karta Aktuální nahlížení. Hláška „Uloženo.“ jako úspěch, chyba serveru jako chyba (dřív obojí zeleně).
+ */
 
 type Cat = { id: number; name: string; code: string };
 type AccessRow = {
@@ -65,51 +75,49 @@ export default function AccessSettingsClient() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Přístupy nahlížení</h1>
-          <p className="text-gray-600">Přiřazení skupin majetku uživatelům (read)</p>
-        </div>
-        <Link href="/equipment/settings" className="rounded-lg border px-3 py-2 text-sm">
-          Zpět
-        </Link>
-      </div>
+    <>
+      <SettingsPageHeader
+        crumb="Přístupy"
+        title="Přístupy nahlížení"
+        subtitle="Přiřazení skupin majetku uživatelům (read)"
+        actions={<ButtonLink href="/equipment/settings">Zpět</ButtonLink>}
+      />
 
-      <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
-        <Select
-          aria-label="Uživatel"
-          value={userId}
-          onChange={setUserId}
-          allLabel="— Vyberte uživatele —"
-          options={users.map((u) => ({ value: String(u.id), label: `${u.last_name} ${u.first_name}` }))}
-        />
-        <div className="grid gap-2 sm:grid-cols-2">
-          {cats.map((c) => (
-            <label key={c.id} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={selected.includes(c.id)}
-                onChange={() => toggle(c.id)}
-              />
-              {c.name} ({c.code})
-            </label>
-          ))}
+      <Card>
+        <div className="flex flex-col gap-4">
+          <Field htmlFor="access-user" label="Uživatel">
+            <Select
+              id="access-user"
+              value={userId}
+              onChange={setUserId}
+              allLabel="— Vyberte uživatele —"
+              options={users.map((u) => ({ value: String(u.id), label: `${u.last_name} ${u.first_name}` }))}
+            />
+          </Field>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {cats.map((c) => (
+              <label key={c.id} className="flex min-h-9 items-center gap-2 text-[14px] leading-5 text-[var(--mj-ink)]">
+                <input
+                  type="checkbox"
+                  className={CHOICE}
+                  checked={selected.includes(c.id)}
+                  onChange={() => toggle(c.id)}
+                />
+                {c.name} ({c.code})
+              </label>
+            ))}
+          </div>
+          <div>
+            <Button variant="primary" disabled={!userId} onClick={() => void save()}>
+              Uložit přístupy
+            </Button>
+          </div>
+          {msg ? <Alert tone={msg === "Uloženo." ? "success" : "danger"}>{msg}</Alert> : null}
         </div>
-        <button
-          type="button"
-          disabled={!userId}
-          onClick={() => void save()}
-          className="rounded-lg bg-red-600 px-4 py-2 text-white disabled:opacity-50"
-        >
-          Uložit přístupy
-        </button>
-        {msg ? <p className="text-sm text-green-700">{msg}</p> : null}
-      </div>
+      </Card>
 
-      <div className="rounded-xl border bg-white p-4 shadow-sm">
-        <h2 className="mb-2 font-semibold">Aktuální nahlížení</h2>
-        <ul className="space-y-2 text-sm">
+      <Card title="Aktuální nahlížení">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[14px] leading-5">
           {rows.map((r) => (
             <li key={r.user.id}>
               <strong>
@@ -119,7 +127,7 @@ export default function AccessSettingsClient() {
             </li>
           ))}
         </ul>
-      </div>
-    </div>
+      </Card>
+    </>
   );
 }
