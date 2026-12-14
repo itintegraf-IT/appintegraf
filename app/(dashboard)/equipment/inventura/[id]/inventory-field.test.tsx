@@ -584,6 +584,25 @@ describe("FieldDialogs", () => {
     expect(out).toContain('role="alert"');
   });
 
+  it("textová pole všech dialogů inventury mají písmo ≥ 16 px (iOS při fokusu nepřibližuje; R44 — Vysvětlení bylo 15 px)", () => {
+    const dialogs = [
+      html(<ExplainDialog line={LINES[2]} busy={false} error="" onSave={() => undefined} onCancel={() => undefined} />),
+      html(<CountDialog line={LINES[3]} busy={false} error="" onSave={() => undefined} onCancel={() => undefined} />),
+      html(
+        <ManualFindDialog open lines={LINES} openRoomName="Kancelář A" busyLineId={null} error="" onFound={() => undefined} onCancel={() => undefined} />,
+      ),
+    ];
+    const fields = dialogs.flatMap((out) =>
+      [...tags(out, "input"), ...tags(out, "textarea")].filter((t) => !/type="(hidden|checkbox|radio)"/.test(t)),
+    );
+    expect(fields.some((t) => t.includes('id="inv-explain"'))).toBe(true);
+    for (const f of fields) {
+      const sizes = classesOf(f).map((c) => c.match(/^text-\[(\d+)px\]$/)).filter(Boolean);
+      expect(sizes, f).toHaveLength(1);
+      expect(Number(sizes[0]![1]), f).toBeGreaterThanOrEqual(16);
+    }
+  });
+
   it("SubmitDialog: souhrn a překážky odevzdání jako alert", () => {
     const out = html(
       <SubmitDialog

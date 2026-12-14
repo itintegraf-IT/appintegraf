@@ -271,6 +271,9 @@ export function ExplainDialog({
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="např. vyřazeno v létě, zapůjčeno na pobočku…"
+              // Rozdíly se vysvětlují i na telefonu: písmo 16 px, jinak iOS při fokusu přiblíží stránku
+              // (výchozích 15 px sady se nemění; kancelářský dialog, proto bez linky terénu).
+              className="text-[16px]"
             />
           </div>
           <fieldset className="m-0 flex flex-col border-0 p-0">
