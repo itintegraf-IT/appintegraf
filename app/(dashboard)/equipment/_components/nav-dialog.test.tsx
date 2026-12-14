@@ -147,7 +147,11 @@ describe("EquipmentModuleNav", () => {
       const scan = link(out, "/equipment/scan")!;
       expect(scan).toContain('aria-label="Skenovat"');
       expect(scan).toContain('title="Skenovat"');
-      expect(tokens(scan.match(/\sclass="([^"]*)"/)![1])).toEqual(expect.arrayContaining(["max-sm:w-9", "max-sm:px-0"]));
+      const scanClasses = tokens(scan.match(/\sclass="([^"]*)"/)![1]);
+      // Vstup do terénu: na telefonu dotykový cíl 44 × 44 px, od sm beze změny (h-9 z velikosti md, šířka podle textu).
+      expect(scanClasses).toEqual(expect.arrayContaining(["max-sm:h-11", "max-sm:w-11", "max-sm:px-0", "h-9", "px-4"]));
+      expect(scanClasses).not.toContain("max-sm:w-9");
+      expect(scanClasses.filter((c) => /^(w|h)-/.test(c))).toEqual(["h-9"]);
       // text tlačítka se pod sm skryje (název dává aria-label), ikona zůstane
       expect(out).toContain('<span class="max-sm:hidden">Skenovat</span>');
       // Nastavení zůstává ikonou vedle Skenovat (stejný řádek s názvem modulu)

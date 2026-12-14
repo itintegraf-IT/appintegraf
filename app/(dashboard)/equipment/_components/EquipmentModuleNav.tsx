@@ -26,7 +26,7 @@ type Props = {
  * - pod ní podnavigace aktivní sekce (`SubNav` ze sady), pokud má sekce víc položek.
  *
  * Úzký displej pod `sm` (R25), jen třídami `max-sm:` (od `sm` výše je lišta beze změny):
- * - řádek 1: „Majetek“ vlevo, vpravo Skenovat jako ikonové tlačítko (aria-label, title) a Nastavení,
+ * - řádek 1: „Majetek“ vlevo, vpravo Skenovat jako ikonové tlačítko 44 px (aria-label, title) a Nastavení,
  * - řádek 2: sekce v jednom vodorovně posuvném řádku (`order-last` + `basis-full` je zalomí pod řádek 1),
  * - podnavigace také vodorovně posuvná bez zalamování,
  * - aktivní odkazy se při mountu posunou do viditelné oblasti (`scrollActiveNavIntoView`).
@@ -85,7 +85,7 @@ export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false
           })}
         </nav>
         <div className="flex items-center gap-2 py-2">
-          {/* Pod sm ikonové tlačítko: text se skryje, název dává aria-label (stejný jako viditelný text od sm). */}
+          {/* Pod sm ikonové tlačítko 44 × 44 px (vstup do terénu, dotykový cíl): text se skryje, název dává aria-label (stejný jako viditelný text od sm). */}
           <Link
             href={nav.scanHref}
             aria-label="Skenovat"
@@ -93,7 +93,7 @@ export function EquipmentModuleNav({ canAdmin = false, canManageRegister = false
             aria-current={active.scan ? "page" : undefined}
             className={buttonClasses(
               { variant: "secondary" },
-              cn("max-sm:w-9 max-sm:px-0", active.scan && "bg-[var(--mj-surface-sunken)]"),
+              cn("max-sm:h-11 max-sm:w-11 max-sm:px-0", active.scan && "bg-[var(--mj-surface-sunken)]"),
             )}
           >
             <ScanLine className="h-4 w-4" aria-hidden />
