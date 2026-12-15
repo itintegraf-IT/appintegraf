@@ -1,4 +1,4 @@
-import { rgb } from "pdf-lib";
+import { PDFFont, rgb } from "pdf-lib";
 import { setupPdfWithFonts } from "@/lib/vyroba/protocol/fonts";
 
 export type EshopOrderConfirmationPdfInput = {
@@ -34,6 +34,39 @@ function trunc(text: string, max: number): string {
   return text.slice(0, max - 1) + "…";
 }
 
+function wrapTextLines(
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+  measure: (s: string) => number
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return ["—"];
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (measure(candidate) <= maxWidth) {
+      current = candidate;
+      continue;
+    }
+    if (current) lines.push(current);
+    current = word;
+    if (lines.length >= maxLines) break;
+  }
+  if (current && lines.length < maxLines) lines.push(current);
+
+  // Pokud jedno slovo přesahuje šířku, ořízni.
+  return lines.map((line) => {
+    if (measure(line) <= maxWidth) return line;
+    let cut = line;
+    while (cut.length > 1 && measure(cut + "…") > maxWidth) {
+      cut = cut.slice(0, -1);
+    }
+    return cut + "…";
+  });
+}
+
 /** Potvrzení objednávky z e-shopu (A4 PDF). */
 export async function buildEshopOrderConfirmationPdf(
   input: EshopOrderConfirmationPdfInput
@@ -43,6 +76,7 @@ export async function buildEshopOrderConfirmationPdf(
   const margin = 40;
   const pageW = page.getWidth();
   const pageH = page.getHeight();
+  const contentRight = pageW - margin;
   let y = pageH - margin;
 
   const draw = (
@@ -55,6 +89,23 @@ export async function buildEshopOrderConfirmationPdf(
       y,
       size,
       font: opts.bold ? fontBold : font,
+      color: rgb(0.15, 0.15, 0.15),
+    });
+  };
+
+  const drawRight = (
+    text: string,
+    rightX: number,
+    opts: { size?: number; bold?: boolean; yPos?: number } = {}
+  ) => {
+    const size = opts.size ?? 9;
+    const f: PDFFont = opts.bold ? fontBold : font;
+    const w = f.widthOfTextAtSize(text, size);
+    page.drawText(text, {
+      x: rightX - w,
+      y: opts.yPos ?? y,
+      size,
+      font: f,
       color: rgb(0.15, 0.15, 0.15),
     });
   };
@@ -99,46 +150,87 @@ export async function buildEshopOrderConfirmationPdf(
   draw("Položky", { bold: true, size: 11 });
   y -= 16;
 
-  const colCode = margin;
-  const colQty = margin + 160;
-  const colUnit = margin + 230;
-  const colSub = margin + 340;
+  // Sloupce zprava: Celkem | Cena/ks | Množství | Produkt (zbytek)
+  const colSubRight = contentRight;
+  const colUnitRight = contentRight - 95;
+  const colQtyRight = contentRight - 95 - 85;
+  const colProductLeft = margin;
+  const colProductWidth = colQtyRight - 12 - colProductLeft;
+  const colQtyLeft = colQtyRight - 70;
+  const colUnitLeft = colUnitRight - 80;
 
   const headerY = y;
-  page.drawText("Produkt", { x: colCode, y: headerY, size: 9, font: fontBold });
-  page.drawText("Množství", { x: colQty, y: headerY, size: 9, font: fontBold });
-  page.drawText("Cena/ks", { x: colUnit, y: headerY, size: 9, font: fontBold });
-  page.drawText("Celkem", { x: colSub, y: headerY, size: 9, font: fontBold });
+  page.drawText("Produkt", {
+    x: colProductLeft,
+    y: headerY,
+    size: 9,
+    font: fontBold,
+  });
+  page.drawText("Množství", {
+    x: colQtyLeft,
+    y: headerY,
+    size: 9,
+    font: fontBold,
+  });
+  page.drawText("Cena/ks", {
+    x: colUnitLeft,
+    y: headerY,
+    size: 9,
+    font: fontBold,
+  });
+  drawRight("Celkem", colSubRight, { size: 9, bold: true, yPos: headerY });
   y -= 6;
   page.drawLine({
     start: { x: margin, y },
-    end: { x: pageW - margin, y },
+    end: { x: contentRight, y },
     thickness: 0.8,
     color: rgb(0.7, 0.7, 0.7),
   });
   y -= 14;
 
+  const rowSize = 9;
+  const lineGap = 11;
+
   for (const it of input.items) {
-    if (y < margin + 60) {
-      // jednoduchý přetečení na další stránku neřešíme u typických B2B košíků;
-      // pokud by položek bylo hodně, zkrátíme label.
-      break;
-    }
-    const title = trunc(
-      [it.code, it.label].filter(Boolean).join(" · ") || "Produkt",
-      42
+    if (y < margin + 60) break;
+
+    const title =
+      [it.code, it.label].filter(Boolean).join(" · ") || "Produkt";
+    const titleLines = wrapTextLines(
+      title,
+      colProductWidth,
+      3,
+      (s) => font.widthOfTextAtSize(s, rowSize)
     );
-    page.drawText(title, { x: colCode, y, size: 9, font });
-    page.drawText(`${it.quantity} ks`, { x: colQty, y, size: 9, font });
-    page.drawText(money(it.unitPrice), { x: colUnit, y, size: 9, font });
-    page.drawText(money(it.subtotal), { x: colSub, y, size: 9, font });
-    y -= 14;
+    const rowTop = y;
+    for (let i = 0; i < titleLines.length; i++) {
+      page.drawText(titleLines[i], {
+        x: colProductLeft,
+        y: rowTop - i * lineGap,
+        size: rowSize,
+        font,
+        color: rgb(0.15, 0.15, 0.15),
+      });
+    }
+
+    const qtyText = `${it.quantity.toLocaleString("cs-CZ")} ks`;
+    drawRight(qtyText, colQtyRight, { size: rowSize, yPos: rowTop });
+    drawRight(money(it.unitPrice), colUnitRight, {
+      size: rowSize,
+      yPos: rowTop,
+    });
+    drawRight(money(it.subtotal), colSubRight, {
+      size: rowSize,
+      yPos: rowTop,
+    });
+
+    y -= Math.max(lineGap, titleLines.length * lineGap) + 4;
   }
 
   y -= 6;
   page.drawLine({
     start: { x: margin, y },
-    end: { x: pageW - margin, y },
+    end: { x: contentRight, y },
     thickness: 0.8,
     color: rgb(0.7, 0.7, 0.7),
   });

@@ -6,6 +6,7 @@ import {
   addToCart,
   formatPriceInput,
   parsePriceInput,
+  readCart,
   sanitizePriceDraft,
 } from "./_lib/cart";
 import {
@@ -63,12 +64,14 @@ function QtyAndAdd({
   value,
   onChange,
   onBlur,
+  onFocus,
   onAdd,
 }: {
   flex?: boolean;
   value: number | "";
   onChange: (raw: string) => void;
   onBlur: () => void;
+  onFocus: () => void;
   onAdd: (unitPrice: number | null) => void;
 }) {
   const [priceDraft, setPriceDraft] = useState("");
@@ -88,8 +91,9 @@ function QtyAndAdd({
       <input
         type="number"
         min={1}
-        value={value}
+        value={value === "" ? "" : value}
         onChange={(e) => onChange(e.target.value)}
+        onFocus={onFocus}
         onBlur={onBlur}
         className="w-24 rounded-md border border-gray-300 px-2 py-1.5 text-sm sm:w-28"
         aria-label="Množství"
@@ -131,8 +135,9 @@ export default function ImlEshopCatalogPage() {
   const [perPage, setPerPage] = useState<EshopPerPage>(25);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  /** Prázdný string = mezistav při mazání/přepisování. */
+  /** Prázdný string = mezistav při mazání/přepisování; výchozí = prázdné (placeholder ks). */
   const [qtyById, setQtyById] = useState<Record<number, number | "">>({});
+  const [cartIds, setCartIds] = useState<Set<number>>(() => new Set());
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<CatalogView>("grid");
   const [preview, setPreview] = useState<Product | null>(null);
@@ -179,6 +184,23 @@ export default function ImlEshopCatalogPage() {
       /* ignore */
     }
   }, [perPage]);
+
+  useEffect(() => {
+    if (!me) {
+      setCartIds(new Set());
+      return;
+    }
+    const syncCart = () => {
+      setCartIds(new Set(readCart(me.id).map((it) => it.product_id)));
+    };
+    syncCart();
+    window.addEventListener("iml-eshop-cart", syncCart);
+    window.addEventListener("storage", syncCart);
+    return () => {
+      window.removeEventListener("iml-eshop-cart", syncCart);
+      window.removeEventListener("storage", syncCart);
+    };
+  }, [me]);
 
   useEffect(() => {
     let cancelled = false;
@@ -261,6 +283,17 @@ export default function ImlEshopCatalogPage() {
 
   function commitQty(productId: number) {
     setQtyById((prev) => ({ ...prev, [productId]: resolveQty(productId) }));
+  }
+
+  /** Klik do pole: vyprázdnit výchozí 1 / prázdné, ať jde rovnou psát. */
+  function focusQty(productId: number) {
+    setQtyById((prev) => {
+      const v = prev[productId];
+      if (v === undefined || v === "" || v === 1) {
+        return { ...prev, [productId]: "" };
+      }
+      return prev;
+    });
   }
 
   function addProduct(p: Product, unitPrice: number | null) {
@@ -367,12 +400,23 @@ export default function ImlEshopCatalogPage() {
 
       {!loading && products.length > 0 && view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {products.map((p) => (
+          {products.map((p) => {
+            const inCart = cartIds.has(p.id);
+            return (
             <article
               key={p.id}
-              className="flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm"
+              className={`flex flex-col overflow-hidden rounded-xl border shadow-sm ${
+                inCart
+                  ? "border-[#E40101]/40 bg-[#E40101]/5"
+                  : "border-gray-200 bg-white"
+              }`}
             >
-              <div className="flex h-40 items-center justify-center bg-gray-50">
+              <div className="relative flex h-40 items-center justify-center bg-gray-50">
+                {inCart ? (
+                  <span className="absolute left-2 top-2 z-10 rounded-md bg-[#E40101] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                    V košíku
+                  </span>
+                ) : null}
                 {p.image_url ? (
                   <button
                     type="button"
@@ -408,15 +452,17 @@ export default function ImlEshopCatalogPage() {
                 <div className="mt-auto pt-2">
                   <QtyAndAdd
                     flex
-                    value={qtyById[p.id] ?? 1}
+                    value={qtyById[p.id] ?? ""}
                     onChange={(raw) => setQtyFromInput(p.id, raw)}
+                    onFocus={() => focusQty(p.id)}
                     onBlur={() => commitQty(p.id)}
                     onAdd={(unitPrice) => addProduct(p, unitPrice)}
                   />
                 </div>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       ) : null}
 
@@ -436,8 +482,17 @@ export default function ImlEshopCatalogPage() {
               </tr>
             </thead>
             <tbody>
-              {products.map((p) => (
-                <tr key={p.id} className="border-t border-gray-100 hover:bg-gray-50/80">
+              {products.map((p) => {
+                const inCart = cartIds.has(p.id);
+                return (
+                <tr
+                  key={p.id}
+                  className={`border-t border-gray-100 ${
+                    inCart
+                      ? "bg-[#E40101]/5 hover:bg-[#E40101]/10"
+                      : "hover:bg-gray-50/80"
+                  }`}
+                >
                   {view === "list-thumbs" ? (
                     <td className="px-3 py-2">
                       {p.image_url ? (
@@ -465,6 +520,11 @@ export default function ImlEshopCatalogPage() {
                   ) : null}
                   <td className="px-3 py-2 align-middle font-mono text-xs font-semibold text-[#E40101]">
                     {p.ig_code || "—"}
+                    {inCart ? (
+                      <span className="mt-1 block w-fit rounded bg-[#E40101] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                        V košíku
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2 align-middle font-mono text-xs font-semibold text-[#303d48]">
                     {p.client_code?.trim() || "—"}
@@ -483,15 +543,17 @@ export default function ImlEshopCatalogPage() {
                   <td className="px-3 py-2 align-middle">
                     <div className="flex justify-end">
                       <QtyAndAdd
-                        value={qtyById[p.id] ?? 1}
+                        value={qtyById[p.id] ?? ""}
                         onChange={(raw) => setQtyFromInput(p.id, raw)}
+                        onFocus={() => focusQty(p.id)}
                         onBlur={() => commitQty(p.id)}
                         onAdd={(unitPrice) => addProduct(p, unitPrice)}
                       />
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

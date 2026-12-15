@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CartItem,
@@ -158,11 +159,23 @@ export default function ImlEshopCartPage() {
         Smluvní cena za kus (Kč) je volitelná — pokud ji vyplníte, uloží se do
         objednávky včetně součtů.
       </p>
+      <Link
+        href="/public/iml-eshop"
+        className="mt-3 inline-flex text-sm font-semibold text-[#E40101] hover:underline"
+      >
+        ← Zpět do katalogu
+      </Link>
 
       {items.length === 0 ? (
-        <p className="mt-8 rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
-          Košík je prázdný. Přidejte produkty z katalogu.
-        </p>
+        <div className="mt-8 rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
+          <p>Košík je prázdný. Přidejte produkty z katalogu.</p>
+          <Link
+            href="/public/iml-eshop"
+            className="mt-4 inline-flex rounded-md bg-[#E40101] px-4 py-2 text-sm font-semibold text-white hover:bg-[#c40101]"
+          >
+            Pokračovat v objednávání
+          </Link>
+        </div>
       ) : (
         <div className="mt-6 space-y-6">
           <div className="overflow-x-auto overflow-hidden rounded-xl border border-gray-200 bg-white">
