@@ -114,7 +114,7 @@ export default function ImlEshopCartPage() {
     persist(next);
   }
 
-  async function submit() {
+  async function submit(kind: "order" | "inquiry") {
     if (!me) return;
     if (items.length === 0) {
       setError("Košík je prázdný");
@@ -127,7 +127,11 @@ export default function ImlEshopCartPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/public/iml-eshop/orders", {
+      const endpoint =
+        kind === "inquiry"
+          ? "/api/public/iml-eshop/inquiries"
+          : "/api/public/iml-eshop/orders";
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -142,11 +146,20 @@ export default function ImlEshopCartPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || "Objednávku se nepodařilo odeslat");
+        setError(
+          data.error ||
+            (kind === "inquiry"
+              ? "Poptávku se nepodařilo odeslat"
+              : "Objednávku se nepodařilo odeslat")
+        );
         return;
       }
       clearCart(me.id);
-      router.push(`/public/iml-eshop/orders/${data.id}`);
+      router.push(
+        kind === "inquiry"
+          ? `/public/iml-eshop/inquiries/${data.id}`
+          : `/public/iml-eshop/orders/${data.id}`
+      );
     } finally {
       setBusy(false);
     }
@@ -279,7 +292,7 @@ export default function ImlEshopCartPage() {
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
                 className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                placeholder="Volitelná poznámka k objednávce"
+                placeholder="Volitelná poznámka k objednávce / poptávce"
               />
             </label>
           </div>
@@ -288,14 +301,29 @@ export default function ImlEshopCartPage() {
             <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
           ) : null}
 
-          <button
-            type="button"
-            disabled={busy || addresses.length === 0}
-            onClick={() => void submit()}
-            className="w-full rounded-md bg-[#E40101] px-4 py-3 text-sm font-semibold text-white hover:bg-[#c40101] disabled:opacity-60 sm:w-auto"
-          >
-            {busy ? "Odesílám…" : "Odeslat objednávku"}
-          </button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <button
+              type="button"
+              disabled={busy || addresses.length === 0}
+              onClick={() => void submit("order")}
+              className="w-full rounded-md bg-[#E40101] px-4 py-3 text-sm font-semibold text-white hover:bg-[#c40101] disabled:opacity-60 sm:w-auto"
+            >
+              {busy ? "Odesílám…" : "Odeslat objednávku"}
+            </button>
+            <button
+              type="button"
+              disabled={busy || addresses.length === 0}
+              onClick={() => void submit("inquiry")}
+              className="w-full rounded-md border border-[#303d48]/25 bg-white px-4 py-3 text-sm font-semibold text-[#303d48] hover:bg-gray-50 disabled:opacity-60 sm:w-auto"
+            >
+              {busy ? "Odesílám…" : "Odeslat jako poptávku"}
+            </button>
+          </div>
+          <p className="text-xs text-gray-500">
+            <strong>Objednávka</strong> je závazná. <strong>Poptávka</strong> je
+            žádost o nabídku (např. když neznáte ceny) — Integraf ji zpracuje a
+            případně překlopí do objednávky.
+          </p>
         </div>
       )}
     </div>

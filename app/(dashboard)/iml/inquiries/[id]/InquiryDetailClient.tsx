@@ -58,13 +58,30 @@ export function InquiryDetailClient({ initial, canWrite }: Props) {
     setJobNumber("");
     setConfirmedWithoutJobNumber(false);
     setShowConvert(true);
+    const preferredShippingId =
+      initial.custom_data &&
+      typeof initial.custom_data === "object" &&
+      !Array.isArray(initial.custom_data)
+        ? Number(
+            (initial.custom_data as Record<string, unknown>)
+              .preferred_shipping_address_id
+          )
+        : NaN;
     const res = await fetch(`/api/iml/customers/${initial.customer_id}/shipping-addresses`);
     if (res.ok) {
       const d = await res.json();
-      setAddresses(d.addresses ?? []);
-      const def = (d.addresses ?? []).find((a: { is_default?: boolean }) => a.is_default);
-      if (def) setShippingId(String(def.id));
-      else if ((d.addresses ?? []).length === 1) setShippingId(String(d.addresses[0].id));
+      const list: AddressOpt[] = d.addresses ?? [];
+      setAddresses(list);
+      const preferred =
+        Number.isFinite(preferredShippingId) && preferredShippingId > 0
+          ? list.find((a) => a.id === preferredShippingId)
+          : undefined;
+      if (preferred) setShippingId(String(preferred.id));
+      else {
+        const def = list.find((a: { is_default?: boolean }) => a.is_default);
+        if (def) setShippingId(String(def.id));
+        else if (list.length === 1) setShippingId(String(list[0].id));
+      }
     }
   };
 
@@ -115,7 +132,18 @@ export function InquiryDetailClient({ initial, canWrite }: Props) {
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Poptávka {initial.inquiry_number}</h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold text-gray-900">
+            Poptávka {initial.inquiry_number}
+            {initial.custom_data &&
+            typeof initial.custom_data === "object" &&
+            !Array.isArray(initial.custom_data) &&
+            (initial.custom_data as Record<string, unknown>).source ===
+              "eshop" ? (
+              <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-[#E40101]">
+                E-shop
+              </span>
+            ) : null}
+          </h1>
           <p className="mt-1 text-gray-600">
             {initial.iml_customers?.name ?? "Zákazník"} ·{" "}
             {new Date(initial.inquiry_date).toLocaleDateString("cs-CZ")}

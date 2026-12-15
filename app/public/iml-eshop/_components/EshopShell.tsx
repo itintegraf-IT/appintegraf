@@ -4,7 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BookOpen, LogOut, Package, ShoppingCart, Store } from "lucide-react";
+import {
+  BookOpen,
+  ClipboardList,
+  LogOut,
+  Package,
+  ShoppingCart,
+  Store,
+} from "lucide-react";
 
 type MeUser = {
   id: number;
@@ -96,6 +103,11 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
     { href: "/public/iml-eshop", label: "Katalog", icon: Store },
     { href: "/public/iml-eshop/cart", label: "Košík", icon: ShoppingCart },
     { href: "/public/iml-eshop/orders", label: "Objednávky", icon: Package },
+    {
+      href: "/public/iml-eshop/inquiries",
+      label: "Poptávky",
+      icon: ClipboardList,
+    },
   ];
 
   return (

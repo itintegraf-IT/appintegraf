@@ -5,13 +5,7 @@ import { hasModuleAccess } from "@/lib/auth-utils";
 import { logImlAudit } from "@/lib/iml-audit";
 import { parseOrderCustomData } from "@/lib/iml-order-utils";
 import { validateLineItemQuantities } from "@/lib/iml-line-item-quantity";
-
-function genInquiryNumber(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `PO-${y}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${d.getTime().toString(36).toUpperCase()}`;
-}
+import { genInquiryNumber } from "@/lib/iml/inquiry-number";
 
 export async function GET(req: NextRequest) {
   const session = await auth();

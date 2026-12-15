@@ -90,22 +90,24 @@ V **Košíku** zkontrolujete položky a odešlete objednávku.
 2. Odkaz **← Zpět do katalogu** vás vrátí k přidávání dalších produktů.
 3. Vyberte **doručovací adresu** (adresy připravuje Integraf; pokud žádná není, kontaktujte nás).
 4. Volitelně doplňte **poznámku**.
-5. Klikněte na **Odeslat objednávku**.
+5. Zvolte odeslání:
+   - **Odeslat objednávku** — závazná objednávka; potvrzení e-mailem včetně PDF.
+   - **Odeslat jako poptávku** — žádost o nabídku (např. když neznáte ceny); nejde o závaznou objednávku. Integraf poptávku zpracuje a případně ji překlopí do objednávky.
 
-Po odeslání se košík vyprázdní a otevře se detail nové objednávky. Na e-mail přijde **potvrzení** se shrnutím a **PDF přílohou**.
+Po odeslání se košík vyprázdní a otevře se detail nové objednávky nebo poptávky.
 
 ---
 
-## 7. Objednávky
+## 7. Objednávky a poptávky
 
-Záložka **Objednávky** zobrazí historii vašich objednávek z portálu.
+Záložka **Objednávky** zobrazí historii závazných objednávek z portálu.
 
 ![Seznam objednávek](/iml-eshop/navod/06-objednavky.png)
 
 - V seznamu vidíte číslo, datum, stav, počet položek a celkovou částku (pokud byly ceny vyplněné).
 - Kliknutím otevřete **detail** objednávky.
 
-Stav a další zpracování na straně Integrafu probíhá mimo portál; v e-shopu sledujete především odeslané objednávky a jejich potvrzení.
+Záložka **Poptávky** zobrazí nezávazné poptávky (stav např. nová / překlopená). Po překlopení na straně Integrafu uvidíte stav **překlopená**.
 
 ---
 
@@ -115,7 +117,8 @@ Stav a další zpracování na straně Integrafu probíhá mimo portál; v e-sho
 |------|----------------|
 | Co vidím v katalogu | Jen produkty vašeho zákazníka (firemní katalog). |
 | Heslo | Nastavení / reset jen přes odkaz od Integrafu (typicky 48 h). |
-| Cena | Volitelná; slouží jako smluvní cena/ks v objednávce. |
+| Cena | Volitelná; slouží jako smluvní cena/ks. |
+| Objednávka vs poptávka | Objednávka = závazná; poptávka = žádost o nabídku. |
 | Adresa doručení | Musí být předem založená; bez ní nelze odeslat. |
 | Odhlášení | Tlačítko s ikonou odhlášení vpravo nahoře. |
 | Návod | Vždy na [/public/iml-eshop/navod](/public/iml-eshop/navod) |

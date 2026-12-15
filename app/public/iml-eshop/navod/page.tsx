@@ -118,7 +118,7 @@ export default function ImlEshopNavodPage() {
           </li>
           <li>
             <a href="#objednavky" className="hover:text-[#E40101]">
-              Objednávky
+              Objednávky a poptávky
             </a>
           </li>
           <li>
@@ -133,7 +133,10 @@ export default function ImlEshopNavodPage() {
         <h2 className="text-xl font-extrabold text-[#303d48]">1. Co je IML zákaznický portál</h2>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-gray-700">
           <li>Firemní B2B katalog produktů (etikety / IML), které máte u Integrafu.</li>
-          <li>Objednávky odesíláte online; po odeslání dostanete potvrzení e-mailem včetně PDF.</li>
+          <li>
+            Objednávky i poptávky odesíláte online; po odeslání dostanete potvrzení
+            e-mailem.
+          </li>
           <li>Nejde o veřejný e-shop — vidíte jen produkty přiřazené vašemu účtu.</li>
         </ul>
       </section>
@@ -182,11 +185,11 @@ export default function ImlEshopNavodPage() {
       <section id="katalog" className="mt-10 scroll-mt-24">
         <h2 className="text-xl font-extrabold text-[#303d48]">5. Katalog</h2>
         <p className="mt-3 text-sm leading-relaxed text-gray-700">
-          V horní liště jsou záložky <strong>Katalog</strong>, <strong>Košík</strong> a{" "}
-          <strong>Objednávky</strong>. U produktu vyplňte množství (pole je
-          prázdné — klikněte do něj a zadejte počet), volitelně smluvní cenu za
-          kus a klikněte na <strong>Do košíku</strong>. Položky už v košíku jsou
-          zvýrazněné; u Košíku se zobrazí počet kusů.
+          V horní liště jsou záložky <strong>Katalog</strong>, <strong>Košík</strong>,{" "}
+          <strong>Objednávky</strong> a <strong>Poptávky</strong>. U produktu
+          vyplňte množství (pole je prázdné — klikněte do něj a zadejte počet),
+          volitelně smluvní cenu za kus a klikněte na <strong>Do košíku</strong>.
+          Položky už v košíku jsou zvýrazněné; u Košíku se zobrazí počet kusů.
         </p>
         <Shot {...SHOTS[3]} />
       </section>
@@ -197,19 +200,23 @@ export default function ImlEshopNavodPage() {
           <li>Upravte množství nebo cenu, případně položku odstraňte (množství 0).</li>
           <li>Odkaz <strong>← Zpět do katalogu</strong> vás vrátí k přidávání produktů.</li>
           <li>Vyberte doručovací adresu (bez adresy nelze odeslat — adresy připravuje Integraf).</li>
-          <li>Volitelně doplňte poznámku a klikněte na <strong>Odeslat objednávku</strong>.</li>
+          <li>Volitelně doplňte poznámku.</li>
+          <li>
+            <strong>Odeslat objednávku</strong> = závazná objednávka (potvrzení + PDF),
+            nebo <strong>Odeslat jako poptávku</strong> = žádost o nabídku (např. když
+            neznáte ceny).
+          </li>
         </ol>
-        <p className="mt-2 text-sm text-gray-700">
-          Po odeslání přijde na e-mail potvrzení se shrnutím a PDF přílohou.
-        </p>
         <Shot {...SHOTS[4]} />
       </section>
 
       <section id="objednavky" className="mt-10 scroll-mt-24">
-        <h2 className="text-xl font-extrabold text-[#303d48]">7. Objednávky</h2>
+        <h2 className="text-xl font-extrabold text-[#303d48]">7. Objednávky a poptávky</h2>
         <p className="mt-3 text-sm leading-relaxed text-gray-700">
-          Záložka Objednávky zobrazí historii objednávek z portálu (číslo, datum,
-          stav, položky, celková částka). Kliknutím otevřete detail.
+          Záložka <strong>Objednávky</strong> zobrazí historii závazných objednávek
+          (číslo, datum, stav, položky, celková částka). Záložka{" "}
+          <strong>Poptávky</strong> zobrazí nezávazné poptávky; po zpracování
+          Integrafem může být stav <strong>překlopená</strong>.
         </p>
         <Shot {...SHOTS[5]} />
       </section>
@@ -222,7 +229,11 @@ export default function ImlEshopNavodPage() {
               {[
                 ["Katalog", "Jen produkty vašeho zákazníka."],
                 ["Heslo", "Nastavení / reset jen přes odkaz od Integrafu (typicky 48 h)."],
-                ["Cena", "Volitelná smluvní cena za kus v objednávce."],
+                ["Cena", "Volitelná smluvní cena za kus."],
+                [
+                  "Objednávka / poptávka",
+                  "Objednávka je závazná; poptávka je žádost o nabídku.",
+                ],
                 ["Adresa", "Musí být předem založená; bez ní nelze odeslat."],
                 ["Odhlášení", "Ikona odhlášení vpravo nahoře."],
               ].map(([k, v]) => (

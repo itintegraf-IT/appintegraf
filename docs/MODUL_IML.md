@@ -29,16 +29,19 @@ Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nep
 | Login / katalog / košík / objednávky | `/public/iml-eshop`, `/login`, `/cart`, `/orders` |
 | Nastavení hesla (jednorázový odkaz) | `/public/iml-eshop/set-password?token=…` |
 | Návod pro klienty (veřejný) | `/public/iml-eshop/navod` — zdroj [`IML_ESHOP_NAVOD_KLIENT.md`](./IML_ESHOP_NAVOD_KLIENT.md) |
-| Public API | `/api/public/iml-eshop/*` |
+| Poptávky (portál) | `/public/iml-eshop/inquiries` |
+| Public API | `/api/public/iml-eshop/*` (včetně `/inquiries`) |
 | Správa přístupů | Detail zákazníka → záložka **E-shop přístup** |
 | DB | `iml_portal_users`, `iml_portal_password_tokens` |
 | Migrace | `prisma/migrations/20261211120000_iml_portal_eshop/migration.sql` |
 
 Účet je vázán na konkrétní IML jednotku (`customer_id`). Katalog = produkty centrály skupiny (`resolveCatalogCustomerId`). Objednávka vzniká jako `iml_orders` se `status=nová`, `document_kind=zakazka`, `custom_data.source=eshop` (a `prices_source=customer`, pokud jsou ceny vyplněné). Smluvní cenu/ks může zákazník vyplnit už při přidání do košíku nebo v košíku (volitelné) → `iml_order_items.unit_price` / `subtotal` a `iml_orders.total`.
 
-**Notifikace nové objednávky:** příjemci v IML → Nastavení → E-shop notifikace (`system_settings.iml_eshop_order_notify_user_ids`). In-app + e-mail (SMTP), odkaz `/iml/orders/{id}`.
+**Poptávka z e-shopu:** tlačítko **Odeslat jako poptávku** v košíku založí standardní `iml_inquiries` (+ položky) se `custom_data.source=eshop`, `portal_user_id` a `preferred_shipping_address_id`. Není to `document_kind` — překlopení na objednávku je stávající IML flow (`POST /api/iml/inquiries/[id]/convert`). Zákazník vidí historii na `/public/iml-eshop/inquiries`.
 
-**Potvrzení objednateli:** po odeslání e-mail na `iml_portal_users.email` se shrnutím a PDF přílohou (`lib/iml/eshop-order-confirmation-pdf.ts`).
+**Notifikace nové objednávky / poptávky:** příjemci v IML → Nastavení → E-shop notifikace (`system_settings.iml_eshop_order_notify_user_ids`). In-app + e-mail (SMTP); objednávka → `/iml/orders/{id}`, poptávka → `/iml/inquiries/{id}`.
+
+**Potvrzení objednateli:** po odeslání e-mail na `iml_portal_users.email` (objednávka + PDF; poptávka HTML bez PDF).
 
 ### 1.2 Rychlý start
 

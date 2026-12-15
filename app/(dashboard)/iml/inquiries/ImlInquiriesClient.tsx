@@ -19,8 +19,18 @@ type InquiryRow = {
   status: string;
   converted_order_id: number | null;
   items_count: number;
+  custom_data?: unknown;
   iml_customers?: { id: number; name: string } | null;
 };
+
+function isEshopSource(customData: unknown): boolean {
+  return (
+    !!customData &&
+    typeof customData === "object" &&
+    !Array.isArray(customData) &&
+    (customData as Record<string, unknown>).source === "eshop"
+  );
+}
 
 type Customer = { id: number; name: string };
 
@@ -154,7 +164,16 @@ export function ImlInquiriesClient({ canWrite }: Props) {
             ) : (
               rows.map((q) => (
                 <tr key={q.id} className="border-b border-gray-100 hover:bg-gray-50">
-                  <td className="px-4 py-3 font-mono text-sm">{q.inquiry_number}</td>
+                  <td className="px-4 py-3 font-mono text-sm">
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {q.inquiry_number}
+                      {isEshopSource(q.custom_data) ? (
+                        <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#E40101]">
+                          E-shop
+                        </span>
+                      ) : null}
+                    </span>
+                  </td>
                   <td className="px-4 py-3">{q.iml_customers?.name ?? "—"}</td>
                   <td className="px-4 py-3">
                     {new Date(q.inquiry_date).toLocaleDateString("cs-CZ")}

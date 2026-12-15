@@ -1354,6 +1354,182 @@ ${notesLine}
   }
 }
 
+export type SendImlEshopInquiryNotifyEmailParams = {
+  toEmail: string;
+  toName: string;
+  inquiryId: number;
+  inquiryNumber: string;
+  customerName: string;
+  portalUserLabel?: string | null;
+  itemsQty: number;
+  itemsSummary: string[];
+  totalLabel?: string | null;
+  shippingLabel?: string | null;
+  notes?: string | null;
+};
+
+/** Interní upozornění: nová poptávka z IML e-shopu. */
+export async function sendImlEshopInquiryNotifyEmail(
+  params: SendImlEshopInquiryNotifyEmailParams
+): Promise<{ success: boolean; error?: string }> {
+  const { settings, transporter } = await configuredTransporter();
+  if (!settings.enabled) return { success: true };
+  if (!transporter) {
+    return {
+      success: false,
+      error: "E-mail není nakonfigurován (chybí SMTP údaje nebo odesílatel)",
+    };
+  }
+
+  const link = `${getBaseUrl()}/iml/inquiries/${params.inquiryId}`;
+  const name = params.toName.trim() || params.toEmail;
+  const itemsHtml =
+    params.itemsSummary.length > 0
+      ? `<ul>${params.itemsSummary
+          .map((line) => `<li>${escapeHtml(line)}</li>`)
+          .join("")}</ul>`
+      : "";
+  const itemsText =
+    params.itemsSummary.length > 0
+      ? `\nPoložky:\n${params.itemsSummary.map((l) => `- ${l}`).join("\n")}\n`
+      : "";
+  const portalLine = params.portalUserLabel
+    ? `<p><strong>Odeslal:</strong> ${escapeHtml(params.portalUserLabel)}</p>`
+    : "";
+  const portalText = params.portalUserLabel
+    ? `\nOdeslal: ${params.portalUserLabel}`
+    : "";
+  const shippingLine = params.shippingLabel
+    ? `<p><strong>Preferované doručení:</strong> ${escapeHtml(params.shippingLabel)}</p>`
+    : "";
+  const shippingText = params.shippingLabel
+    ? `\nPreferované doručení: ${params.shippingLabel}`
+    : "";
+  const notesLine = params.notes?.trim()
+    ? `<p><strong>Poznámka:</strong> ${escapeHtml(params.notes.trim())}</p>`
+    : "";
+  const notesText = params.notes?.trim()
+    ? `\nPoznámka: ${params.notes.trim()}`
+    : "";
+  const totalLine = params.totalLabel
+    ? `<br/><strong>Orientační celkem:</strong> ${escapeHtml(params.totalLabel)}`
+    : "";
+  const totalText = params.totalLabel
+    ? `\nOrientační celkem: ${params.totalLabel}`
+    : "";
+
+  const html = wrapHtml(`
+<p>Dobrý den, ${escapeHtml(name)},</p>
+<p>v IML e-shopu vznikla <strong>nová poptávka</strong>.</p>
+<p><strong>Číslo:</strong> ${escapeHtml(params.inquiryNumber)}<br/>
+<strong>Zákazník:</strong> ${escapeHtml(params.customerName)}<br/>
+<strong>Celkem ks:</strong> ${params.itemsQty}${totalLine}</p>
+${portalLine}
+${shippingLine}
+${itemsHtml}
+${notesLine}
+<p><a href="${link}" style="display: inline-block; padding: 12px 24px; background: #E40101; color: white; text-decoration: none; border-radius: 6px; font-weight: 600;">Otevřít poptávku</a></p>`);
+
+  try {
+    await transporter.sendMail({
+      from: settings.fromName ? `"${settings.fromName}" <${settings.from}>` : settings.from,
+      to: params.toEmail,
+      subject: `Nová poptávka z e-shopu ${params.inquiryNumber} – ${params.customerName}`,
+      text: `Dobrý den, ${name},\n\nv IML e-shopu vznikla nová poptávka.\nČíslo: ${params.inquiryNumber}\nZákazník: ${params.customerName}\nCelkem ks: ${params.itemsQty}${totalText}${portalText}${shippingText}${itemsText}${notesText}\n\nOtevřít: ${link}`,
+      html,
+    });
+    return { success: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("sendImlEshopInquiryNotifyEmail error:", msg);
+    return { success: false, error: msg };
+  }
+}
+
+export type SendImlEshopInquiryConfirmationEmailParams = {
+  toEmail: string;
+  toName: string;
+  inquiryId: number;
+  inquiryNumber: string;
+  customerName: string;
+  itemsQty: number;
+  itemsSummary: string[];
+  totalLabel?: string | null;
+  shippingLabel?: string | null;
+  notes?: string | null;
+};
+
+/** Potvrzení poptávky z e-shopu pro odesílatele (bez PDF). */
+export async function sendImlEshopInquiryConfirmationEmail(
+  params: SendImlEshopInquiryConfirmationEmailParams
+): Promise<{ success: boolean; error?: string }> {
+  const { settings, transporter } = await configuredTransporter();
+  if (!settings.enabled) return { success: true };
+  if (!transporter) {
+    return {
+      success: false,
+      error: "E-mail není nakonfigurován (chybí SMTP údaje nebo odesílatel)",
+    };
+  }
+
+  const link = `${getBaseUrl()}/public/iml-eshop/inquiries/${params.inquiryId}`;
+  const name = params.toName.trim() || params.toEmail;
+  const itemsHtml =
+    params.itemsSummary.length > 0
+      ? `<ul>${params.itemsSummary
+          .map((line) => `<li>${escapeHtml(line)}</li>`)
+          .join("")}</ul>`
+      : "";
+  const itemsText =
+    params.itemsSummary.length > 0
+      ? `\nPoložky:\n${params.itemsSummary.map((l) => `- ${l}`).join("\n")}\n`
+      : "";
+  const shippingLine = params.shippingLabel
+    ? `<p><strong>Preferované doručení:</strong> ${escapeHtml(params.shippingLabel)}</p>`
+    : "";
+  const shippingText = params.shippingLabel
+    ? `\nPreferované doručení: ${params.shippingLabel}`
+    : "";
+  const notesLine = params.notes?.trim()
+    ? `<p><strong>Poznámka:</strong> ${escapeHtml(params.notes.trim())}</p>`
+    : "";
+  const notesText = params.notes?.trim()
+    ? `\nPoznámka: ${params.notes.trim()}`
+    : "";
+  const totalLine = params.totalLabel
+    ? `<br/><strong>Orientační celkem:</strong> ${escapeHtml(params.totalLabel)}`
+    : "";
+  const totalText = params.totalLabel
+    ? `\nOrientační celkem: ${params.totalLabel}`
+    : "";
+
+  const html = wrapHtml(`
+<p>Dobrý den, ${escapeHtml(name)},</p>
+<p>přijali jsme vaši <strong>poptávku</strong> z IML e-shopu Integraf. Nejde o závaznou objednávku — ozveme se s nabídkou.</p>
+<p><strong>Číslo:</strong> ${escapeHtml(params.inquiryNumber)}<br/>
+<strong>Zákazník:</strong> ${escapeHtml(params.customerName)}<br/>
+<strong>Celkem ks:</strong> ${params.itemsQty}${totalLine}</p>
+${shippingLine}
+${itemsHtml}
+${notesLine}
+<p><a href="${link}" style="display: inline-block; padding: 12px 24px; background: #E40101; color: white; text-decoration: none; border-radius: 6px; font-weight: 600;">Zobrazit poptávku</a></p>`);
+
+  try {
+    await transporter.sendMail({
+      from: settings.fromName ? `"${settings.fromName}" <${settings.from}>` : settings.from,
+      to: params.toEmail,
+      subject: `Potvrzení poptávky ${params.inquiryNumber} – Integraf`,
+      text: `Dobrý den, ${name},\n\npřijali jsme vaši poptávku z IML e-shopu Integraf. Nejde o závaznou objednávku.\nČíslo: ${params.inquiryNumber}\nZákazník: ${params.customerName}\nCelkem ks: ${params.itemsQty}${totalText}${shippingText}${itemsText}${notesText}\n\nZobrazit: ${link}`,
+      html,
+    });
+    return { success: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("sendImlEshopInquiryConfirmationEmail error:", msg);
+    return { success: false, error: msg };
+  }
+}
+
 export type SendImlPortalInviteEmailParams = {
   toEmail: string;
   toName: string;
