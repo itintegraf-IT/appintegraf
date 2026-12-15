@@ -21,7 +21,13 @@ type ItemRow = {
   iml_products: ProductMini | null;
 };
 
-type AddressOpt = { id: number; label: string | null; city: string | null; street: string | null };
+type AddressOpt = {
+  id: number;
+  label: string | null;
+  city: string | null;
+  street: string | null;
+  is_default?: boolean;
+};
 
 export type InquiryDetailPayload = {
   id: number;
@@ -78,7 +84,7 @@ export function InquiryDetailClient({ initial, canWrite }: Props) {
           : undefined;
       if (preferred) setShippingId(String(preferred.id));
       else {
-        const def = list.find((a: { is_default?: boolean }) => a.is_default);
+        const def = list.find((a) => a.is_default);
         if (def) setShippingId(String(def.id));
         else if (list.length === 1) setShippingId(String(list[0].id));
       }
