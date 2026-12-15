@@ -58,6 +58,10 @@ export const HELP_DOC_SLUGS: Record<
     file: "MODUL_IML.md",
     title: "Modul IML – dokumentace",
   },
+  "iml-eshop-navod-klient": {
+    file: "IML_ESHOP_NAVOD_KLIENT.md",
+    title: "IML e-shop – návod pro klienty",
+  },
   "iml-vyseky": {
     file: "IML_VYSEKY.md",
     title: "IML – katalog výseků (postup 1–3)",

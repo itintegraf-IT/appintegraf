@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthHero } from "../_components/AuthHero";
 
@@ -67,7 +68,17 @@ function SetPasswordForm() {
   return (
     <AuthHero title="Nastavení hesla">
       {!ready ? (
-        <p className="text-sm text-gray-600">{error || "Ověřuji odkaz…"}</p>
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600">{error || "Ověřuji odkaz…"}</p>
+          <p className="text-center text-sm">
+            <Link
+              href="/public/iml-eshop/navod"
+              className="font-semibold text-[#E40101] hover:underline"
+            >
+              Návod pro uživatele
+            </Link>
+          </p>
+        </div>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4">
           {emailMasked ? (
@@ -109,6 +120,14 @@ function SetPasswordForm() {
           >
             {busy ? "Ukládám…" : "Uložit heslo a pokračovat"}
           </button>
+          <p className="text-center text-sm">
+            <Link
+              href="/public/iml-eshop/navod"
+              className="font-semibold text-[#E40101] hover:underline"
+            >
+              Návod pro uživatele
+            </Link>
+          </p>
         </form>
       )}
     </AuthHero>

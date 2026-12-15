@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthHero } from "../_components/AuthHero";
 
@@ -70,6 +71,14 @@ export default function ImlEshopLoginPage() {
         <p className="text-center text-xs text-gray-500">
           Heslo vám nastaví Integraf přes jednorázový odkaz. Self-service registrace
           není k dispozici.
+        </p>
+        <p className="text-center text-sm">
+          <Link
+            href="/public/iml-eshop/navod"
+            className="font-semibold text-[#E40101] hover:underline"
+          >
+            Návod pro uživatele
+          </Link>
         </p>
       </form>
     </AuthHero>

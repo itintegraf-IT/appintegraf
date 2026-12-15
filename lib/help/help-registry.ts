@@ -387,6 +387,7 @@ export const HELP_REGISTRY: Record<string, HelpEntry> = {
     ],
     docs: [
       { label: "Kompletní dokumentace modulu IML", href: "/help/modul-iml" },
+      { label: "E-shop – návod pro klienty", href: "/help/iml-eshop-navod-klient" },
       { label: "Výseky – postup 1–3", href: "/help/iml-vyseky" },
       { label: "Implementační plán rozšíření (newsec)", href: "/help/iml-newsec" },
     ],

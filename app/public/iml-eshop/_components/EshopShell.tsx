@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LogOut, Package, ShoppingCart, Store } from "lucide-react";
+import { BookOpen, LogOut, Package, ShoppingCart, Store } from "lucide-react";
 
 type MeUser = {
   id: number;
@@ -14,6 +14,7 @@ type MeUser = {
 };
 
 const AUTH_PAGES = ["/public/iml-eshop/login", "/public/iml-eshop/set-password"];
+const PUBLIC_PAGES = [...AUTH_PAGES, "/public/iml-eshop/navod"];
 
 export function EshopShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -21,6 +22,12 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
   const isAuthPage = AUTH_PAGES.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`)
   );
+  const isPublicPage = PUBLIC_PAGES.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+  const isNavodPage =
+    pathname === "/public/iml-eshop/navod" ||
+    pathname.startsWith("/public/iml-eshop/navod/");
   const [user, setUser] = useState<MeUser | null>(null);
   const [cartCount, setCartCount] = useState(0);
 
@@ -33,6 +40,10 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
     (async () => {
       const res = await fetch("/api/public/iml-eshop/me");
       if (res.status === 401) {
+        if (isPublicPage) {
+          if (!cancelled) setUser(null);
+          return;
+        }
         router.replace("/public/iml-eshop/login");
         return;
       }
@@ -43,7 +54,7 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isAuthPage, pathname, router]);
+  }, [isAuthPage, isPublicPage, pathname, router]);
 
   useEffect(() => {
     if (isAuthPage || !user) return;
@@ -92,7 +103,10 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-[#303d48]/10 bg-white shadow-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
           <div className="flex items-center gap-3">
-            <Link href="/public/iml-eshop" className="flex items-center gap-3">
+            <Link
+              href={user ? "/public/iml-eshop" : "/public/iml-eshop/login"}
+              className="flex items-center gap-3"
+            >
               <Image
                 src="/public/brand/integraf/IG_logo_color_small.png"
                 alt="Integraf"
@@ -107,46 +121,71 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
           <nav className="flex items-center gap-1 sm:gap-2">
-            {nav.map((item) => {
-              const active =
-                item.href === "/public/iml-eshop"
-                  ? pathname === item.href
-                  : pathname.startsWith(item.href);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-semibold transition-colors ${
-                    active
-                      ? "bg-[#E40101]/10 text-[#E40101]"
-                      : "text-[#303d48] hover:bg-gray-50"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span className="hidden sm:inline">{item.label}</span>
-                  {item.href.endsWith("/cart") && cartCount > 0 ? (
-                    <span className="rounded-full bg-[#E40101] px-1.5 text-[10px] font-bold text-white">
-                      {cartCount}
-                    </span>
-                  ) : null}
-                </Link>
-              );
-            })}
-            <div className="ml-2 hidden max-w-[180px] truncate text-right text-xs text-gray-500 md:block">
-              <div className="truncate font-semibold text-[#303d48]">
-                {user?.customer_name ?? "…"}
-              </div>
-              <div className="truncate">{user?.name || user?.email}</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="ml-1 inline-flex items-center gap-1 rounded-md border border-gray-200 px-2.5 py-2 text-sm font-semibold text-[#303d48] hover:bg-gray-50"
-              title="Odhlásit"
+            {user
+              ? nav.map((item) => {
+                  const active =
+                    item.href === "/public/iml-eshop"
+                      ? pathname === item.href
+                      : pathname.startsWith(item.href);
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-semibold transition-colors ${
+                        active
+                          ? "bg-[#E40101]/10 text-[#E40101]"
+                          : "text-[#303d48] hover:bg-gray-50"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span className="hidden sm:inline">{item.label}</span>
+                      {item.href.endsWith("/cart") && cartCount > 0 ? (
+                        <span className="rounded-full bg-[#E40101] px-1.5 text-[10px] font-bold text-white">
+                          {cartCount}
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })
+              : null}
+            <Link
+              href="/public/iml-eshop/navod"
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-semibold transition-colors ${
+                isNavodPage
+                  ? "bg-[#E40101]/10 text-[#E40101]"
+                  : "text-[#303d48] hover:bg-gray-50"
+              }`}
+              title="Návod pro uživatele"
             >
-              <LogOut className="h-4 w-4" />
-            </button>
+              <BookOpen className="h-4 w-4" />
+              <span className="hidden sm:inline">Návod</span>
+            </Link>
+            {user ? (
+              <>
+                <div className="ml-2 hidden max-w-[180px] truncate text-right text-xs text-gray-500 md:block">
+                  <div className="truncate font-semibold text-[#303d48]">
+                    {user.customer_name}
+                  </div>
+                  <div className="truncate">{user.name || user.email}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="ml-1 inline-flex items-center gap-1 rounded-md border border-gray-200 px-2.5 py-2 text-sm font-semibold text-[#303d48] hover:bg-gray-50"
+                  title="Odhlásit"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </>
+            ) : (
+              <Link
+                href="/public/iml-eshop/login"
+                className="ml-1 inline-flex items-center rounded-md bg-[#E40101] px-3 py-2 text-sm font-semibold text-white hover:bg-[#c40101]"
+              >
+                Přihlásit
+              </Link>
+            )}
           </nav>
         </div>
       </header>

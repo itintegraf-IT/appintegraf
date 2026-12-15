@@ -28,6 +28,7 @@ Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nep
 |----|-----|
 | Login / katalog / košík / objednávky | `/public/iml-eshop`, `/login`, `/cart`, `/orders` |
 | Nastavení hesla (jednorázový odkaz) | `/public/iml-eshop/set-password?token=…` |
+| Návod pro klienty (veřejný) | `/public/iml-eshop/navod` — zdroj [`IML_ESHOP_NAVOD_KLIENT.md`](./IML_ESHOP_NAVOD_KLIENT.md) |
 | Public API | `/api/public/iml-eshop/*` |
 | Správa přístupů | Detail zákazníka → záložka **E-shop přístup** |
 | DB | `iml_portal_users`, `iml_portal_password_tokens` |
