@@ -118,7 +118,7 @@ export const productMaterialIncludes = {
       materials: { select: { id: true, name: true, code: true, category_code: true } },
     },
   },
-} as const;
+};
 
 function parseIdList(raw: unknown): number[] {
   if (!Array.isArray(raw)) return [];
