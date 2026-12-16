@@ -2,15 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import type { MaterialCategoryCode } from "@/lib/materialy/categories";
-
 type Option = {
   id: number;
   label: string;
 };
 
 type Props = {
-  category: Extract<MaterialCategoryCode, "PAPER" | "FOIL">;
+  category: "PAPER" | "FOIL";
   /** Primární materiál (string ID) — nesmí být v náhradách. */
   primaryId: string;
   value: string[];
