@@ -109,6 +109,8 @@ Záložka **Objednávky** zobrazí historii závazných objednávek z portálu.
 
 Záložka **Poptávky** zobrazí nezávazné poptávky (stav např. nová / překlopená). Po překlopení na straně Integrafu uvidíte stav **překlopená**.
 
+![Seznam poptávek](/iml-eshop/navod/07-poptavky.png)
+
 ---
 
 ## 8. Tipy a limity

@@ -26,17 +26,22 @@ const SHOTS = [
   {
     src: "/iml-eshop/navod/04-katalog.png",
     alt: "Katalog produktů",
-    caption: "Katalog – množství, cena a tlačítko Do košíku",
+    caption: "Katalog – v navigaci Katalog, Košík, Objednávky, Poptávky",
   },
   {
     src: "/iml-eshop/navod/05-kosik.png",
     alt: "Košík s položkami",
-    caption: "Košík – adresa, poznámka a odeslání objednávky",
+    caption: "Košík – objednávka i odeslání jako poptávka",
   },
   {
     src: "/iml-eshop/navod/06-objednavky.png",
     alt: "Seznam objednávek",
-    caption: "Seznam odeslaných objednávek",
+    caption: "Seznam odeslaných objednávek (v navigaci i Poptávky)",
+  },
+  {
+    src: "/iml-eshop/navod/07-poptavky.png",
+    alt: "Seznam poptávek",
+    caption: "Seznam poptávek – nová / překlopená",
   },
 ] as const;
 
@@ -219,6 +224,7 @@ export default function ImlEshopNavodPage() {
           Integrafem může být stav <strong>překlopená</strong>.
         </p>
         <Shot {...SHOTS[5]} />
+        <Shot {...SHOTS[6]} />
       </section>
 
       <section id="tipy" className="mt-10 scroll-mt-24">
