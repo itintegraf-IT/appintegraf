@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-16-iml-material-nahrady",
+      "date": "2026-12-16",
+      "title": "Aktualizace systému (16. 12. 2026)",
+      "items": [
+        {
+          "modules": ["iml"],
+          "text": "IML produkty: u papíru a fólie lze kromě primárního materiálu nastavit náhrady ze stejné kategorie katalogu (záložka Materiály a detail produktu)."
+        }
+      ]
+    },
+    {
       "id": "2026-12-11-makety-grafika",
       "date": "2026-12-11",
       "title": "Aktualizace systému (11. 12. 2026) — grafika",
