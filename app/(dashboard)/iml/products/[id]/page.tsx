@@ -266,12 +266,44 @@ export default async function ImlProductDetailPage({
       content: (
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <p className="text-sm text-gray-500">Papír</p>
+            <p className="text-sm text-gray-500">Papír (primární)</p>
             <p className="font-medium">{materialLabel(product.paper_material) ?? "-"}</p>
+            {(() => {
+              const alts = product.iml_product_material_alternates.filter(
+                (a) => a.category_code === "PAPER"
+              );
+              if (alts.length === 0) return null;
+              return (
+                <div className="mt-2">
+                  <p className="text-xs text-gray-500">Náhrady</p>
+                  <ul className="mt-1 list-inside list-disc text-sm font-medium text-gray-800">
+                    {alts.map((a) => (
+                      <li key={a.id}>{materialLabel(a.materials) ?? `#${a.material_id}`}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
           </div>
           <div>
-            <p className="text-sm text-gray-500">Druh fólie</p>
+            <p className="text-sm text-gray-500">Druh fólie (primární)</p>
             <p className="font-medium">{foilDisplay}</p>
+            {(() => {
+              const alts = product.iml_product_material_alternates.filter(
+                (a) => a.category_code === "FOIL"
+              );
+              if (alts.length === 0) return null;
+              return (
+                <div className="mt-2">
+                  <p className="text-xs text-gray-500">Náhrady</p>
+                  <ul className="mt-1 list-inside list-disc text-sm font-medium text-gray-800">
+                    {alts.map((a) => (
+                      <li key={a.id}>{materialLabel(a.materials) ?? `#${a.material_id}`}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
           </div>
           <div>
             <p className="text-sm text-gray-500">Barevnost / pokrytí</p>

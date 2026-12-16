@@ -106,6 +106,12 @@ export default function ImlProductAddPage() {
           color_material_id: form.color_material_id ? parseInt(form.color_material_id, 10) : null,
           paper_material_id: form.paper_material_id ? parseInt(form.paper_material_id, 10) : null,
           lacquer_material_id: form.lacquer_material_id ? parseInt(form.lacquer_material_id, 10) : null,
+          paper_material_alternate_ids: form.paper_material_alternate_ids
+            .map((x) => parseInt(x, 10))
+            .filter((n) => Number.isFinite(n) && n > 0),
+          foil_material_alternate_ids: form.foil_material_alternate_ids
+            .map((x) => parseInt(x, 10))
+            .filter((n) => Number.isFinite(n) && n > 0),
           positions_on_sheet: form.positions_on_sheet ? parseInt(form.positions_on_sheet, 10) : null,
           labels_per_sheet: form.labels_per_sheet ? parseInt(form.labels_per_sheet, 10) : null,
           pieces_per_box: form.pieces_per_box ? parseInt(form.pieces_per_box, 10) : null,

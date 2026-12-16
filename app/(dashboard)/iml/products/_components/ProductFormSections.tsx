@@ -27,6 +27,7 @@ import {
   imlToolDisplayCode,
 } from "@/lib/iml/product-list-columns";
 import { MaterialSelect } from "../../_components/MaterialSelect";
+import { MaterialAlternatesField } from "../../_components/MaterialAlternatesField";
 import ProductPantoneEditor, {
   type ProductColorRow,
 } from "./ProductPantoneEditor";
@@ -71,6 +72,10 @@ export type ProductFormState = {
   color_material_id: string;
   paper_material_id: string;
   lacquer_material_id: string;
+  /** ID náhrad (PAPER), bez primárního. */
+  paper_material_alternate_ids: string[];
+  /** ID náhrad (FOIL), bez primárního. */
+  foil_material_alternate_ids: string[];
   foil_type: string;
   color_coverage: string;
   print_note: string;
@@ -702,18 +707,24 @@ export default function ProductFormSections({
             <div>
               <MaterialSelect
                 category="PAPER"
-                label="Papír"
+                label="Papír (primární)"
                 value={form.paper_material_id}
                 onChange={(mid) => setField("paper_material_id", mid)}
               />
               {err.paper_material_id && (
                 <p className="mt-1 text-xs text-red-600">{err.paper_material_id}</p>
               )}
+              <MaterialAlternatesField
+                category="PAPER"
+                primaryId={form.paper_material_id}
+                value={form.paper_material_alternate_ids}
+                onChange={(ids) => setField("paper_material_alternate_ids", ids)}
+              />
             </div>
             <div>
               <MaterialSelect
                 category="FOIL"
-                label="Druh fólie"
+                label="Druh fólie (primární)"
                 value={form.foil_material_id}
                 onChange={(mid, label) => {
                   setField("foil_material_id", mid);
@@ -723,7 +734,13 @@ export default function ProductFormSections({
               {err.foil_material_id && (
                 <p className="mt-1 text-xs text-red-600">{err.foil_material_id}</p>
               )}
-              <p className="mt-1 text-xs text-gray-400">Číselník v Nastavení IML › Fólie.</p>
+              <p className="mt-1 text-xs text-gray-400">Číselník v katalogu materiálů › Fólie.</p>
+              <MaterialAlternatesField
+                category="FOIL"
+                primaryId={form.foil_material_id}
+                value={form.foil_material_alternate_ids}
+                onChange={(ids) => setField("foil_material_alternate_ids", ids)}
+              />
             </div>
             <div>
               <MaterialSelect
@@ -1069,6 +1086,8 @@ export const emptyProductForm: ProductFormState = {
   color_material_id: "",
   paper_material_id: "",
   lacquer_material_id: "",
+  paper_material_alternate_ids: [],
+  foil_material_alternate_ids: [],
   foil_type: "",
   color_coverage: "",
   print_note: "",

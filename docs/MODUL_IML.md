@@ -108,7 +108,7 @@ Modul IML poskytuje:
 |---------|------|
 | **Identifikace** | Zákazník, kódy IG/klient, zadavatel, SKU |
 | **Výseky** | Tvar etikety, výsek, montáž, pozice na archu, etiket na TA (`labels_per_sheet`), balení |
-| **Materiály** | Papír, fólie, **barevnost (katalog materiálů)**, lak, poznámky k tisku/výrobě |
+| **Materiály** | Papír a fólie (primární + náhrady), **barevnost (katalog)**, lak, poznámky k tisku/výrobě |
 | **Barvy** | Pantone řádky + % pokrytí, live preview spotřeby (závisí na `labels_per_sheet`) |
 | **Tisková data** | Schválení + datum, stav položky, verze PDF, sklad, **formát š/v (mm)**, počet barev, souhrn barev (text), etiketa (řezaná/výsek), EAN, vzor min. tisku, nátisk, log, interní pozn. |
 
@@ -132,7 +132,9 @@ Na produktu:
 
 ### 3.4 Materiály
 
-- Název/druh fólie, Barevnost (katalog) + volitelná poznámka / % pokrytí, Lak, Poznámka k tisku, Výrobní poznámky
+- Papír a fólie: **primární** materiál (`paper_material_id` / `foil_material_id`) + volitelné **náhrady** v `iml_product_material_alternates` (`category_code` PAPER|FOIL)
+- Barevnost (katalog) + volitelná poznámka / % pokrytí, Lak, Poznámka k tisku, Výrobní poznámky
+- Migrace: [`prisma/migrations/20261216120000_iml_product_material_alternates.sql`](../prisma/migrations/20261216120000_iml_product_material_alternates.sql)
 
 ### 3.5 Tisková data a schvalování
 

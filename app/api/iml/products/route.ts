@@ -11,6 +11,10 @@ import {
   type IncomingProductColor,
 } from "@/lib/iml-product-colors";
 import { parseImlProductBodyForSave } from "@/lib/iml/parse-product-body";
+import {
+  parseProductMaterialAlternateIdsFromBody,
+  syncProductMaterialAlternatesInTx,
+} from "@/lib/iml/product-materials";
 import { applyPrintColorsSummaryOnSave } from "@/lib/iml-product-save-colors";
 import {
   imlProductColorsReplaceErrorResponse,
@@ -343,6 +347,10 @@ export async function POST(req: NextRequest) {
       last_edited_by: editorName,
     });
 
+    const alternateIds = parseProductMaterialAlternateIdsFromBody(
+      body as Record<string, unknown>
+    );
+
     const txResult = await prisma.$transaction(async (tx) => {
       const created = await tx.iml_products.create({
         data: createPayload,
@@ -350,6 +358,14 @@ export async function POST(req: NextRequest) {
       if (colorsValidation && colorsValidation.ok) {
         const res = await replaceProductColorsInTx(tx, created.id, colorsValidation.prepared, true);
         if (!res.ok) return { colorsReplaceFailed: res } as const;
+      }
+      if (alternateIds.paper !== undefined || alternateIds.foil !== undefined) {
+        await syncProductMaterialAlternatesInTx(tx, created.id, {
+          paperIds: alternateIds.paper ?? [],
+          foilIds: alternateIds.foil ?? [],
+          primaryPaperId: data.paper_material_id ?? null,
+          primaryFoilId: data.foil_material_id ?? null,
+        });
       }
       return { productId: created.id } as const;
     });

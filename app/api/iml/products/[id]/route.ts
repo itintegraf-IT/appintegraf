@@ -9,7 +9,11 @@ import {
   type IncomingProductColor,
 } from "@/lib/iml-product-colors";
 import { imlProductHasPdfInFilesTable } from "@/lib/iml-product-pdf-flag";
-import { productMaterialIncludes } from "@/lib/iml/product-materials";
+import {
+  parseProductMaterialAlternateIdsFromBody,
+  productMaterialIncludes,
+  syncProductMaterialAlternatesInTx,
+} from "@/lib/iml/product-materials";
 import { parseImlProductBodyForSave } from "@/lib/iml/parse-product-body";
 import { applyPrintColorsSummaryOnSave } from "@/lib/iml-product-save-colors";
 import {
@@ -206,6 +210,10 @@ export async function PUT(
       }
     );
 
+    const alternateIds = parseProductMaterialAlternateIdsFromBody(
+      body as Record<string, unknown>
+    );
+
     const colorsReplaceFailed = await prisma.$transaction(async (tx) => {
       await tx.iml_products.update({
         where: { id },
@@ -214,6 +222,14 @@ export async function PUT(
       if (colorsValidation && colorsValidation.ok) {
         const res = await replaceProductColorsInTx(tx, id, colorsValidation.prepared, true);
         if (!res.ok) return res;
+      }
+      if (alternateIds.paper !== undefined || alternateIds.foil !== undefined) {
+        await syncProductMaterialAlternatesInTx(tx, id, {
+          paperIds: alternateIds.paper,
+          foilIds: alternateIds.foil,
+          primaryPaperId: data.paper_material_id ?? null,
+          primaryFoilId: data.foil_material_id ?? null,
+        });
       }
       return null;
     });

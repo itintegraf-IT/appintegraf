@@ -121,6 +121,30 @@ export default function EditProductClient({
             color_material_id: si("color_material_id"),
             paper_material_id: si("paper_material_id"),
             lacquer_material_id: si("lacquer_material_id"),
+            paper_material_alternate_ids: Array.isArray(
+              p.iml_product_material_alternates
+            )
+              ? (p.iml_product_material_alternates as Array<{
+                  category_code: string;
+                  material_id: number;
+                  sort_order?: number;
+                }>)
+                  .filter((a) => a.category_code === "PAPER")
+                  .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+                  .map((a) => String(a.material_id))
+              : [],
+            foil_material_alternate_ids: Array.isArray(
+              p.iml_product_material_alternates
+            )
+              ? (p.iml_product_material_alternates as Array<{
+                  category_code: string;
+                  material_id: number;
+                  sort_order?: number;
+                }>)
+                  .filter((a) => a.category_code === "FOIL")
+                  .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+                  .map((a) => String(a.material_id))
+              : [],
             foil_type: s("foil_type"),
             color_coverage: s("color_coverage"),
             print_note: s("print_note"),
@@ -255,6 +279,12 @@ export default function EditProductClient({
           color_material_id: form.color_material_id ? parseInt(form.color_material_id, 10) : null,
           paper_material_id: form.paper_material_id ? parseInt(form.paper_material_id, 10) : null,
           lacquer_material_id: form.lacquer_material_id ? parseInt(form.lacquer_material_id, 10) : null,
+          paper_material_alternate_ids: form.paper_material_alternate_ids
+            .map((x) => parseInt(x, 10))
+            .filter((n) => Number.isFinite(n) && n > 0),
+          foil_material_alternate_ids: form.foil_material_alternate_ids
+            .map((x) => parseInt(x, 10))
+            .filter((n) => Number.isFinite(n) && n > 0),
           positions_on_sheet: form.positions_on_sheet ? parseInt(form.positions_on_sheet, 10) : null,
           labels_per_sheet: form.labels_per_sheet ? parseInt(form.labels_per_sheet, 10) : null,
           pieces_per_box: form.pieces_per_box ? parseInt(form.pieces_per_box, 10) : null,
