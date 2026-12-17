@@ -47,7 +47,7 @@ Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nep
 
 **Stažení náhledu:** `GET /api/public/iml-eshop/products/[id]/preview-download` — on-the-fly JPEG z tiskového PDF (maxSide 2400, bez vydání ostrého PDF); fallback softproof `image_data`. Neukládá se do DB.
 
-**Nové produkty (portál):** banner po přihlášení — aktivní produkty katalogu s `created_at > iml_portal_users.products_seen_at` (`GET /api/public/iml-eshop/new-products`, ack `POST …/new-products/ack`). První návštěva jen inicializuje kurzor (bez spamu).
+**Nové produkty (portál):** banner po přihlášení — aktivní produkty katalogu s `catalog_listed_at > iml_portal_users.products_seen_at` (`GET /api/public/iml-eshop/new-products`, ack `POST …/new-products/ack`). `catalog_listed_at` se nastaví při přechodu na stav `aktivní` (ne při pouhém `created_at`). První návštěva jen inicializuje kurzor (bez spamu). Migrace: `prisma/migrations/20261217130000_iml_products_catalog_listed_at.sql`.
 
 ### 1.2 Rychlý start
 

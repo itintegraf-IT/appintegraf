@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
+import { catalogListedAtOnBecomeActive } from "@/lib/iml/catalog-listed-at";
 
 export const IML_ITEM_STATUS_GRAPHIC_REVISION = "rozpracováno grafikem";
 export const IML_ITEM_STATUS_ACTIVE = "aktivní";
@@ -39,13 +40,20 @@ export async function unlockImlProductForMaketa(
   if (product.locked_maketa_id != null && product.locked_maketa_id !== maketaId) {
     return;
   }
+  const becomeActive = product.item_status === IML_ITEM_STATUS_GRAPHIC_REVISION;
   await db.iml_products.update({
     where: { id: productId },
     data: {
       is_locked: false,
       locked_maketa_id: null,
-      ...(product.item_status === IML_ITEM_STATUS_GRAPHIC_REVISION
-        ? { item_status: IML_ITEM_STATUS_ACTIVE }
+      ...(becomeActive
+        ? {
+            item_status: IML_ITEM_STATUS_ACTIVE,
+            ...catalogListedAtOnBecomeActive(
+              product.item_status,
+              IML_ITEM_STATUS_ACTIVE
+            ),
+          }
         : {}),
     },
   });
@@ -65,13 +73,20 @@ export async function unlockImlProductAfterApply(
     where: { id: productId },
     select: { item_status: true },
   });
+  const becomeActive = product?.item_status === IML_ITEM_STATUS_GRAPHIC_REVISION;
   await db.iml_products.update({
     where: { id: productId },
     data: {
       is_locked: false,
       locked_maketa_id: null,
-      ...(product?.item_status === IML_ITEM_STATUS_GRAPHIC_REVISION
-        ? { item_status: IML_ITEM_STATUS_ACTIVE }
+      ...(becomeActive
+        ? {
+            item_status: IML_ITEM_STATUS_ACTIVE,
+            ...catalogListedAtOnBecomeActive(
+              product?.item_status,
+              IML_ITEM_STATUS_ACTIVE
+            ),
+          }
         : {}),
     },
   });

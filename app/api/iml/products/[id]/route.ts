@@ -21,6 +21,7 @@ import {
   imlProductSaveErrorResponse,
 } from "@/lib/iml-product-save-errors";
 import { toImlProductUpdateData } from "@/lib/iml/product-prisma-payload";
+import { catalogListedAtOnBecomeActive } from "@/lib/iml/catalog-listed-at";
 import { findConflictingProductByIgCode } from "@/lib/makety-iml-product-lookup";
 import { getImlProductEditAccess } from "@/lib/iml/product-sample-flags-access";
 
@@ -189,26 +190,29 @@ export async function PUT(
     );
 
     const customDataForPrisma = data.custom_data;
-    const updatePayload = toImlProductUpdateData(
-      {
-        ...data,
-        custom_data: customDataForPrisma,
-        last_edited_by: editorName,
-      },
-      {
-        customer_id: existing.customer_id,
-        foil_id: existing.foil_id,
-        die_cut_id: existing.die_cut_id,
-        shape_id: existing.shape_id,
-        selected_tool_id: existing.selected_tool_id,
-        selected_imposition_id: existing.selected_imposition_id,
-        box_type_id: existing.box_type_id,
-        foil_material_id: existing.foil_material_id,
-        color_material_id: existing.color_material_id,
-        paper_material_id: existing.paper_material_id,
-        lacquer_material_id: existing.lacquer_material_id,
-      }
-    );
+    const updatePayload = {
+      ...toImlProductUpdateData(
+        {
+          ...data,
+          custom_data: customDataForPrisma,
+          last_edited_by: editorName,
+        },
+        {
+          customer_id: existing.customer_id,
+          foil_id: existing.foil_id,
+          die_cut_id: existing.die_cut_id,
+          shape_id: existing.shape_id,
+          selected_tool_id: existing.selected_tool_id,
+          selected_imposition_id: existing.selected_imposition_id,
+          box_type_id: existing.box_type_id,
+          foil_material_id: existing.foil_material_id,
+          color_material_id: existing.color_material_id,
+          paper_material_id: existing.paper_material_id,
+          lacquer_material_id: existing.lacquer_material_id,
+        }
+      ),
+      ...catalogListedAtOnBecomeActive(existing.item_status, data.item_status),
+    };
 
     const alternateIds = parseProductMaterialAlternateIdsFromBody(
       body as Record<string, unknown>

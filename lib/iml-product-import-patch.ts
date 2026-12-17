@@ -8,6 +8,7 @@ import {
 } from "@/lib/iml/product-format";
 import { IML_LABEL_TYPES } from "@/lib/iml-constants";
 import { toImlProductUpdateData } from "@/lib/iml/product-prisma-payload";
+import { catalogListedAtOnBecomeActive } from "@/lib/iml/catalog-listed-at";
 import {
   buildCustomerByNameMap,
   normalizeCustomerNameKey,
@@ -379,6 +380,7 @@ export async function runProductPatchImport(
     select: {
       id: true,
       ig_code: true,
+      item_status: true,
       customer_id: true,
       foil_id: true,
       die_cut_id: true,
@@ -426,22 +428,32 @@ export async function runProductPatchImport(
     }
 
     try {
-      const updateData = toImlProductUpdateData(
-        { ...patch, last_edited_by: editorName } as Parameters<typeof toImlProductUpdateData>[0],
-        {
-          customer_id: existing.customer_id,
-          foil_id: existing.foil_id,
-          die_cut_id: existing.die_cut_id,
-          shape_id: existing.shape_id,
-          selected_tool_id: existing.selected_tool_id,
-          selected_imposition_id: existing.selected_imposition_id,
-          box_type_id: existing.box_type_id,
-          foil_material_id: existing.foil_material_id,
-          color_material_id: existing.color_material_id,
-          paper_material_id: existing.paper_material_id,
-          lacquer_material_id: existing.lacquer_material_id,
-        }
-      );
+      const nextStatus =
+        patch.item_status !== undefined
+          ? String(patch.item_status)
+          : existing.item_status;
+      const updateData = {
+        ...toImlProductUpdateData(
+          {
+            ...patch,
+            last_edited_by: editorName,
+          } as Parameters<typeof toImlProductUpdateData>[0],
+          {
+            customer_id: existing.customer_id,
+            foil_id: existing.foil_id,
+            die_cut_id: existing.die_cut_id,
+            shape_id: existing.shape_id,
+            selected_tool_id: existing.selected_tool_id,
+            selected_imposition_id: existing.selected_imposition_id,
+            box_type_id: existing.box_type_id,
+            foil_material_id: existing.foil_material_id,
+            color_material_id: existing.color_material_id,
+            paper_material_id: existing.paper_material_id,
+            lacquer_material_id: existing.lacquer_material_id,
+          }
+        ),
+        ...catalogListedAtOnBecomeActive(existing.item_status, nextStatus),
+      };
 
       await prisma.iml_products.update({
         where: { id: existing.id },

@@ -46,9 +46,9 @@ export async function listPortalNewProducts(input: {
       customer_id: catalogCustomerId,
       archived_at: null,
       item_status: "aktivní",
-      created_at: { gt: user.products_seen_at },
+      catalog_listed_at: { gt: user.products_seen_at },
     },
-    orderBy: [{ created_at: "desc" }, { id: "desc" }],
+    orderBy: [{ catalog_listed_at: "desc" }, { id: "desc" }],
     take: NEW_PRODUCTS_LIMIT,
     select: {
       id: true,
@@ -56,11 +56,18 @@ export async function listPortalNewProducts(input: {
       client_name: true,
       ig_short_name: true,
       created_at: true,
+      catalog_listed_at: true,
     },
   });
 
   return {
-    products,
+    products: products.map((p) => ({
+      id: p.id,
+      ig_code: p.ig_code,
+      client_name: p.client_name,
+      ig_short_name: p.ig_short_name,
+      created_at: p.catalog_listed_at ?? p.created_at,
+    })),
     seen_at: user.products_seen_at.toISOString(),
     initialized: false,
   };

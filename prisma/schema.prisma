@@ -2258,6 +2258,8 @@ model iml_products {
   internal_note        String?   @db.Text
   last_edited_by       String?   @db.VarChar(255)
   item_status          String?   @db.VarChar(50)
+  /// Okamžik zalistování do e-shopu (přechod na aktivní); pro notifikace portálu
+  catalog_listed_at    DateTime? @db.DateTime(0)
   print_data_version   String?   @db.VarChar(20)
   stock_quantity       Int?
   sku                  String?   @unique @db.VarChar(100)

@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { parseImlProductBodyForSave } from "@/lib/iml/parse-product-body";
+import { catalogListedAtOnCreate } from "@/lib/iml/catalog-listed-at";
 
 type ParsedProduct = Awaited<ReturnType<typeof parseImlProductBodyForSave>>;
 
@@ -130,9 +131,14 @@ export function toImlProductCreateData(
     ...scalars
   } = data;
 
+  const listedAt = catalogListedAtOnCreate(
+    (scalars as { item_status?: string | null }).item_status
+  );
+
   return {
     ...scalars,
     last_edited_by: data.last_edited_by ?? undefined,
+    ...(listedAt ? { catalog_listed_at: listedAt } : {}),
     custom_data:
       custom_data == null ? Prisma.DbNull : (custom_data as Prisma.InputJsonValue),
     ...(customer_id != null

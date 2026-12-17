@@ -13,6 +13,10 @@ import {
   buildCodeToProductIdMap,
   importFilesFromExtractedDir,
 } from "@/lib/iml-product-import-files";
+import {
+  catalogListedAtOnBecomeActive,
+  catalogListedAtOnCreate,
+} from "@/lib/iml/catalog-listed-at";
 import type { LightPreviewParsed } from "@/lib/iml-product-import-upload";
 import {
   findCsvInExtractedDir,
@@ -182,12 +186,20 @@ export async function runProductImportExecuteOnDir(
   const customerByName = buildCustomerByNameMap(customers);
 
   const existingAll = await prisma.iml_products.findMany({
-      select: { id: true, ig_code: true, sku: true },
+      select: { id: true, ig_code: true, sku: true, item_status: true },
     });
-    const existingByCode = new Map<string, number>();
+    const existingByCode = new Map<
+      string,
+      { id: number; item_status: string | null }
+    >();
     const existingBySku = new Map<string, number>();
     for (const p of existingAll) {
-      if (p.ig_code) existingByCode.set(normalizeProductCode(p.ig_code), p.id);
+      if (p.ig_code) {
+        existingByCode.set(normalizeProductCode(p.ig_code), {
+          id: p.id,
+          item_status: p.item_status,
+        });
+      }
       if (p.sku) existingBySku.set(p.sku, p.id);
     }
 
@@ -209,7 +221,8 @@ export async function runProductImportExecuteOnDir(
 
       const { igCode, sku, data } = built.payload;
       const codeKey = igCode ? normalizeProductCode(igCode) : "";
-      const existingId = codeKey ? existingByCode.get(codeKey) : undefined;
+      const existingRow = codeKey ? existingByCode.get(codeKey) : undefined;
+      const existingId = existingRow?.id;
       const isConflict = Boolean(existingId);
 
       const action: ConflictResolution = resolveRowAction(
@@ -232,7 +245,7 @@ export async function runProductImportExecuteOnDir(
         }
       }
 
-      if (isConflict && action === "overwrite" && existingId) {
+      if (isConflict && action === "overwrite" && existingId && existingRow) {
         try {
           const { sku: _s, ...updateData } = data;
           await prisma.iml_products.update({
@@ -240,6 +253,10 @@ export async function runProductImportExecuteOnDir(
             data: {
               ...updateData,
               sku: sku ?? undefined,
+              ...catalogListedAtOnBecomeActive(
+                existingRow.item_status,
+                data.item_status
+              ),
             },
           });
           await logImlAudit({
@@ -250,7 +267,10 @@ export async function runProductImportExecuteOnDir(
             newValues: { ig_code: data.ig_code, client_name: data.client_name, import: true },
           });
           if (codeKey) codeToProductId.set(codeKey, existingId);
-          existingByCode.set(codeKey, existingId);
+          existingByCode.set(codeKey, {
+            id: existingId,
+            item_status: data.item_status ?? existingRow.item_status,
+          });
           if (sku) existingBySku.set(sku, existingId);
           updated++;
         } catch (e) {
@@ -263,7 +283,12 @@ export async function runProductImportExecuteOnDir(
 
       if (!isConflict) {
         try {
-          const product = await prisma.iml_products.create({ data });
+          const product = await prisma.iml_products.create({
+            data: {
+              ...data,
+              catalog_listed_at: catalogListedAtOnCreate(data.item_status),
+            },
+          });
           await logImlAudit({
             userId,
             action: "create",
@@ -273,7 +298,10 @@ export async function runProductImportExecuteOnDir(
           });
           if (codeKey) {
             codeToProductId.set(codeKey, product.id);
-            existingByCode.set(codeKey, product.id);
+            existingByCode.set(codeKey, {
+              id: product.id,
+              item_status: data.item_status ?? null,
+            });
           }
           if (sku) existingBySku.set(sku, product.id);
           created++;
