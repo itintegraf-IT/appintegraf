@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { LayoutGrid, List, Rows3, X } from "lucide-react";
+import { Download, LayoutGrid, List, Rows3, X } from "lucide-react";
 import {
   addToCart,
   formatPriceInput,
@@ -24,6 +24,7 @@ type Product = {
   sku: string | null;
   product_format: string | null;
   has_image: boolean;
+  has_preview_download: boolean;
   image_url: string | null;
 };
 
@@ -141,6 +142,7 @@ export default function ImlEshopCatalogPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<CatalogView>("grid");
   const [preview, setPreview] = useState<Product | null>(null);
+  const [downloadBusyId, setDownloadBusyId] = useState<number | null>(null);
 
   useEffect(() => {
     try {
@@ -263,6 +265,39 @@ export default function ImlEshopCatalogPage() {
   function changeSearch(value: string) {
     setQ(value);
     setPage(1);
+  }
+
+  async function downloadPreview(p: Product) {
+    if (!p.has_preview_download || downloadBusyId != null) return;
+    setDownloadBusyId(p.id);
+    try {
+      const res = await fetch(
+        `/api/public/iml-eshop/products/${p.id}/preview-download`
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setToast(data.error || "Náhled se nepodařilo stáhnout");
+        return;
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get("Content-Disposition") || "";
+      const match = /filename="([^"]+)"/i.exec(cd);
+      const filename =
+        match?.[1] ||
+        `${(p.ig_code || `produkt-${p.id}`).replace(/[^\w.\-]+/g, "_")}-nahled.jpg`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setToast("Náhled se nepodařilo stáhnout");
+    } finally {
+      setDownloadBusyId(null);
+    }
   }
 
   function resolveQty(productId: number): number {
@@ -449,7 +484,18 @@ export default function ImlEshopCatalogPage() {
                   {p.client_name || p.ig_short_name || "Produkt"}
                 </h2>
                 <p className="text-xs text-gray-500">{productMeta(p) || " "}</p>
-                <div className="mt-auto pt-2">
+                <div className="mt-auto space-y-2 pt-2">
+                  {p.has_preview_download ? (
+                    <button
+                      type="button"
+                      onClick={() => downloadPreview(p)}
+                      disabled={downloadBusyId != null}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-xs font-semibold text-[#303d48] hover:bg-gray-50 disabled:opacity-40"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {downloadBusyId === p.id ? "Generuji…" : "Stáhnout náhled"}
+                    </button>
+                  ) : null}
                   <QtyAndAdd
                     flex
                     value={qtyById[p.id] ?? ""}
@@ -598,14 +644,29 @@ export default function ImlEshopCatalogPage() {
                   {preview.client_name || preview.ig_short_name || "Produkt"}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setPreview(null)}
-                className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-[#303d48]"
-                aria-label="Zavřít"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                {preview.has_preview_download ? (
+                  <button
+                    type="button"
+                    onClick={() => downloadPreview(preview)}
+                    disabled={downloadBusyId != null}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#303d48] hover:bg-gray-50 disabled:opacity-40"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {downloadBusyId === preview.id
+                      ? "Generuji…"
+                      : "Stáhnout náhled"}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setPreview(null)}
+                  className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-[#303d48]"
+                  aria-label="Zavřít"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
             <div className="flex min-h-0 flex-1 items-center justify-center bg-gray-50 p-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}

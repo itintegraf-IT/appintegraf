@@ -31,10 +31,12 @@ function pinPdfjsWorker(
  */
 export async function pdfBufferToJpegResult(
   pdfBuffer: Buffer,
-  opts?: { maxSide?: number; jpegQuality?: number }
+  opts?: { maxSide?: number; jpegQuality?: number; maxScale?: number }
 ): Promise<PdfToJpegResult> {
   const maxSide = opts?.maxSide ?? 900;
   const jpegQuality = opts?.jpegQuality ?? 0.88;
+  /** Miniatury default 2; hi-res download e-shopu může jít výš (např. 8). */
+  const maxScale = opts?.maxScale ?? 2;
 
   if (
     pdfBuffer.length < 5 ||
@@ -71,7 +73,10 @@ export async function pdfBufferToJpegResult(
     try {
       const page = await pdf.getPage(1);
       const baseViewport = page.getViewport({ scale: 1 });
-      const scale = Math.min(maxSide / Math.max(baseViewport.width, baseViewport.height), 2);
+      const scale = Math.min(
+        maxSide / Math.max(baseViewport.width, baseViewport.height),
+        maxScale
+      );
       const viewport = page.getViewport({ scale });
 
       const canvas = createCanvas(
@@ -109,7 +114,7 @@ export async function pdfBufferToJpegResult(
 /** Kompatibilní wrapper — vrací Buffer nebo null. */
 export async function pdfBufferToJpeg(
   pdfBuffer: Buffer,
-  opts?: { maxSide?: number; jpegQuality?: number }
+  opts?: { maxSide?: number; jpegQuality?: number; maxScale?: number }
 ): Promise<Buffer | null> {
   const result = await pdfBufferToJpegResult(pdfBuffer, opts);
   return result.ok ? result.buffer : null;

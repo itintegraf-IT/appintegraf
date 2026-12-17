@@ -58,25 +58,56 @@ export async function GET(req: NextRequest) {
   });
 
   const ids = products.map((p) => p.id);
-  let flagsById = new Map<number, boolean>();
+  let flagsById = new Map<
+    number,
+    { has_image: boolean; has_preview_download: boolean }
+  >();
   if (ids.length > 0) {
-    const rows = await prisma.$queryRaw<Array<{ id: number; has_image: number }>>`
+    const rows = await prisma.$queryRaw<
+      Array<{ id: number; has_image: number; has_preview_download: number }>
+    >`
       SELECT p.id,
-             CASE WHEN p.image_data IS NOT NULL AND OCTET_LENGTH(p.image_data) > 0 THEN 1 ELSE 0 END AS has_image
+             CASE WHEN p.image_data IS NOT NULL AND OCTET_LENGTH(p.image_data) > 0 THEN 1 ELSE 0 END AS has_image,
+             CASE
+               WHEN (p.image_data IS NOT NULL AND OCTET_LENGTH(p.image_data) > 0)
+                 OR (p.pdf_data IS NOT NULL AND OCTET_LENGTH(p.pdf_data) > 0)
+                 OR (p.pdf_archive_path IS NOT NULL AND p.pdf_archive_path <> '')
+                 OR EXISTS (
+                   SELECT 1 FROM iml_product_files f
+                   WHERE f.product_id = p.id
+                     AND (
+                       (f.pdf_data IS NOT NULL AND OCTET_LENGTH(f.pdf_data) > 0)
+                       OR (f.archive_path IS NOT NULL AND f.archive_path <> '')
+                     )
+                 )
+               THEN 1 ELSE 0
+             END AS has_preview_download
       FROM iml_products p
       WHERE p.id IN (${Prisma.join(ids)})
     `;
-    flagsById = new Map(rows.map((r) => [Number(r.id), Number(r.has_image) === 1]));
+    flagsById = new Map(
+      rows.map((r) => [
+        Number(r.id),
+        {
+          has_image: Number(r.has_image) === 1,
+          has_preview_download: Number(r.has_preview_download) === 1,
+        },
+      ])
+    );
   }
 
   return NextResponse.json({
-    products: products.map((p) => ({
-      ...p,
-      has_image: flagsById.get(p.id) === true,
-      image_url: flagsById.get(p.id)
-        ? `/api/public/iml-eshop/products/${p.id}/image`
-        : null,
-    })),
+    products: products.map((p) => {
+      const flags = flagsById.get(p.id);
+      return {
+        ...p,
+        has_image: flags?.has_image === true,
+        has_preview_download: flags?.has_preview_download === true,
+        image_url: flags?.has_image
+          ? `/api/public/iml-eshop/products/${p.id}/image`
+          : null,
+      };
+    }),
     total,
     page: win.page,
     page_count: win.pageCount,
