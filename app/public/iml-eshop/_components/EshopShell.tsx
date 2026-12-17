@@ -11,6 +11,7 @@ import {
   Package,
   ShoppingCart,
   Store,
+  X,
 } from "lucide-react";
 
 type MeUser = {
@@ -18,6 +19,13 @@ type MeUser = {
   email: string;
   name: string | null;
   customer_name: string;
+};
+
+type NewProduct = {
+  id: number;
+  ig_code: string | null;
+  client_name: string | null;
+  ig_short_name: string | null;
 };
 
 const AUTH_PAGES = ["/public/iml-eshop/login", "/public/iml-eshop/set-password"];
@@ -37,10 +45,13 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/public/iml-eshop/navod/");
   const [user, setUser] = useState<MeUser | null>(null);
   const [cartCount, setCartCount] = useState(0);
+  const [newProducts, setNewProducts] = useState<NewProduct[]>([]);
+  const [ackBusy, setAckBusy] = useState(false);
 
   useEffect(() => {
     if (isAuthPage) {
       setUser(null);
+      setNewProducts([]);
       return;
     }
     let cancelled = false;
@@ -48,7 +59,10 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/public/iml-eshop/me");
       if (res.status === 401) {
         if (isPublicPage) {
-          if (!cancelled) setUser(null);
+          if (!cancelled) {
+            setUser(null);
+            setNewProducts([]);
+          }
           return;
         }
         router.replace("/public/iml-eshop/login");
@@ -62,6 +76,24 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, [isAuthPage, isPublicPage, pathname, router]);
+
+  useEffect(() => {
+    if (isAuthPage || isPublicPage || !user) {
+      if (!user) setNewProducts([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const res = await fetch("/api/public/iml-eshop/new-products");
+      if (!res.ok || cancelled) return;
+      const data = await res.json().catch(() => ({}));
+      if (cancelled) return;
+      setNewProducts(Array.isArray(data.products) ? data.products : []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthPage, isPublicPage, user]);
 
   useEffect(() => {
     if (isAuthPage || !user) return;
@@ -92,12 +124,32 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
   async function logout() {
     await fetch("/api/public/iml-eshop/auth/logout", { method: "POST" });
     setUser(null);
+    setNewProducts([]);
     router.replace("/public/iml-eshop/login");
+  }
+
+  async function dismissNewProducts() {
+    if (ackBusy) return;
+    setAckBusy(true);
+    try {
+      const res = await fetch("/api/public/iml-eshop/new-products/ack", {
+        method: "POST",
+      });
+      if (res.ok) setNewProducts([]);
+    } finally {
+      setAckBusy(false);
+    }
   }
 
   if (isAuthPage) {
     return <>{children}</>;
   }
+
+  const newCount = newProducts.length;
+  const newHeading =
+    newCount === 1
+      ? "Byl zalistován nový produkt"
+      : `Byly zalistovány nové produkty (${newCount})`;
 
   const nav = [
     { href: "/public/iml-eshop", label: "Katalog", icon: Store },
@@ -201,6 +253,48 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
       </header>
+      {user && newCount > 0 ? (
+        <div className="border-b border-[#E40101]/20 bg-[#E40101]/5">
+          <div className="mx-auto flex max-w-6xl items-start gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-[#E40101]">{newHeading}</p>
+              <ul className="mt-2 space-y-1.5">
+                {newProducts.map((p) => {
+                  const code = p.ig_code?.trim() || `ID ${p.id}`;
+                  const name =
+                    p.client_name?.trim() ||
+                    p.ig_short_name?.trim() ||
+                    "Produkt";
+                  const href = `/public/iml-eshop?q=${encodeURIComponent(
+                    p.ig_code?.trim() || String(p.id)
+                  )}`;
+                  return (
+                    <li key={p.id} className="text-sm text-[#303d48]">
+                      <Link
+                        href={href}
+                        className="font-semibold text-[#E40101] hover:underline"
+                      >
+                        {code}
+                      </Link>
+                      <span className="text-gray-600"> — {name}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => void dismissNewProducts()}
+              disabled={ackBusy}
+              className="shrink-0 rounded-md p-1.5 text-gray-500 hover:bg-white/80 hover:text-[#303d48] disabled:opacity-40"
+              aria-label="Označit jako přečtené"
+              title="Označit jako přečtené"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      ) : null}
       <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
     </div>
   );

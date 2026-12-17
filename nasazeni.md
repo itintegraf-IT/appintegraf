@@ -129,6 +129,7 @@ Po změnách v `schema.prisma` mohou v `prisma/migrations/*.sql` ležet skripty,
 | [`prisma/migrations/20260423_calendar_is_private.sql`](prisma/migrations/20260423_calendar_is_private.sql) | Sloupec `calendar_events.is_private` (soukromé události mimo globální kalendář) |
 | [`prisma/migrations/20261111_system_release_announcements.sql`](prisma/migrations/20261111_system_release_announcements.sql) | Tabulka `system_release_announcements` (oznamování systémových novinek) |
 | [`prisma/migrations/20261211120000_iml_portal_eshop/migration.sql`](prisma/migrations/20261211120000_iml_portal_eshop/migration.sql) | IML e-shop: `iml_portal_users`, `iml_portal_password_tokens` |
+| [`prisma/migrations/20261217120000_iml_portal_products_seen_at.sql`](prisma/migrations/20261217120000_iml_portal_products_seen_at.sql) | IML e-shop: `iml_portal_users.products_seen_at` (notifikace nových produktů) |
 | [`prisma/migrations/20261216120000_iml_product_material_alternates.sql`](prisma/migrations/20261216120000_iml_product_material_alternates.sql) | IML produkty: náhrady materiálů Papír/Fólie (`iml_product_material_alternates`) |
 
 ```bash

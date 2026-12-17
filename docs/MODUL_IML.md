@@ -33,7 +33,7 @@ Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nep
 | Public API | `/api/public/iml-eshop/*` (včetně `/inquiries`) |
 | Správa přístupů | Detail zákazníka → záložka **E-shop přístup** |
 | DB | `iml_portal_users`, `iml_portal_password_tokens` |
-| Migrace | `prisma/migrations/20261211120000_iml_portal_eshop/migration.sql` |
+| Migrace | `prisma/migrations/20261211120000_iml_portal_eshop/migration.sql`, `prisma/migrations/20261217120000_iml_portal_products_seen_at.sql` |
 
 Účet je vázán na konkrétní IML jednotku (`customer_id`). Katalog = produkty centrály skupiny (`resolveCatalogCustomerId`). Objednávka vzniká jako `iml_orders` se `status=nová`, `document_kind=zakazka`, `custom_data.source=eshop` (a `prices_source=customer`, pokud jsou ceny vyplněné). Smluvní cenu/ks může zákazník vyplnit už při přidání do košíku nebo v košíku (volitelné) → `iml_order_items.unit_price` / `subtotal` a `iml_orders.total`.
 
@@ -46,6 +46,8 @@ Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nep
 **Storno / opakování (portál):** storno jen ve stavu `nová` → `zrušená` (`POST /api/public/iml-eshop/orders/[id]/cancel`). **Objednat znovu** naplní košík (qty + ceny, předvybere adresu) — zákazník musí objednávku sám odeslat.
 
 **Stažení náhledu:** `GET /api/public/iml-eshop/products/[id]/preview-download` — on-the-fly JPEG z tiskového PDF (maxSide 2400, bez vydání ostrého PDF); fallback softproof `image_data`. Neukládá se do DB.
+
+**Nové produkty (portál):** banner po přihlášení — aktivní produkty katalogu s `created_at > iml_portal_users.products_seen_at` (`GET /api/public/iml-eshop/new-products`, ack `POST …/new-products/ack`). První návštěva jen inicializuje kurzor (bez spamu).
 
 ### 1.2 Rychlý start
 

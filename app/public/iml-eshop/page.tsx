@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Download, LayoutGrid, List, Rows3, X } from "lucide-react";
 import {
   addToCart,
@@ -125,7 +126,8 @@ function QtyAndAdd({
   );
 }
 
-export default function ImlEshopCatalogPage() {
+function ImlEshopCatalogPageInner() {
+  const searchParams = useSearchParams();
   const [me, setMe] = useState<Me | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [total, setTotal] = useState(0);
@@ -156,6 +158,13 @@ export default function ImlEshopCatalogPage() {
       /* ignore */
     }
   }, []);
+
+  useEffect(() => {
+    const fromUrl = (searchParams.get("q") || "").trim();
+    if (!fromUrl) return;
+    setQ(fromUrl);
+    setPage(1);
+  }, [searchParams]);
 
   useEffect(() => {
     if (!preview) return;
@@ -680,5 +689,13 @@ export default function ImlEshopCatalogPage() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+export default function ImlEshopCatalogPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-gray-500">Načítám…</p>}>
+      <ImlEshopCatalogPageInner />
+    </Suspense>
   );
 }
