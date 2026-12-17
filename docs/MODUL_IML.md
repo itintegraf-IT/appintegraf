@@ -43,6 +43,8 @@ Oddělený B2B portál pro IML zákazníky (brand Integraf). Zákazník se **nep
 
 **Potvrzení objednateli:** po odeslání e-mail na `iml_portal_users.email` (objednávka + PDF; poptávka HTML bez PDF).
 
+**Storno / opakování (portál):** storno jen ve stavu `nová` → `zrušená` (`POST /api/public/iml-eshop/orders/[id]/cancel`). **Objednat znovu** naplní košík (qty + ceny, předvybere adresu) — zákazník musí objednávku sám odeslat.
+
 ### 1.2 Rychlý start
 
 1. **Oprávnění** – v administraci uživatelů přiřaďte modul IML a úroveň (read/write/admin).

@@ -111,6 +111,51 @@ export function clearCart(portalUserId: number): void {
   writeCart(portalUserId, []);
 }
 
+/** Nahradí celý košík (opakovaná objednávka). */
+export function replaceCart(portalUserId: number, items: CartItem[]): void {
+  writeCart(
+    portalUserId,
+    items.filter((it) => it.product_id > 0 && it.quantity > 0)
+  );
+}
+
+const REORDER_DRAFT_KEY = "iml-eshop-reorder-draft";
+
+export type ReorderDraft = {
+  shipping_address_id: number | null;
+  notes: string;
+};
+
+/** Předvyplnění adresy/poznámky po „Objednat znovu“. */
+export function writeReorderDraft(draft: ReorderDraft): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(REORDER_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function consumeReorderDraft(): ReorderDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(REORDER_DRAFT_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(REORDER_DRAFT_KEY);
+    const parsed = JSON.parse(raw) as ReorderDraft;
+    return {
+      shipping_address_id:
+        typeof parsed.shipping_address_id === "number" &&
+        Number.isFinite(parsed.shipping_address_id)
+          ? parsed.shipping_address_id
+          : null,
+      notes: typeof parsed.notes === "string" ? parsed.notes : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function lineSubtotal(it: CartItem): number | null {
   if (it.unit_price == null || it.quantity <= 0) return null;
   return Math.round(it.quantity * it.unit_price * 100) / 100;

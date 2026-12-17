@@ -8,6 +8,7 @@ import {
   eshopPageWindow,
   parseEshopApiPerPage,
 } from "@/lib/iml/eshop-pagination";
+import { canPortalCancelOrder } from "@/lib/iml/portal-order-actions";
 
 export const runtime = "nodejs";
 
@@ -41,6 +42,7 @@ export async function GET(req: NextRequest) {
       status: true,
       expected_ship_date: true,
       total: true,
+      shipping_address_id: true,
       shipping_snapshot_label: true,
       shipping_snapshot_city: true,
       notes: true,
@@ -72,6 +74,8 @@ export async function GET(req: NextRequest) {
       status: o.status,
       expected_ship_date: o.expected_ship_date,
       total: moneyNumber(o.total),
+      shipping_address_id: o.shipping_address_id,
+      can_cancel: canPortalCancelOrder(o.status),
       shipping_label: o.shipping_snapshot_label,
       shipping_city: o.shipping_snapshot_city,
       notes: o.notes,

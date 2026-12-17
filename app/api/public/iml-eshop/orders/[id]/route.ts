@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requirePortalSession } from "@/lib/iml/portal-auth";
+import { canPortalCancelOrder } from "@/lib/iml/portal-order-actions";
 
 export const runtime = "nodejs";
 
@@ -34,6 +35,7 @@ export async function GET(
       expected_ship_date: true,
       notes: true,
       total: true,
+      shipping_address_id: true,
       shipping_snapshot_label: true,
       shipping_snapshot_recipient: true,
       shipping_snapshot_street: true,
@@ -75,6 +77,8 @@ export async function GET(
       expected_ship_date: order.expected_ship_date,
       notes: order.notes,
       total: moneyNumber(order.total),
+      shipping_address_id: order.shipping_address_id,
+      can_cancel: canPortalCancelOrder(order.status),
       shipping_snapshot_label: order.shipping_snapshot_label,
       shipping_snapshot_recipient: order.shipping_snapshot_recipient,
       shipping_snapshot_street: order.shipping_snapshot_street,

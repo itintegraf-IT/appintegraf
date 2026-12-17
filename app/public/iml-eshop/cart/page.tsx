@@ -7,6 +7,7 @@ import {
   CartItem,
   cartTotal,
   clearCart,
+  consumeReorderDraft,
   formatMoneyCz,
   formatPriceInput,
   lineSubtotal,
@@ -65,7 +66,13 @@ export default function ImlEshopCartPage() {
         const addrData = await addrRes.json();
         const list: Address[] = addrData.addresses || [];
         setAddresses(list);
-        const def = list.find((a) => a.is_default) || list[0];
+        const draft = consumeReorderDraft();
+        if (draft?.notes) setNotes(draft.notes);
+        const fromReorder =
+          draft?.shipping_address_id != null
+            ? list.find((a) => a.id === draft.shipping_address_id)
+            : null;
+        const def = fromReorder || list.find((a) => a.is_default) || list[0];
         if (def) setShippingId(def.id);
       }
     })();
