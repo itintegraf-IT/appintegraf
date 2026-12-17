@@ -54,39 +54,50 @@ export async function GET(req: NextRequest) {
     searchParams.get("dir")
   );
 
-  const orders = await prisma.iml_orders.findMany({
-    where,
-    orderBy,
-    take: 200,
-    include: {
-      iml_customers: { select: { id: true, name: true } },
-      users_created_by: {
-        select: { id: true, first_name: true, last_name: true },
-      },
-      iml_order_items: {
-        orderBy: { id: "asc" },
-        include: {
-          iml_products: {
-            select: {
-              id: true,
-              ig_code: true,
-              ig_short_name: true,
-              client_name: true,
-              product_format: true,
-              label_shape_code: true,
-              iml_product_colors: {
-                orderBy: { sort_order: "asc" },
-                take: 16,
-                select: {
-                  iml_pantone_colors: { select: { code: true, hex: true } },
+  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10) || 1);
+  const perPageRaw = parseInt(searchParams.get("per_page") ?? "25", 10);
+  const perPage = perPageRaw === 50 || perPageRaw === 100 ? perPageRaw : 25;
+  const skip = (page - 1) * perPage;
+
+  const [orders, total] = await Promise.all([
+    prisma.iml_orders.findMany({
+      where,
+      orderBy,
+      skip,
+      take: perPage,
+      include: {
+        iml_customers: { select: { id: true, name: true } },
+        users_created_by: {
+          select: { id: true, first_name: true, last_name: true },
+        },
+        iml_order_items: {
+          orderBy: { id: "asc" },
+          include: {
+            iml_products: {
+              select: {
+                id: true,
+                ig_code: true,
+                ig_short_name: true,
+                client_name: true,
+                product_format: true,
+                label_shape_code: true,
+                iml_product_colors: {
+                  orderBy: { sort_order: "asc" },
+                  take: 16,
+                  select: {
+                    iml_pantone_colors: { select: { code: true, hex: true } },
+                  },
                 },
               },
             },
           },
         },
       },
-    },
-  });
+    }),
+    prisma.iml_orders.count({ where }),
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
 
   const productIds = new Set<number>();
   for (const o of orders) {
@@ -113,6 +124,10 @@ export async function GET(req: NextRequest) {
       ...o,
       list_meta: buildOrderListMeta(o, flagsById),
     })),
+    total,
+    page,
+    perPage,
+    totalPages,
   });
 }
 

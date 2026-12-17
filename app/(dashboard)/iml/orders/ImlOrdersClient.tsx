@@ -50,6 +50,8 @@ const ORDER_COLUMN_SORT_KEYS: Partial<Record<OrderListColumnId, OrderListSortKey
   total: "total",
 };
 
+const PER_PAGE_STORAGE_KEY = "iml-orders-per-page";
+
 const ORDER_LIST_FILTER_DEFAULTS = {
   customer_id: "",
   status: "",
@@ -58,7 +60,16 @@ const ORDER_LIST_FILTER_DEFAULTS = {
   search: "",
   sort: "",
   dir: "",
+  page: "1",
+  per_page: "",
 };
+
+type PerPageOption = "25" | "50" | "100";
+
+function parseStoredPerPage(value: string | null): PerPageOption {
+  if (value === "50" || value === "100") return value;
+  return "25";
+}
 
 type ListMeta = {
   total_qty: number;
@@ -157,6 +168,16 @@ function OrderSortHeader({
 export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
   const { filters, setFilter, setFilters, listHref } = useListFilters({
     defaults: ORDER_LIST_FILTER_DEFAULTS,
+    resetPageOnChange: [
+      "customer_id",
+      "status",
+      "document_kind",
+      "archive",
+      "search",
+      "sort",
+      "dir",
+      "per_page",
+    ],
   });
   const {
     visibleColumnIds,
@@ -172,12 +193,17 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
   const search = filters.search;
   const filterSort = filters.sort;
   const filterDir = filters.dir;
+  const page = parseInt(filters.page || "1", 10) || 1;
+  const perPage = (filters.per_page || "25") as PerPageOption;
 
   const [searchInput, setSearchInput] = useState(search);
   const searchFocusedRef = useRef(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [perPageBootstrapped, setPerPageBootstrapped] = useState(false);
   const [bulkExportOpen, setBulkExportOpen] = useState(false);
   const [singleExport, setSingleExport] = useState<{ id: number; order_number: string } | null>(
     null
@@ -204,22 +230,50 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
     return () => clearTimeout(t);
   }, [searchInput, search, setFilter]);
 
+  useEffect(() => {
+    if (perPageBootstrapped || filters.per_page) {
+      setPerPageBootstrapped(true);
+      return;
+    }
+    try {
+      const stored = parseStoredPerPage(localStorage.getItem(PER_PAGE_STORAGE_KEY));
+      if (stored !== "25") {
+        setFilters({ per_page: stored });
+      }
+    } catch {
+      /* ignore */
+    }
+    setPerPageBootstrapped(true);
+  }, [perPageBootstrapped, filters.per_page, setFilters]);
+
+  const handlePerPageChange = useCallback(
+    (value: PerPageOption) => {
+      try {
+        localStorage.setItem(PER_PAGE_STORAGE_KEY, value);
+      } catch {
+        /* ignore */
+      }
+      setFilters({ per_page: value === "25" ? "" : value, page: "1" });
+    },
+    [setFilters]
+  );
+
   const cycleSort = useCallback(
     (columnId: OrderListSortKey) => {
       if (!isOrderListSortKey(columnId)) return;
       if (filterSort !== columnId) {
-        setFilters({ sort: columnId, dir: "asc" });
+        setFilters({ sort: columnId, dir: "asc", page: "1" });
         return;
       }
       if (filterDir === "asc") {
-        setFilters({ sort: columnId, dir: "desc" });
+        setFilters({ sort: columnId, dir: "desc", page: "1" });
         return;
       }
       if (filterDir === "desc") {
-        setFilters({ sort: "", dir: "" });
+        setFilters({ sort: "", dir: "", page: "1" });
         return;
       }
-      setFilters({ sort: columnId, dir: "asc" });
+      setFilters({ sort: columnId, dir: "asc", page: "1" });
     },
     [filterSort, filterDir, setFilters]
   );
@@ -234,10 +288,14 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
     if (search) params.set("search", search);
     if (filterSort) params.set("sort", filterSort);
     if (filterDir) params.set("dir", filterDir);
+    params.set("page", String(page));
+    params.set("per_page", perPage);
     const res = await fetch(`/api/iml/orders?${params}`);
     if (res.ok) {
       const data = await res.json();
       setOrders(data.orders ?? []);
+      setTotal(typeof data.total === "number" ? data.total : 0);
+      setTotalPages(typeof data.totalPages === "number" ? data.totalPages : 1);
     }
     setLoading(false);
   }, [
@@ -248,6 +306,8 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
     search,
     filterSort,
     filterDir,
+    page,
+    perPage,
   ]);
 
   useEffect(() => {
@@ -258,9 +318,10 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
   }, []);
 
   useEffect(() => {
+    if (!perPageBootstrapped) return;
     const t = setTimeout(() => void fetchOrders(), 300);
     return () => clearTimeout(t);
-  }, [fetchOrders]);
+  }, [fetchOrders, perPageBootstrapped]);
 
   const selectableOrders = useMemo(
     () => orders.filter((o) => isSelectableForExport(o.status)),
@@ -892,6 +953,43 @@ export function ImlOrdersClient({ canWrite, canRead = true }: Props) {
           </tbody>
         </table>
       </div>
+      {!loading && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3">
+          <label className="flex items-center gap-2 text-sm text-gray-600">
+            Na stránku
+            <select
+              value={perPage}
+              onChange={(e) => handlePerPageChange(e.target.value as PerPageOption)}
+              className="rounded border border-gray-300 px-2 py-1 text-sm"
+            >
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFilter("page", String(Math.max(1, page - 1)))}
+              disabled={page <= 1}
+              className="rounded border px-3 py-1 text-sm hover:bg-gray-50 disabled:pointer-events-none disabled:opacity-50"
+            >
+              Předchozí
+            </button>
+            <span className="text-sm text-gray-600">
+              Stránka {page} / {totalPages} ({total} objednávek)
+            </span>
+            <button
+              type="button"
+              onClick={() => setFilter("page", String(Math.min(totalPages, page + 1)))}
+              disabled={totalPages <= 1 || page >= totalPages}
+              className="rounded border px-3 py-1 text-sm hover:bg-gray-50 disabled:pointer-events-none disabled:opacity-50"
+            >
+              Další
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
