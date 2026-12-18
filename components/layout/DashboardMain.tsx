@@ -1,6 +1,7 @@
 "use client";
 
 import { useSidebar } from "./SidebarContext";
+import { NotificationReturnBar } from "./NotificationReturnBar";
 
 type Props = {
   children: React.ReactNode;
@@ -16,7 +17,10 @@ export function DashboardMain({ children }: Props) {
     <main
       className={`pt-14 print:pt-0 print:pl-0 transition-[padding] duration-200 ${plClass}`}
     >
-      <div className="p-4 sm:p-6 lg:p-8 print:p-2">{children}</div>
+      <div className="p-4 sm:p-6 lg:p-8 print:p-2">
+        <NotificationReturnBar />
+        {children}
+      </div>
     </main>
   );
 }

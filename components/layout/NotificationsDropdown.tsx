@@ -1,8 +1,14 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { Bell, CalendarClock } from "lucide-react";
+import {
+  emitNotificationsChanged,
+  markNotificationRead,
+  subscribeNotificationsChanged,
+  withFromNotifications,
+} from "@/lib/notifications-sync";
 
 type Notification = {
   id: number;
@@ -25,7 +31,7 @@ export function NotificationsDropdown() {
   const [actionError, setActionError] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
-  const fetchNotifications = () => {
+  const fetchNotifications = useCallback(() => {
     fetch("/api/notifications?unread=true")
       .then((r) => r.json())
       .then((data) => {
@@ -34,28 +40,35 @@ export function NotificationsDropdown() {
         setPendingApprovalsCount(data.pendingApprovalsCount ?? 0);
       })
       .catch(() => {});
-  };
+  }, []);
 
   useEffect(() => {
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 60000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchNotifications]);
 
-  const markAsRead = async (id: number) => {
-    await fetch(`/api/notifications/${id}/read`, { method: "PATCH" });
-    fetchNotifications();
+  useEffect(() => {
+    // Po mark-read z dashboardu (nebo jinde) sjednotit seznam a badge
+    return subscribeNotificationsChanged(() => {
+      fetchNotifications();
+    });
+  }, [fetchNotifications]);
+
+  const removeAndMarkRead = (id: number) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    setUnreadCount((c) => Math.max(0, c - 1));
+    void markNotificationRead(id);
   };
 
   const handleNotificationClick = (id: number) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-    void markAsRead(id);
+    removeAndMarkRead(id);
     setOpen(false);
   };
 
   const dismissInvite = async (id: number) => {
     setActionError(null);
-    await markAsRead(id);
+    removeAndMarkRead(id);
   };
 
   const respondToInvite = async (id: number, action: "approve" | "reject", reason?: string) => {
@@ -74,14 +87,11 @@ export function NotificationsDropdown() {
       if (!res.ok) {
         throw new Error(data?.error || "Nepodařilo se zpracovat pozvánku");
       }
-      if (data?.action === "dismissed") {
-        setRejectOpenFor(null);
-        setRejectReason("");
-        fetchNotifications();
-        return;
-      }
       setRejectOpenFor(null);
       setRejectReason("");
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      setUnreadCount((c) => Math.max(0, c - 1));
+      emitNotificationsChanged({ id });
       fetchNotifications();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Nepodařilo se zpracovat pozvánku");
@@ -274,8 +284,11 @@ export function NotificationsDropdown() {
                             </button>
                             {n.link && (
                               <Link
-                                href={n.link}
-                                onClick={() => setOpen(false)}
+                                href={withFromNotifications(n.link)}
+                                onClick={() => {
+                                  removeAndMarkRead(n.id);
+                                  setOpen(false);
+                                }}
                                 className="rounded border px-2 py-1 text-xs text-gray-700 hover:bg-gray-50"
                                 style={{ borderColor: "var(--border)" }}
                               >
@@ -296,7 +309,7 @@ export function NotificationsDropdown() {
                 ) : (
                   <Link
                     key={n.id}
-                    href={n.link ?? "#"}
+                    href={withFromNotifications(n.link)}
                     onClick={() => handleNotificationClick(n.id)}
                     className="block border-l-[3px] border-blue-500 bg-blue-50/80 px-4 py-3 text-left text-sm hover:bg-blue-100/80 dark:bg-blue-950/50 dark:hover:bg-blue-950/70"
                     style={{ color: "var(--foreground)" }}

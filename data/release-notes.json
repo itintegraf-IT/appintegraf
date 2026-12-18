@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "id": "2026-12-18-notifikace-sync",
+      "date": "2026-12-18",
+      "title": "Aktualizace systému (18. 12. 2026)",
+      "items": [
+        {
+          "modules": [],
+          "text": "Notifikace: otevření ze zvonku i z dashboardu označí oznámení jako přečtené v obou místech hned, bez obnovení stránky."
+        },
+        {
+          "modules": [],
+          "text": "Notifikace: po otevření cíle je k dispozici tlačítko Zpět na dashboard."
+        }
+      ]
+    },
+    {
       "id": "2026-12-16-iml-material-nahrady",
       "date": "2026-12-16",
       "title": "Aktualizace systému (16. 12. 2026)",
@@ -11,6 +26,7 @@
         }
       ]
     },
+
     {
       "id": "2026-12-11-makety-grafika",
       "date": "2026-12-11",

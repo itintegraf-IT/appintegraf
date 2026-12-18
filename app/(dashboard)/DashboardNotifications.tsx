@@ -1,25 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Bell, Calendar, ChevronDown } from "lucide-react";
 import { NotificationLink } from "./NotificationLink";
-import type { GroupableNotification } from "@/lib/notification-groups";
+import {
+  splitNotificationsByGroup,
+  type GroupableNotification,
+} from "@/lib/notification-groups";
+import { subscribeNotificationsChanged } from "@/lib/notifications-sync";
 
 type Props = {
   calendar: GroupableNotification[];
   app: GroupableNotification[];
 };
 
+function toClientNotification(n: GroupableNotification): GroupableNotification {
+  return {
+    ...n,
+    read_at: n.read_at ? new Date(n.read_at) : null,
+    created_at: new Date(n.created_at),
+  };
+}
+
 function NotificationGroup({
   title,
   icon: Icon,
   items,
   defaultOpen,
+  onOpened,
 }: {
   title: string;
   icon: typeof Bell;
   items: GroupableNotification[];
   defaultOpen: boolean;
+  onOpened: (id: number) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
 
@@ -53,6 +67,7 @@ function NotificationGroup({
               readAt={n.read_at}
               createdAt={n.created_at}
               type={n.type}
+              onOpened={onOpened}
             />
           ))}
         </div>
@@ -62,11 +77,60 @@ function NotificationGroup({
 }
 
 export function DashboardNotifications({ calendar, app }: Props) {
-  const total = calendar.length + app.length;
+  const [items, setItems] = useState<GroupableNotification[]>(() =>
+    [...calendar, ...app].map(toClientNotification)
+  );
+
+  const removeLocal = useCallback((id: number) => {
+    setItems((prev) => prev.filter((n) => n.id !== id));
+  }, []);
+
+  const refetch = useCallback(() => {
+    fetch("/api/notifications?unread=true")
+      .then((r) => r.json())
+      .then((data) => {
+        const list = (data.notifications ?? []) as Array<{
+          id: number;
+          title: string;
+          message: string | null;
+          type?: string | null;
+          link: string | null;
+          read_at: string | null;
+          created_at: string;
+        }>;
+        setItems(
+          list.map((n) =>
+            toClientNotification({
+              id: n.id,
+              title: n.title,
+              message: n.message,
+              type: n.type,
+              link: n.link,
+              read_at: n.read_at ? new Date(n.read_at) : null,
+              created_at: new Date(n.created_at),
+            })
+          )
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    return subscribeNotificationsChanged((detail) => {
+      if (detail.id != null) {
+        removeLocal(detail.id);
+      } else {
+        refetch();
+      }
+    });
+  }, [removeLocal, refetch]);
+
+  const { calendar: calendarItems, app: appItems } = splitNotificationsByGroup(items);
+  const total = calendarItems.length + appItems.length;
   if (total === 0) return null;
 
-  const calendarOpen = calendar.length > 0;
-  const appOpen = app.length <= 3 || calendar.length === 0;
+  const calendarOpen = calendarItems.length > 0;
+  const appOpen = appItems.length <= 3 || calendarItems.length === 0;
 
   return (
     <div className="mb-8 rounded-xl border border-gray-200 bg-white p-6 shadow-elevated">
@@ -78,14 +142,16 @@ export function DashboardNotifications({ calendar, app }: Props) {
         <NotificationGroup
           title="Kalendář"
           icon={Calendar}
-          items={calendar}
+          items={calendarItems}
           defaultOpen={calendarOpen}
+          onOpened={removeLocal}
         />
         <NotificationGroup
           title="Aplikace"
           icon={Bell}
-          items={app}
+          items={appItems}
           defaultOpen={appOpen}
+          onOpened={removeLocal}
         />
       </div>
     </div>

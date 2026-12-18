@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import {
+  markNotificationRead,
+  withFromNotifications,
+} from "@/lib/notifications-sync";
 
 type Props = {
   id: number;
@@ -11,6 +14,7 @@ type Props = {
   readAt: Date | null;
   createdAt: Date;
   type?: string | null;
+  onOpened?: (id: number) => void;
 };
 
 export function NotificationLink({
@@ -21,20 +25,21 @@ export function NotificationLink({
   readAt,
   createdAt,
   type,
+  onOpened,
 }: Props) {
-  const router = useRouter();
   const isSystemUpdate = type === "system_update";
+  const href = withFromNotifications(link);
 
-  const handleClick = async () => {
+  const handleClick = () => {
+    onOpened?.(id);
     if (!readAt) {
-      await fetch(`/api/notifications/${id}/read`, { method: "PATCH" });
-      router.refresh();
+      void markNotificationRead(id);
     }
   };
 
   return (
     <Link
-      href={link ?? "/"}
+      href={href}
       onClick={handleClick}
       className={`flex flex-col gap-0.5 rounded-lg border px-4 py-3 transition-colors hover:bg-gray-50 ${
         !readAt ? "border-blue-200 bg-blue-50/50" : "border-gray-100"
