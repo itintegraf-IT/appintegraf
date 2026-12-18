@@ -4,7 +4,7 @@ Stručný návod pro nasazení aplikace **APPIntegraf** na Linux server po odesl
 
 ## Automatický skript (doporučeno)
 
-Skript před stažením obnoví `package-lock.json` z repa (aby `git pull` nepadal po předchozím `npm install` na serveru), stáhne kód z `origin/main`, ověří shodu s Gitem, nainstaluje závislosti, zkusí Prisma migrace, volitelně SQL upgrade plánování, provede build a restartuje PM2.
+Skript před stažením obnoví `package-lock.json` z repa (aby `git pull` nepadal po předchozím `npm install` na serveru), stáhne kód z `origin/main`, ověří shodu s Gitem, nainstaluje závislosti, zkusí Prisma migrace, spustí modulové SQL migrace (Majetek, Makety, Požadavky, Štítky, IML CMYK, **IML e-shop** `db:iml-eshop-migrate`, Technologie, …), volitelně SQL upgrade plánování, provede build a restartuje PM2.
 
 | | |
 |---|---|
@@ -128,10 +128,10 @@ Po změnách v `schema.prisma` mohou v `prisma/migrations/*.sql` ležet skripty,
 | [`prisma/migrations/20260408_add_ukoly_module.sql`](prisma/migrations/20260408_add_ukoly_module.sql) | Tabulky modulu Úkoly (`ukoly`, `ukoly_departments`) |
 | [`prisma/migrations/20260423_calendar_is_private.sql`](prisma/migrations/20260423_calendar_is_private.sql) | Sloupec `calendar_events.is_private` (soukromé události mimo globální kalendář) |
 | [`prisma/migrations/20261111_system_release_announcements.sql`](prisma/migrations/20261111_system_release_announcements.sql) | Tabulka `system_release_announcements` (oznamování systémových novinek) |
-| [`prisma/migrations/20261211120000_iml_portal_eshop/migration.sql`](prisma/migrations/20261211120000_iml_portal_eshop/migration.sql) | IML e-shop: `iml_portal_users`, `iml_portal_password_tokens` |
-| [`prisma/migrations/20261217120000_iml_portal_products_seen_at.sql`](prisma/migrations/20261217120000_iml_portal_products_seen_at.sql) | IML e-shop: `iml_portal_users.products_seen_at` (notifikace nových produktů) |
-| [`prisma/migrations/20261217130000_iml_products_catalog_listed_at.sql`](prisma/migrations/20261217130000_iml_products_catalog_listed_at.sql) | IML produkty: `catalog_listed_at` (zalistování do e-shopu při aktivaci) |
-| [`prisma/migrations/20261216120000_iml_product_material_alternates.sql`](prisma/migrations/20261216120000_iml_product_material_alternates.sql) | IML produkty: náhrady materiálů Papír/Fólie (`iml_product_material_alternates`) |
+| [`prisma/migrations/20261211120000_iml_portal_eshop/migration.sql`](prisma/migrations/20261211120000_iml_portal_eshop/migration.sql) | IML e-shop: `iml_portal_users`, `iml_portal_password_tokens` — **běží v deployi** (`npm run db:iml-eshop-migrate`) |
+| [`prisma/migrations/20261217120000_iml_portal_products_seen_at.sql`](prisma/migrations/20261217120000_iml_portal_products_seen_at.sql) | IML e-shop: `products_seen_at` — **běží v deployi** (`db:iml-eshop-migrate`) |
+| [`prisma/migrations/20261217130000_iml_products_catalog_listed_at.sql`](prisma/migrations/20261217130000_iml_products_catalog_listed_at.sql) | IML produkty: `catalog_listed_at` — **běží v deployi** (`db:iml-eshop-migrate`) |
+| [`prisma/migrations/20261216120000_iml_product_material_alternates.sql`](prisma/migrations/20261216120000_iml_product_material_alternates.sql) | IML náhrady materiálů — **běží v deployi** (`db:iml-eshop-migrate`) |
 
 ```bash
 mysql -u root -p appintegraf < prisma/migrations/20260328_users_personal_contact.sql

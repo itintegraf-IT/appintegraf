@@ -58,7 +58,7 @@ export type PortalSession = PortalCustomerSession | PortalStaffPreviewSession;
 export function isPortalStaffPreview(
   session: PortalSession | null | undefined
 ): session is PortalStaffPreviewSession {
-  return session?.kind === "staff_preview" || session?.staffPreview === true;
+  return session?.kind === "staff_preview";
 }
 
 export function normalizePortalEmail(email: string): string {

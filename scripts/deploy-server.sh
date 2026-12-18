@@ -215,6 +215,17 @@ if [[ "$iml_cmyk_exit" -ne 0 ]]; then
   echo ""
 fi
 
+echo "==> SQL: IML e-shop (db:iml-eshop-migrate)"
+set +e
+npm run db:iml-eshop-migrate
+iml_eshop_exit=$?
+set -e
+if [[ "$iml_eshop_exit" -ne 0 ]]; then
+  echo "Upozornění: db:iml-eshop-migrate skončil s kódem $iml_eshop_exit."
+  echo "  Na serveru spusťte ručně: npm run db:iml-eshop-migrate"
+  echo ""
+fi
+
 echo "==> SQL: modul Technologie (tabulky + společné stroje + velikosti archů)"
 set +e
 npm run db:technologie-migrate
