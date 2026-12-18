@@ -1,5 +1,6 @@
 import {
   type CartItem,
+  type CartOwner,
   readCart,
   replaceCart,
   writeReorderDraft,
@@ -25,7 +26,7 @@ export type ReorderOrderSource = {
  * neprázdného košíku, nebo když nejsou použitelné položky.
  */
 export function fillCartFromOrder(
-  portalUserId: number,
+  owner: number | CartOwner,
   order: ReorderOrderSource
 ): { ok: true } | { ok: false; error: string } {
   const cartItems: CartItem[] = [];
@@ -53,7 +54,7 @@ export function fillCartFromOrder(
     };
   }
 
-  const existing = readCart(portalUserId);
+  const existing = readCart(owner);
   if (existing.length > 0) {
     const ok = window.confirm(
       "Košík už obsahuje položky. Nahradit je touto objednávkou?"
@@ -61,7 +62,7 @@ export function fillCartFromOrder(
     if (!ok) return { ok: false, error: "" };
   }
 
-  replaceCart(portalUserId, cartItems);
+  replaceCart(owner, cartItems);
   writeReorderDraft({
     shipping_address_id: order.shipping_address_id ?? null,
     notes: `Opakování ${order.order_number}`,

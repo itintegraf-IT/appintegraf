@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePortalSession } from "@/lib/iml/portal-auth";
+import {
+  denyIfStaffPreview,
+  requirePortalSession,
+} from "@/lib/iml/portal-auth";
 import { cancelPortalOrder } from "@/lib/iml/portal-order-actions";
 
 export const runtime = "nodejs";
@@ -11,6 +14,10 @@ export async function POST(
   const authz = await requirePortalSession();
   if (!authz.ok) {
     return NextResponse.json({ error: authz.error }, { status: authz.status });
+  }
+  const denied = denyIfStaffPreview(authz.session);
+  if (!denied.ok) {
+    return NextResponse.json({ error: denied.error }, { status: denied.status });
   }
 
   const id = parseInt((await params).id, 10);

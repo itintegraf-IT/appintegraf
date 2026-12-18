@@ -67,7 +67,12 @@ type SidebarProps = {
   onClose?: () => void;
 };
 
-type NavSubItem = { href: string; label: string };
+type NavSubItem = {
+  href: string;
+  label: string;
+  /** Volitelný klíč v moduleAccess (např. iml_eshop) — bez něj se položka skryje. */
+  accessKey?: string;
+};
 
 type NavItem = {
   href: string;
@@ -78,6 +83,17 @@ type NavItem = {
   /** Podnabídka (např. Majetek → Přiřazení majetku) */
   subItems?: NavSubItem[];
 };
+
+function filterNavSubItems(
+  subItems: NavSubItem[] | undefined,
+  moduleAccess: Record<string, boolean>
+): NavSubItem[] | undefined {
+  if (!subItems?.length) return subItems;
+  const filtered = subItems.filter(
+    (s) => !s.accessKey || moduleAccess[s.accessKey]
+  );
+  return filtered.length ? filtered : undefined;
+}
 
 function navItemIsActive(item: NavItem, pathname: string): boolean {
   if (item.href === "/") return pathname === "/";
@@ -467,6 +483,7 @@ const navItems: NavItem[] = [
       { href: "/iml/inquiries", label: "Poptávky" },
       { href: "/iml/vyseky", label: "Výseky" },
       { href: "/iml/reports/pantone", label: "Report Pantone" },
+      { href: "/iml/eshop", label: "E-shop", accessKey: "iml_eshop" },
     ],
     isActive: (p) => p.startsWith("/iml"),
   },
@@ -531,21 +548,33 @@ export function Sidebar({ user, isAdmin, moduleAccess, mobileOpen = false, onClo
   const isPinned = pinned && !mobileOpen;
   const userId = user?.id;
 
-  const visibleItems = navItems.filter((item) => {
-    if (item.module && !moduleAccess[item.module]) return false;
-    return true;
-  });
-  const visibleHrefs = visibleItems.map((i) => i.href).join(",");
+  const visibleItems = navItems
+    .filter((item) => {
+      if (item.module && !moduleAccess[item.module]) return false;
+      return true;
+    })
+    .map((item) => ({
+      ...item,
+      subItems: filterNavSubItems(item.subItems, moduleAccess),
+    }));
+  const visibleHrefs = visibleItems
+    .map((i) => `${i.href}:${(i.subItems ?? []).map((s) => s.href).join(",")}`)
+    .join("|");
 
   const [orderedItems, setOrderedItems] = useState<NavItem[]>(() => visibleItems);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    const items = navItems.filter((item) => {
-      if (item.module && !moduleAccess[item.module]) return false;
-      return true;
-    });
+    const items = navItems
+      .filter((item) => {
+        if (item.module && !moduleAccess[item.module]) return false;
+        return true;
+      })
+      .map((item) => ({
+        ...item,
+        subItems: filterNavSubItems(item.subItems, moduleAccess),
+      }));
     const stored = getStoredOrder(userId);
     const orderMap = new Map(stored.map((href, i) => [href, i]));
     const next = [...items].sort((a, b) => {
@@ -554,7 +583,7 @@ export function Sidebar({ user, isAdmin, moduleAccess, mobileOpen = false, onClo
       return ai - bi;
     });
     setOrderedItems(next);
-  }, [userId, visibleHrefs]);
+  }, [userId, visibleHrefs, moduleAccess]);
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {

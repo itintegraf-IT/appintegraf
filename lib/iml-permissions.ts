@@ -28,6 +28,23 @@ export async function hasImlOrderUnlock(userId: number): Promise<boolean> {
   );
 }
 
+/**
+ * Správce e-shopu: přehled portálu + read-only náhled e-shopu zákazníka.
+ * Pole: `iml.eshop_admin`; objekt Admin UI: `iml_eshop_admin: "1"`.
+ */
+export async function hasImlEshopAdmin(userId: number): Promise<boolean> {
+  if (await hasModuleAccess(userId, "iml", "admin")) return true;
+  const items = await getModuleAccessItems(userId);
+  return items.some(
+    (x) =>
+      x === "iml.eshop_admin" ||
+      x === "iml_eshop_admin" ||
+      x === "iml_eshop_admin:1" ||
+      x === "iml.admin" ||
+      x === "iml:admin"
+  );
+}
+
 async function hasImlAdminFlag(userId: number): Promise<boolean> {
   const items = await getModuleAccessItems(userId);
   return items.some((x) => x === "iml.admin" || x === "iml:admin");

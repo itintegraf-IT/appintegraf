@@ -260,6 +260,7 @@ export function AdminUserForm({
         }
         if (moduleKey === "iml") {
           delete next.iml_unlock_released;
+          delete next.iml_eshop_admin;
         }
       }
       return { ...prev, module_access: next };
@@ -277,6 +278,22 @@ export function AdminUserForm({
         if (!next.iml) next.iml = "write";
       } else {
         delete next.iml_unlock_released;
+      }
+      return { ...prev, module_access: next };
+    });
+  };
+
+  const hasImlEshopAdminFlag = (access: ModuleAccessMap) =>
+    access.iml_eshop_admin === "1";
+
+  const setImlEshopAdminFlag = (checked: boolean) => {
+    setForm((prev) => {
+      const next: ModuleAccessMap = { ...prev.module_access };
+      if (checked) {
+        next.iml_eshop_admin = "1";
+        if (!next.iml) next.iml = "read";
+      } else {
+        delete next.iml_eshop_admin;
       }
       return { ...prev, module_access: next };
     });
@@ -1276,16 +1293,28 @@ export function AdminUserForm({
                         ))}
                     </select>
                     {mod.key === "iml" && isVisible && (
-                      <label className="flex cursor-pointer items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={hasImlUnlockReleasedFlag(form.module_access)}
-                          onChange={(e) => setImlUnlockReleasedFlag(e.target.checked)}
-                          disabled={isAdminRoleSelected}
-                          className="rounded"
-                        />
-                        <span>Odemknout objednávky uvolněné do výroby</span>
-                      </label>
+                      <div className="flex flex-col gap-2">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={hasImlUnlockReleasedFlag(form.module_access)}
+                            onChange={(e) => setImlUnlockReleasedFlag(e.target.checked)}
+                            disabled={isAdminRoleSelected}
+                            className="rounded"
+                          />
+                          <span>Odemknout objednávky uvolněné do výroby</span>
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={hasImlEshopAdminFlag(form.module_access)}
+                            onChange={(e) => setImlEshopAdminFlag(e.target.checked)}
+                            disabled={isAdminRoleSelected}
+                            className="rounded"
+                          />
+                          <span>Správce e-shopu (náhled portálu zákazníka)</span>
+                        </label>
+                      </div>
                     )}
                   </>
                 )}

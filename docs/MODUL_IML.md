@@ -19,6 +19,7 @@ Modul IML slouží ke správě zákazníků, katalogu produktů a objednávek v 
 | Tisk objednávky | `/iml/orders/[id]/print` | HTML sestava pro tisk / uložení PDF |
 | Nastavení | `/iml/settings` | Vlastní pole, číselníky |
 | Zákaznický e-shop | `/public/iml-eshop` | Izolovaný portál: katalog, košík, objednávky (bez intranetu) |
+| Správa e-shopu (staff) | `/iml/eshop` | Podrole `iml.eshop_admin` — přehled + read-only náhled portálu |
 
 ### 1.1.1 Zákaznický e-shop portál
 
@@ -63,7 +64,10 @@ Oprávnění se ukládají do `roles.module_access` nebo `user_roles.module_acce
 |--------|------|-----------------------------------|----------------------|
 | **Prohlížeč** | Čtení seznamů a detailů, exporty kde API dovolí `read` | `{ "iml": "read" }` | `["iml"]`, `["iml.view"]` |
 | **Editor** | CRUD zákazníků, produktů, poptávek, objednávek | `{ "iml": "write" }` | `["iml.write"]` (nebo kombinace `iml.add` / `iml.edit` dle role) |
-| **Administrátor modulu IML** | Totéž co editor + obvykle správa nastavení (Pantone, vlastní pole), dle matice v implementačním plánu | `{ "iml": "admin" }` | doplňkově např. `iml.supervisor_override` pro výjimky u neaktivních produktů v objednávce; `iml.unlock_released_orders` / `iml_unlock_released: "1"` pro odemčení objednávek ve stavu „uvolněno do výroby“ |
+| **Administrátor modulu IML** | Totéž co editor + obvykle správa nastavení (Pantone, vlastní pole), dle matice v implementačním plánu | `{ "iml": "admin" }` | doplňkově např. `iml.supervisor_override` pro výjimky u neaktivních produktů v objednávce; `iml.unlock_released_orders` / `iml_unlock_released: "1"` pro odemčení objednávek ve stavu „uvolněno do výroby“; `iml.eshop_admin` / `iml_eshop_admin: "1"` pro správce e-shopu (viz níže) |
+| **Správce e-shopu** (podrole) | Přehled `/iml/eshop` + read-only náhled portálu zákazníka | `iml_eshop_admin: "1"` (+ obvykle `iml` read/admin) | `iml.eshop_admin` — IML admin má automaticky |
+
+**Správce e-shopu (`iml.eshop_admin`):** intranetová stránka `/iml/eshop` (zákazníci s alespoň jedním `iml_portal_users`, počet účtů, last login). Tlačítko **Otevřít e-shop** (`POST /api/iml/eshop/preview`) nastaví JWT cookie `iml_portal_session` s `purpose: iml_portal_staff_preview` (žádný fiktivní portálový účet). Náhled `/public/iml-eshop` je **read-only** — katalog, historie objednávek/poptávek a stažení náhledu ano; POST objednávky, poptávky a storno → 403. Banner „Náhled správce e-shopu“ + **Ukončit náhled** (`POST /api/iml/eshop/preview/exit`). Stejné tlačítko je i v detailu zákazníka (záložka E-shop přístup).
 
 Globální role uživatele **Admin** (jméno role) má přístup ke všem modulům bez ohledu na `module_access`.
 

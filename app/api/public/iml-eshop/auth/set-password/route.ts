@@ -124,9 +124,11 @@ export async function POST(req: NextRequest) {
   });
 
   const sessionToken = await createPortalSessionCookie({
+    kind: "portal",
     portalUserId: row.iml_portal_users.id,
     customerId: row.iml_portal_users.customer_id,
     email: row.iml_portal_users.email,
+    staffPreview: false,
   });
   const res = NextResponse.json({
     ok: true,

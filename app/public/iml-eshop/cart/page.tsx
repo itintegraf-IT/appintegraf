@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CartItem,
+  type CartOwner,
   cartTotal,
   clearCart,
   consumeReorderDraft,
@@ -28,7 +29,7 @@ type Address = {
   is_default: boolean;
 };
 
-type Me = { id: number };
+type Me = CartOwner & { staff_preview?: boolean };
 
 export default function ImlEshopCartPage() {
   const router = useRouter();
@@ -55,7 +56,7 @@ export default function ImlEshopCartPage() {
       const meData = await meRes.json();
       if (cancelled) return;
       setMe(meData.user);
-      const cart = readCart(meData.user.id);
+      const cart = readCart(meData.user as CartOwner);
       setItems(cart);
       setPriceDraftById(
         Object.fromEntries(
@@ -85,7 +86,7 @@ export default function ImlEshopCartPage() {
 
   function persist(next: CartItem[]) {
     setItems(next);
-    if (me) writeCart(me.id, next);
+    if (me) writeCart(me, next);
   }
 
   function updateQty(productId: number, quantity: number) {
@@ -123,6 +124,10 @@ export default function ImlEshopCartPage() {
 
   async function submit(kind: "order" | "inquiry") {
     if (!me) return;
+    if (me.staff_preview) {
+      setError("V náhledu správce e-shopu nelze odesílat objednávky ani poptávky.");
+      return;
+    }
     if (items.length === 0) {
       setError("Košík je prázdný");
       return;
@@ -161,7 +166,7 @@ export default function ImlEshopCartPage() {
         );
         return;
       }
-      clearCart(me.id);
+      clearCart(me);
       router.push(
         kind === "inquiry"
           ? `/public/iml-eshop/inquiries/${data.id}`
@@ -308,29 +313,37 @@ export default function ImlEshopCartPage() {
             <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
           ) : null}
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <button
-              type="button"
-              disabled={busy || addresses.length === 0}
-              onClick={() => void submit("order")}
-              className="w-full rounded-md bg-[#E40101] px-4 py-3 text-sm font-semibold text-white hover:bg-[#c40101] disabled:opacity-60 sm:w-auto"
-            >
-              {busy ? "Odesílám…" : "Odeslat objednávku"}
-            </button>
-            <button
-              type="button"
-              disabled={busy || addresses.length === 0}
-              onClick={() => void submit("inquiry")}
-              className="w-full rounded-md border border-[#303d48]/25 bg-white px-4 py-3 text-sm font-semibold text-[#303d48] hover:bg-gray-50 disabled:opacity-60 sm:w-auto"
-            >
-              {busy ? "Odesílám…" : "Odeslat jako poptávku"}
-            </button>
-          </div>
-          <p className="text-xs text-gray-500">
-            <strong>Objednávka</strong> je závazná. <strong>Poptávka</strong> je
-            žádost o nabídku (např. když neznáte ceny) — Integraf ji zpracuje a
-            případně překlopí do objednávky.
-          </p>
+          {me?.staff_preview ? (
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              Náhled správce — odeslání objednávky a poptávky je vypnuto.
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                <button
+                  type="button"
+                  disabled={busy || addresses.length === 0}
+                  onClick={() => void submit("order")}
+                  className="w-full rounded-md bg-[#E40101] px-4 py-3 text-sm font-semibold text-white hover:bg-[#c40101] disabled:opacity-60 sm:w-auto"
+                >
+                  {busy ? "Odesílám…" : "Odeslat objednávku"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || addresses.length === 0}
+                  onClick={() => void submit("inquiry")}
+                  className="w-full rounded-md border border-[#303d48]/25 bg-white px-4 py-3 text-sm font-semibold text-[#303d48] hover:bg-gray-50 disabled:opacity-60 sm:w-auto"
+                >
+                  {busy ? "Odesílám…" : "Odeslat jako poptávku"}
+                </button>
+              </div>
+              <p className="text-xs text-gray-500">
+                <strong>Objednávka</strong> je závazná. <strong>Poptávka</strong> je
+                žádost o nabídku (např. když neznáte ceny) — Integraf ji zpracuje a
+                případně překlopí do objednávky.
+              </p>
+            </>
+          )}
         </div>
       )}
     </div>

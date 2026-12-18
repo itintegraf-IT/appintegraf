@@ -1,7 +1,17 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Copy, KeyRound, Mail, Plus, Power, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Copy,
+  ExternalLink,
+  KeyRound,
+  Mail,
+  Plus,
+  Power,
+  RefreshCw,
+  Store,
+  Trash2,
+} from "lucide-react";
 
 /** Shodné s lib/iml/portal-auth.ts (client-safe, bez server importů). */
 const TTL_HOURS_DEFAULT = 48;
@@ -52,13 +62,16 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 export default function CustomerPortalUsers({
   customerId,
   canWrite,
+  canEshopAdmin = false,
 }: {
   customerId: number;
   canWrite: boolean;
+  canEshopAdmin?: boolean;
 }) {
   const [users, setUsers] = useState<PortalUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [expiresHours, setExpiresHours] = useState(TTL_HOURS_DEFAULT);
@@ -225,6 +238,27 @@ export default function CustomerPortalUsers({
     }
   }
 
+  async function openEshopPreview() {
+    if (!canEshopAdmin || previewBusy) return;
+    setPreviewBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/iml/eshop/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Náhled e-shopu se nepodařilo otevřít");
+        return;
+      }
+      window.open("/public/iml-eshop", "_blank", "noopener,noreferrer");
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
+
   async function sendInviteFromDialog() {
     if (!canWrite || !linkDialog) return;
     setEmailSending(true);
@@ -255,11 +289,26 @@ export default function CustomerPortalUsers({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-600">
-        Účty pro zákaznický portál{" "}
-        <code className="rounded bg-gray-100 px-1 text-xs">/public/iml-eshop</code>.
-        Zákazník nemá přístup do intranetu — jen ke katalogu a objednávkám této jednotky.
-      </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <p className="text-sm text-gray-600">
+          Účty pro zákaznický portál{" "}
+          <code className="rounded bg-gray-100 px-1 text-xs">/public/iml-eshop</code>.
+          Zákazník nemá přístup do intranetu — jen ke katalogu a objednávkám této
+          jednotky.
+        </p>
+        {canEshopAdmin ? (
+          <button
+            type="button"
+            disabled={previewBusy}
+            onClick={() => void openEshopPreview()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-[#303d48] hover:bg-gray-50 disabled:opacity-50"
+          >
+            <Store className="h-4 w-4" />
+            {previewBusy ? "Otevírám…" : "Otevřít e-shop"}
+            <ExternalLink className="h-3.5 w-3.5 opacity-60" />
+          </button>
+        ) : null}
+      </div>
 
       {error ? (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>

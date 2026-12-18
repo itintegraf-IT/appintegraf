@@ -19,6 +19,10 @@ type MeUser = {
   email: string;
   name: string | null;
   customer_name: string;
+  customer_id?: number;
+  staff_preview?: boolean;
+  staff_user_id?: number;
+  staff_name?: string | null;
 };
 
 type NewProduct = {
@@ -97,7 +101,12 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (isAuthPage || !user) return;
-    const key = `iml-eshop-cart:${user.id}`;
+    const key =
+      user.staff_preview &&
+      user.staff_user_id != null &&
+      user.customer_id != null
+        ? `iml-eshop-cart:staff:${user.staff_user_id}:${user.customer_id}`
+        : `iml-eshop-cart:${user.id}`;
     const read = () => {
       try {
         const raw = localStorage.getItem(key);
@@ -126,6 +135,13 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
     setUser(null);
     setNewProducts([]);
     router.replace("/public/iml-eshop/login");
+  }
+
+  async function exitStaffPreview() {
+    await fetch("/api/iml/eshop/preview/exit", { method: "POST" });
+    setUser(null);
+    setNewProducts([]);
+    window.location.href = "/iml/eshop";
   }
 
   async function dismissNewProducts() {
@@ -253,6 +269,25 @@ export function EshopShell({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
       </header>
+      {user?.staff_preview ? (
+        <div className="border-b border-amber-300 bg-amber-50">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-semibold text-amber-950">
+              Náhled správce e-shopu — {user.customer_name}
+              <span className="mt-0.5 block text-xs font-normal text-amber-800 sm:mt-0 sm:ml-2 sm:inline">
+                Read-only: nelze odeslat objednávku, poptávku ani stornovat.
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={() => void exitStaffPreview()}
+              className="shrink-0 rounded-md border border-amber-400 bg-white px-3 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              Ukončit náhled
+            </button>
+          </div>
+        </div>
+      ) : null}
       {user && newCount > 0 ? (
         <div className="border-b border-[#E40101]/20 bg-[#E40101]/5">
           <div className="mx-auto flex max-w-6xl items-start gap-3 px-4 py-3">

@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { createPortalInquiry } from "@/lib/iml/portal-create-inquiry";
-import { requirePortalSession } from "@/lib/iml/portal-auth";
+import {
+  denyIfStaffPreview,
+  requirePortalSession,
+} from "@/lib/iml/portal-auth";
 import { notifyImlEshopInquiryCreated } from "@/lib/iml/portal-inquiry-notify";
 import { notifyPortalInquiryConfirmation } from "@/lib/iml/portal-inquiry-confirmation";
 import {
@@ -85,6 +88,10 @@ export async function POST(req: NextRequest) {
   const authz = await requirePortalSession();
   if (!authz.ok) {
     return NextResponse.json({ error: authz.error }, { status: authz.status });
+  }
+  const denied = denyIfStaffPreview(authz.session);
+  if (!denied.ok) {
+    return NextResponse.json({ error: denied.error }, { status: denied.status });
   }
 
   const body = (await req.json().catch(() => ({}))) as {

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/auth";
 import { hasModuleAccess, isAdmin } from "@/lib/auth-utils";
+import { hasImlEshopAdmin } from "@/lib/iml-permissions";
 import { IML_CUSTOMER_UPLOAD_MODULE } from "@/lib/iml-customer-upload";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
@@ -41,6 +42,7 @@ export default async function ImlCustomerDetailPage({
   const userId = parseInt(session.user.id, 10);
   const canRead = await hasModuleAccess(userId, "iml", "read");
   const canWrite = await hasModuleAccess(userId, "iml", "write");
+  const canEshopAdmin = await hasImlEshopAdmin(userId);
   const admin = await isAdmin(userId);
 
   if (!canRead) redirect("/iml");
@@ -403,7 +405,11 @@ export default async function ImlCustomerDetailPage({
       icon: <KeyRound className="h-4 w-4" />,
       subtitle: "Účty zákaznického portálu IML objednávek",
       content: (
-        <CustomerPortalUsers customerId={customer.id} canWrite={canWrite} />
+        <CustomerPortalUsers
+          customerId={customer.id}
+          canWrite={canWrite}
+          canEshopAdmin={canEshopAdmin}
+        />
       ),
     },
     {

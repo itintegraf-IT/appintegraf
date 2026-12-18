@@ -38,7 +38,12 @@ type OrderDetail = {
   }>;
 };
 
-type Me = { id: number };
+type Me = {
+  id: number;
+  staff_preview?: boolean;
+  staff_user_id?: number;
+  customer_id?: number;
+};
 
 export default function ImlEshopOrderDetailPage() {
   const params = useParams();
@@ -75,7 +80,7 @@ export default function ImlEshopOrderDetailPage() {
   }, [id]);
 
   async function cancelOrder() {
-    if (!order?.can_cancel || busy) return;
+    if (me?.staff_preview || !order?.can_cancel || busy) return;
     const ok = window.confirm(
       `Opravdu stornovat objednávku ${order.order_number}?`
     );
@@ -105,7 +110,7 @@ export default function ImlEshopOrderDetailPage() {
   function reorder() {
     if (!order || !me || busy) return;
     setActionError(null);
-    const result = fillCartFromOrder(me.id, order);
+    const result = fillCartFromOrder(me, order);
     if (!result.ok) {
       if (result.error) setActionError(result.error);
       return;
@@ -162,7 +167,7 @@ export default function ImlEshopOrderDetailPage() {
           >
             Objednat znovu
           </button>
-          {order.can_cancel ? (
+          {order.can_cancel && !me?.staff_preview ? (
             <button
               type="button"
               onClick={cancelOrder}

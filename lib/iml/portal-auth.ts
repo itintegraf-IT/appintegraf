@@ -23,6 +23,7 @@ export function clampPortalPasswordExpiresHours(raw: unknown): number {
 }
 
 const SESSION_PURPOSE = "iml_portal_session";
+const STAFF_PREVIEW_PURPOSE = "iml_portal_staff_preview";
 
 function getSecretKey(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
@@ -32,11 +33,33 @@ function getSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export type PortalSession = {
+/** Běžný zákaznický portál. */
+export type PortalCustomerSession = {
+  kind: "portal";
   portalUserId: number;
   customerId: number;
   email: string;
+  staffPreview: false;
 };
+
+/** Read-only náhled správce e-shopu (IML staff). */
+export type PortalStaffPreviewSession = {
+  kind: "staff_preview";
+  /** Syntetické ID pro košík / UI (záporné staffUserId). */
+  portalUserId: number;
+  customerId: number;
+  email: string;
+  staffUserId: number;
+  staffPreview: true;
+};
+
+export type PortalSession = PortalCustomerSession | PortalStaffPreviewSession;
+
+export function isPortalStaffPreview(
+  session: PortalSession | null | undefined
+): session is PortalStaffPreviewSession {
+  return session?.kind === "staff_preview" || session?.staffPreview === true;
+}
 
 export function normalizePortalEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -62,7 +85,7 @@ export function createPortalPasswordRawToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-export async function signPortalSession(session: PortalSession): Promise<string> {
+export async function signPortalSession(session: PortalCustomerSession): Promise<string> {
   return new SignJWT({
     purpose: SESSION_PURPOSE,
     portalUserId: session.portalUserId,
@@ -75,19 +98,58 @@ export async function signPortalSession(session: PortalSession): Promise<string>
     .sign(getSecretKey());
 }
 
+export async function signPortalStaffPreviewSession(params: {
+  staffUserId: number;
+  customerId: number;
+  email: string;
+}): Promise<string> {
+  return new SignJWT({
+    purpose: STAFF_PREVIEW_PURPOSE,
+    staffUserId: params.staffUserId,
+    customerId: params.customerId,
+    email: params.email,
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${IML_PORTAL_SESSION_DAYS}d`)
+    .sign(getSecretKey());
+}
+
 export async function verifyPortalSessionToken(
   token: string
 ): Promise<PortalSession | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
-    if (payload.purpose !== SESSION_PURPOSE) return null;
-    const portalUserId = Number(payload.portalUserId);
+    const purpose = payload.purpose;
     const customerId = Number(payload.customerId);
     const email = typeof payload.email === "string" ? payload.email : "";
+
+    if (purpose === STAFF_PREVIEW_PURPOSE) {
+      const staffUserId = Number(payload.staffUserId);
+      if (!Number.isFinite(staffUserId) || staffUserId <= 0) return null;
+      if (!Number.isFinite(customerId) || customerId <= 0 || !email) return null;
+      return {
+        kind: "staff_preview",
+        portalUserId: -staffUserId,
+        customerId,
+        email,
+        staffUserId,
+        staffPreview: true,
+      };
+    }
+
+    if (purpose !== SESSION_PURPOSE) return null;
+    const portalUserId = Number(payload.portalUserId);
     if (!Number.isFinite(portalUserId) || !Number.isFinite(customerId) || !email) {
       return null;
     }
-    return { portalUserId, customerId, email };
+    return {
+      kind: "portal",
+      portalUserId,
+      customerId,
+      email,
+      staffPreview: false,
+    };
   } catch {
     return null;
   }
@@ -117,7 +179,9 @@ export function portalSessionCookieOptions(maxAgeSec: number) {
   };
 }
 
-export async function createPortalSessionCookie(session: PortalSession): Promise<string> {
+export async function createPortalSessionCookie(
+  session: PortalCustomerSession
+): Promise<string> {
   return signPortalSession(session);
 }
 
@@ -143,6 +207,15 @@ export async function getPortalSession(): Promise<PortalSession | null> {
   const session = await verifyPortalSessionToken(raw);
   if (!session) return null;
 
+  if (session.kind === "staff_preview") {
+    const customer = await prisma.iml_customers.findUnique({
+      where: { id: session.customerId },
+      select: { id: true },
+    });
+    if (!customer) return null;
+    return session;
+  }
+
   const user = await prisma.iml_portal_users.findUnique({
     where: { id: session.portalUserId },
     select: {
@@ -158,9 +231,11 @@ export async function getPortalSession(): Promise<PortalSession | null> {
   if (user.customer_id !== session.customerId) return null;
 
   return {
+    kind: "portal",
     portalUserId: user.id,
     customerId: user.customer_id,
     email: user.email,
+    staffPreview: false,
   };
 }
 
@@ -172,6 +247,20 @@ export async function requirePortalSession(): Promise<
     return { ok: false, status: 401, error: "Neautorizováno" };
   }
   return { ok: true, session };
+}
+
+/** Mutace (objednávka, poptávka, storno) — staff preview zakázán. */
+export function denyIfStaffPreview(
+  session: PortalSession
+): { ok: false; status: 403; error: string } | { ok: true } {
+  if (isPortalStaffPreview(session)) {
+    return {
+      ok: false,
+      status: 403,
+      error: "V náhledu správce e-shopu nelze odesílat ani stornovat objednávky.",
+    };
+  }
+  return { ok: true };
 }
 
 /** Jednoduchý in-memory rate limit (per process). */

@@ -35,7 +35,12 @@ type OrderRow = {
   }>;
 };
 
-type Me = { id: number };
+type Me = {
+  id: number;
+  staff_preview?: boolean;
+  staff_user_id?: number;
+  customer_id?: number;
+};
 
 const PER_PAGE_STORAGE_KEY = "iml-eshop-orders-per-page";
 
@@ -123,7 +128,7 @@ export default function ImlEshopOrdersPage() {
   }
 
   async function cancelOrder(o: OrderRow) {
-    if (!o.can_cancel || busyId != null) return;
+    if (me?.staff_preview || !o.can_cancel || busyId != null) return;
     const ok = window.confirm(`Opravdu stornovat objednávku ${o.order_number}?`);
     if (!ok) return;
     setBusyId(o.id);
@@ -153,7 +158,7 @@ export default function ImlEshopOrdersPage() {
   function reorder(o: OrderRow) {
     if (!me || busyId != null) return;
     setActionError(null);
-    const result = fillCartFromOrder(me.id, o);
+    const result = fillCartFromOrder(me, o);
     if (!result.ok) {
       if (result.error) setActionError(result.error);
       return;
@@ -246,7 +251,7 @@ export default function ImlEshopOrdersPage() {
                       >
                         Znovu
                       </button>
-                      {o.can_cancel ? (
+                      {o.can_cancel && !me?.staff_preview ? (
                         <button
                           type="button"
                           onClick={() => cancelOrder(o)}

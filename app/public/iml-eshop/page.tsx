@@ -29,7 +29,12 @@ type Product = {
   image_url: string | null;
 };
 
-type Me = { id: number };
+type Me = {
+  id: number;
+  staff_preview?: boolean;
+  staff_user_id?: number;
+  customer_id?: number;
+};
 
 type CatalogView = "grid" | "list" | "list-thumbs";
 
@@ -202,7 +207,7 @@ function ImlEshopCatalogPageInner() {
       return;
     }
     const syncCart = () => {
-      setCartIds(new Set(readCart(me.id).map((it) => it.product_id)));
+      setCartIds(new Set(readCart(me).map((it) => it.product_id)));
     };
     syncCart();
     window.addEventListener("iml-eshop-cart", syncCart);
@@ -348,7 +353,7 @@ function ImlEshopCatalogPageInner() {
         ? Math.round(unitPrice * 100) / 100
         : null;
     setQtyById((prev) => ({ ...prev, [p.id]: qty }));
-    addToCart(me.id, {
+    addToCart(me, {
       product_id: p.id,
       quantity: qty,
       unit_price: price,

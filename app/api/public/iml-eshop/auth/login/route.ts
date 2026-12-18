@@ -67,9 +67,11 @@ export async function POST(req: NextRequest) {
   });
 
   const token = await createPortalSessionCookie({
+    kind: "portal",
     portalUserId: user.id,
     customerId: user.customer_id,
     email: user.email,
+    staffPreview: false,
   });
   const res = NextResponse.json({
     ok: true,

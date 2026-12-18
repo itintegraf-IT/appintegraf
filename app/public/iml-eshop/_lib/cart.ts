@@ -7,8 +7,26 @@ export type CartItem = {
   label?: string | null;
 };
 
-export function cartStorageKey(portalUserId: number): string {
-  return `iml-eshop-cart:${portalUserId}`;
+/** Klíč košíku — u staff náhledu oddělený od skutečného zákazníka. */
+export type CartOwner = {
+  id: number;
+  staff_preview?: boolean;
+  staff_user_id?: number;
+  customer_id?: number;
+};
+
+export function cartStorageKey(owner: number | CartOwner): string {
+  if (typeof owner === "number") {
+    return `iml-eshop-cart:${owner}`;
+  }
+  if (
+    owner.staff_preview &&
+    owner.staff_user_id != null &&
+    owner.customer_id != null
+  ) {
+    return `iml-eshop-cart:staff:${owner.staff_user_id}:${owner.customer_id}`;
+  }
+  return `iml-eshop-cart:${owner.id}`;
 }
 
 /**
@@ -58,10 +76,10 @@ function parseUnitPrice(raw: unknown): number | null {
   return parsePriceInput(String(raw));
 }
 
-export function readCart(portalUserId: number): CartItem[] {
+export function readCart(owner: number | CartOwner): CartItem[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(cartStorageKey(portalUserId));
+    const raw = localStorage.getItem(cartStorageKey(owner));
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -78,16 +96,16 @@ export function readCart(portalUserId: number): CartItem[] {
   }
 }
 
-export function writeCart(portalUserId: number, items: CartItem[]): void {
-  localStorage.setItem(cartStorageKey(portalUserId), JSON.stringify(items));
+export function writeCart(owner: number | CartOwner, items: CartItem[]): void {
+  localStorage.setItem(cartStorageKey(owner), JSON.stringify(items));
   window.dispatchEvent(new Event("iml-eshop-cart"));
 }
 
 export function addToCart(
-  portalUserId: number,
+  owner: number | CartOwner,
   item: CartItem
 ): CartItem[] {
-  const items = readCart(portalUserId);
+  const items = readCart(owner);
   const idx = items.findIndex((x) => x.product_id === item.product_id);
   if (idx >= 0) {
     items[idx] = {
@@ -103,18 +121,18 @@ export function addToCart(
       unit_price: item.unit_price ?? null,
     });
   }
-  writeCart(portalUserId, items);
+  writeCart(owner, items);
   return items;
 }
 
-export function clearCart(portalUserId: number): void {
-  writeCart(portalUserId, []);
+export function clearCart(owner: number | CartOwner): void {
+  writeCart(owner, []);
 }
 
 /** Nahradí celý košík (opakovaná objednávka). */
-export function replaceCart(portalUserId: number, items: CartItem[]): void {
+export function replaceCart(owner: number | CartOwner, items: CartItem[]): void {
   writeCart(
-    portalUserId,
+    owner,
     items.filter((it) => it.product_id > 0 && it.quantity > 0)
   );
 }
