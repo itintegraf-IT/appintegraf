@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { Bell, Calendar, ChevronDown } from "lucide-react";
 import { NotificationLink } from "./NotificationLink";
 import {
@@ -14,6 +21,8 @@ type Props = {
   app: GroupableNotification[];
 };
 
+const TOGGLE_DEBOUNCE_MS = 300;
+
 function toClientNotification(n: GroupableNotification): GroupableNotification {
   return {
     ...n,
@@ -22,28 +31,31 @@ function toClientNotification(n: GroupableNotification): GroupableNotification {
   };
 }
 
+function initialGroupOpen(count: number): boolean {
+  // Dlouhý seznam nech sbalený — jinak po remountu znovu „vyskočí“ otevřený.
+  return count > 0 && count <= 3;
+}
+
 function NotificationGroup({
   title,
   icon: Icon,
   items,
-  defaultOpen,
+  open,
+  onToggle,
   onOpened,
 }: {
   title: string;
   icon: typeof Bell;
   items: GroupableNotification[];
-  defaultOpen: boolean;
+  open: boolean;
+  onToggle: () => void;
   onOpened: (id: number) => void;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-
-  if (items.length === 0) return null;
-
   return (
     <div className="rounded-lg border border-gray-200">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={onToggle}
         className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-gray-800 hover:bg-gray-50"
         aria-expanded={open}
       >
@@ -80,6 +92,20 @@ export function DashboardNotifications({ calendar, app }: Props) {
   const [items, setItems] = useState<GroupableNotification[]>(() =>
     [...calendar, ...app].map(toClientNotification)
   );
+
+  const [openCalendar, setOpenCalendar] = useState(() =>
+    initialGroupOpen(calendar.length)
+  );
+  const [openApp, setOpenApp] = useState(() => initialGroupOpen(app.length));
+
+  const lastToggleAt = useRef(0);
+
+  const toggleGuarded = useCallback((setter: Dispatch<SetStateAction<boolean>>) => {
+    const now = Date.now();
+    if (now - lastToggleAt.current < TOGGLE_DEBOUNCE_MS) return;
+    lastToggleAt.current = now;
+    setter((v) => !v);
+  }, []);
 
   const removeLocal = useCallback((id: number) => {
     setItems((prev) => prev.filter((n) => n.id !== id));
@@ -129,9 +155,6 @@ export function DashboardNotifications({ calendar, app }: Props) {
   const total = calendarItems.length + appItems.length;
   if (total === 0) return null;
 
-  const calendarOpen = calendarItems.length > 0;
-  const appOpen = appItems.length <= 3 || calendarItems.length === 0;
-
   return (
     <div className="mb-8 rounded-xl border border-gray-200 bg-white p-6 shadow-elevated">
       <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-gray-900">
@@ -139,20 +162,26 @@ export function DashboardNotifications({ calendar, app }: Props) {
         Notifikace ({total})
       </h2>
       <div className="space-y-3">
-        <NotificationGroup
-          title="Kalendář"
-          icon={Calendar}
-          items={calendarItems}
-          defaultOpen={calendarOpen}
-          onOpened={removeLocal}
-        />
-        <NotificationGroup
-          title="Aplikace"
-          icon={Bell}
-          items={appItems}
-          defaultOpen={appOpen}
-          onOpened={removeLocal}
-        />
+        {calendarItems.length > 0 && (
+          <NotificationGroup
+            title="Kalendář"
+            icon={Calendar}
+            items={calendarItems}
+            open={openCalendar}
+            onToggle={() => toggleGuarded(setOpenCalendar)}
+            onOpened={removeLocal}
+          />
+        )}
+        {appItems.length > 0 && (
+          <NotificationGroup
+            title="Aplikace"
+            icon={Bell}
+            items={appItems}
+            open={openApp}
+            onToggle={() => toggleGuarded(setOpenApp)}
+            onOpened={removeLocal}
+          />
+        )}
       </div>
     </div>
   );
