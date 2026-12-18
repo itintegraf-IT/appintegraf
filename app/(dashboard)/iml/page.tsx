@@ -203,6 +203,9 @@ export default async function ImlPage() {
     hint: "Technologie označené IML",
   });
 
+  const cardMid = Math.ceil(cards.length / 2);
+  const cardRows = [cards.slice(0, cardMid), cards.slice(cardMid)];
+
   return (
     <>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -264,30 +267,38 @@ export default async function ImlPage() {
         </div>
       </div>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-        {cards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link
-              key={card.href}
-              href={card.href}
-              className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition-colors hover:border-red-200 hover:bg-red-50/50"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-red-100 text-red-600">
-                <Icon className="h-6 w-6" />
-              </div>
-              <div>
-                {card.value !== "" && (
-                  <p className="text-2xl font-bold text-gray-900">{card.value}</p>
-                )}
-                <p className="text-sm font-medium text-gray-700">{card.label}</p>
-                {card.hint && (
-                  <p className="text-xs text-gray-500">{card.hint}</p>
-                )}
-              </div>
-            </Link>
-          );
-        })}
+      <div className="mb-6 flex flex-col gap-4">
+        {cardRows.map((row, rowIdx) => (
+          <div key={rowIdx} className="flex flex-wrap gap-4 xl:flex-nowrap">
+            {row.map((card) => {
+              const Icon = card.icon;
+              return (
+                <Link
+                  key={card.href}
+                  href={card.href}
+                  className="flex min-w-[10.5rem] flex-1 items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition-colors hover:border-red-200 hover:bg-red-50/50"
+                >
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-600">
+                    <Icon className="h-6 w-6" />
+                  </div>
+                  <div className="min-w-0">
+                    {card.value !== "" && (
+                      <p className="text-2xl font-bold text-gray-900">
+                        {card.value}
+                      </p>
+                    )}
+                    <p className="text-sm font-medium text-gray-700">
+                      {card.label}
+                    </p>
+                    {card.hint && (
+                      <p className="text-xs text-gray-500">{card.hint}</p>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </div>
 
       <div className="mb-8 grid gap-4 lg:grid-cols-2">
