@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { hasModuleAccess } from "@/lib/auth-utils";
+import { hasImlEshopAdmin } from "@/lib/iml-permissions";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -15,6 +16,7 @@ import {
   FileQuestion,
   Layers,
   Wrench,
+  Store,
 } from "lucide-react";
 import { subMonths } from "date-fns";
 
@@ -25,6 +27,7 @@ export default async function ImlPage() {
   const userId = parseInt(session.user.id, 10);
   const canRead = await hasModuleAccess(userId, "iml", "read");
   const canWrite = await hasModuleAccess(userId, "iml", "write");
+  const canEshopAdmin = await hasImlEshopAdmin(userId);
 
   if (!canRead) {
     redirect("/");
@@ -47,6 +50,7 @@ export default async function ImlPage() {
     inquiriesLast12Months,
     inquiriesConvertedLast12,
     technologieImlCount,
+    eshopCustomersCount,
   ] = await Promise.all([
     prisma.iml_customers.count(),
     prisma.iml_products.count({ where: { is_active: true } }),
@@ -93,6 +97,11 @@ export default async function ImlPage() {
       },
     }),
     prisma.technologie.count({ where: { is_iml: true } }),
+    canEshopAdmin
+      ? prisma.iml_customers.count({
+          where: { iml_portal_users: { some: {} } },
+        })
+      : Promise.resolve(0),
   ]);
 
   const inquiryConversionPct =
@@ -175,6 +184,15 @@ export default async function ImlPage() {
       value: "",
       label: "Nastavení IML",
       hint: "Vlastní pole • Fólie • Pantone • Archiv",
+    });
+  }
+  if (canEshopAdmin) {
+    cards.push({
+      href: "/iml/eshop",
+      icon: Store,
+      value: eshopCustomersCount,
+      label: "E-shop",
+      hint: "Přehled portálu a náhled",
     });
   }
   cards.push({

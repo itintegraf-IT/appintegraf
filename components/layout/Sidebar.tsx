@@ -479,12 +479,6 @@ const navItems: NavItem[] = [
     icon: Package,
     label: "IML",
     module: "iml",
-    subItems: [
-      { href: "/iml/inquiries", label: "Poptávky" },
-      { href: "/iml/vyseky", label: "Výseky" },
-      { href: "/iml/reports/pantone", label: "Report Pantone" },
-      { href: "/iml/eshop", label: "E-shop", accessKey: "iml_eshop" },
-    ],
     isActive: (p) => p.startsWith("/iml"),
   },
   {
