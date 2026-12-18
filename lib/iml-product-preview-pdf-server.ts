@@ -10,19 +10,41 @@ export type PdfToJpegResult =
   | { ok: true; buffer: Buffer }
   | { ok: false; reason: string };
 
-/** Resoluce z kořene app (Next serverExternalPackages) — ne z nested pdf-parse. */
-const requireFromAppRoot = createRequire(
-  pathToFileURL(join(process.cwd(), "package.json")).href
-);
+/** Node 20.x v engines nemusí mít nativní Promise.withResolvers (pdfjs 5 ho očekává). */
+export function ensurePromiseWithResolvers(): void {
+  if (typeof Promise.withResolvers === "function") return;
+  Promise.withResolvers = function withResolvers<T = unknown>() {
+    let resolve!: (value: T | PromiseLike<T>) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+}
 
-/** Worker ze stejného pdfjs-dist balíku jako API (zabrání mismatch verzí). */
+/**
+ * Worker ze stejného pdfjs-dist balíku. Při chybě resoluce (Next runtime)
+ * worker nenastavíme — pdfjs běží na main thread.
+ */
 function pinPdfjsWorker(
   pdfjs: { GlobalWorkerOptions: { workerSrc: string } }
 ): void {
-  const workerPath = requireFromAppRoot.resolve(
-    "pdfjs-dist/legacy/build/pdf.worker.mjs"
-  );
-  pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+  try {
+    const req = createRequire(
+      pathToFileURL(join(process.cwd(), "package.json")).href
+    );
+    if (typeof req?.resolve !== "function") {
+      console.warn("[pdf-preview] worker pin skipped: require.resolve unavailable");
+      return;
+    }
+    const workerPath = req.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    console.warn("[pdf-preview] worker pin skipped:", detail);
+  }
 }
 
 /**
@@ -51,6 +73,8 @@ export async function pdfBufferToJpegResult(
   }
 
   try {
+    ensurePromiseWithResolvers();
+
     const canvasMod = await importOptionalCanvas();
     if (!canvasMod) {
       const reason =

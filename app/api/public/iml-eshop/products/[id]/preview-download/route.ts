@@ -26,6 +26,29 @@ function safeFilenamePart(raw: string | null | undefined, fallback: string): str
   return s || fallback;
 }
 
+function imageDataResponse(
+  imageData: Buffer | Uint8Array,
+  baseName: string
+): NextResponse {
+  const body = Buffer.isBuffer(imageData) ? imageData : Buffer.from(imageData);
+  const contentType = getImageContentType(body);
+  const ext =
+    contentType === "image/png"
+      ? "png"
+      : contentType === "image/webp"
+        ? "webp"
+        : contentType === "image/gif"
+          ? "gif"
+          : "jpg";
+  return new NextResponse(new Uint8Array(body), {
+    headers: {
+      "Content-Type": contentType,
+      "Content-Disposition": `attachment; filename="${baseName}-nahled.${ext}"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+}
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -56,6 +79,8 @@ export async function GET(
   }
 
   const baseName = safeFilenamePart(product.ig_code, `produkt-${product.id}`);
+  const hasImage =
+    product.image_data != null && product.image_data.length > 0;
 
   const pdf = await resolveProductPdfBuffer(product.id, { touchAccess: false });
   if (pdf?.buffer?.length) {
@@ -64,41 +89,31 @@ export async function GET(
       jpegQuality: DOWNLOAD_JPEG_QUALITY,
       maxScale: DOWNLOAD_MAX_SCALE,
     });
-    if (!jpeg.ok) {
-      return NextResponse.json(
-        { error: jpeg.reason || "Nepodařilo se vygenerovat náhled" },
-        { status: 502 }
-      );
+    if (jpeg.ok) {
+      return new NextResponse(new Uint8Array(jpeg.buffer), {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Content-Disposition": `attachment; filename="${baseName}-nahled.jpg"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
     }
-    return new NextResponse(new Uint8Array(jpeg.buffer), {
-      headers: {
-        "Content-Type": "image/jpeg",
-        "Content-Disposition": `attachment; filename="${baseName}-nahled.jpg"`,
-        "Cache-Control": "private, no-store",
-      },
-    });
+
+    console.warn(
+      "[iml-eshop] PDF→JPEG selhalo, fallback na image_data:",
+      jpeg.reason
+    );
+    if (hasImage) {
+      return imageDataResponse(product.image_data!, baseName);
+    }
+    return NextResponse.json(
+      { error: jpeg.reason || "Nepodařilo se vygenerovat náhled" },
+      { status: 502 }
+    );
   }
 
-  if (product.image_data && product.image_data.length > 0) {
-    const body = Buffer.isBuffer(product.image_data)
-      ? product.image_data
-      : Buffer.from(product.image_data);
-    const contentType = getImageContentType(body);
-    const ext =
-      contentType === "image/png"
-        ? "png"
-        : contentType === "image/webp"
-          ? "webp"
-          : contentType === "image/gif"
-            ? "gif"
-            : "jpg";
-    return new NextResponse(new Uint8Array(body), {
-      headers: {
-        "Content-Type": contentType,
-        "Content-Disposition": `attachment; filename="${baseName}-nahled.${ext}"`,
-        "Cache-Control": "private, no-store",
-      },
-    });
+  if (hasImage) {
+    return imageDataResponse(product.image_data!, baseName);
   }
 
   return NextResponse.json({ error: "Náhled není k dispozici" }, { status: 404 });
