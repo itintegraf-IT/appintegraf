@@ -185,10 +185,13 @@ export async function GET(req: NextRequest) {
   let totalPages: number | undefined;
 
   if (!paginated) {
+    // Picker (poptávka/objednávka) načítá celý katalog zákazníka.
+    // Bez customer_id zůstává strop 200 — nestránkovaný globální seznam by byl příliš velký.
+    const catalogScoped = where.customer_id != null;
     products = await prisma.iml_products.findMany({
       where,
       orderBy,
-      take: 200,
+      ...(catalogScoped ? {} : { take: 200 }),
       select: listSelect,
     });
   } else {
