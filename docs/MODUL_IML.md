@@ -13,7 +13,7 @@ Modul IML slouží ke správě zákazníků, katalogu produktů a objednávek v 
 | Dashboard IML | `/iml` | Přehled, statistiky, konverze poptávek, poslední objednávky |
 | Zákazníci | `/iml/customers` | Evidence zákazníků, dodací adresy, CRUD, export, import |
 | Produkty | `/iml/products` | Katalog produktů – záložky Identifikace, Výseky, Materiály, Barvy (Pantone), Tisková data |
-| Poptávky | `/iml/inquiries` | Evidence poptávek, konverze na objednávku |
+| Poptávky | `/iml/inquiries` | Evidence poptávek, export jako objednávka (šablona CSV/XML, Cicero XML), konverze na objednávku |
 | Objednávky | `/iml/orders` | Objednávky, snapshot adresy, export CSV/Excel/XML, import |
 | Report Pantone | `/iml/reports/pantone` | Plánovaná spotřeba barev (report) |
 | Tisk objednávky | `/iml/orders/[id]/print` | HTML sestava pro tisk / uložení PDF |
@@ -86,7 +86,7 @@ Globální role uživatele **Admin** (jméno role) má přístup ke všem modul�
 
 ### Rozšíření newsec (implementováno)
 
-- **Poptávky** (`/iml/inquiries`) – evidence, položky, konverze na objednávku
+- **Poptávky** (`/iml/inquiries`) – evidence, položky, export ve schématu objednávky (bez překlopení a beze změny stavu), konverze na objednávku
 - **Verzování PDF** – tabulka `iml_product_files`, primární verze, historie
 - **Pantone barvy** na produktu + report spotřeby (`/iml/reports/pantone`)
 - **Dodací adresy** zákazníka, snapshot adresy na objednávce
@@ -413,6 +413,13 @@ app/api/iml/
 - CRUD – včetně uploadu obrázku (JPG, PNG, WebP) a PDF
 - Sekce: Identifikace, Výseky a montáže, Materiály a tisk, Schvalování, Metadata, Vlastní pole
 
+### 6.2.1 Poptávky
+
+- Seznam – filtry, výběr řádků, **Export vybraných** šablonou objednávek (`POST /api/iml/inquiries/export/run`)
+- Detail – **Export XML** (`GET /api/iml/inquiries/{id}/export-xml`, Cicero / Pey) a **Export šablonou** (stejné uložené šablony `entity=orders`)
+- Výstup používá stejné názvy polí jako objednávka (`order_number` = číslo poptávky); `job_number` a plánovaná expedice jsou prázdné
+- Export **nemění** stav poptávky a **nepřeklápí** ji na objednávku
+
 ### 6.3 Objednávky
 
 - Seznam – filtrování podle zákazníka, data, stavu
@@ -442,6 +449,7 @@ Na hlavní stránce IML (`/iml`):
 - **Zákazníci:** `/api/iml/customers/export?format=csv` nebo `?format=xlsx`
 - **Produkty:** `/api/iml/products/export?format=csv` nebo `?format=xlsx` (respektuje filtry)
 - **Objednávky:** `/api/iml/orders/export?format=csv` nebo `?format=xlsx`
+- **Poptávky (jako objednávka):** `POST /api/iml/inquiries/export/run` (šablona CSV/XML), `GET /api/iml/inquiries/{id}/export-xml` (Cicero / Pey). Stav poptávky se nemění.
 
 ### 7.2 Import zákazníků (`/iml/customers/import`)
 

@@ -10,21 +10,32 @@ type Template = {
 };
 
 type Props = {
-  /** Pokud zadáno, export jen těchto objednávek (přepíše filtry šablony). */
+  /** Pokud zadáno, export jen těchto záznamů (přepíše filtry šablony). */
   orderIds?: number[];
   /** Compact button for toolbars */
   variant?: "button" | "menu";
   className?: string;
   label?: string;
   onExported?: () => void;
+  /** Cílové API; výchozí je export objednávek. */
+  exportUrl?: string;
+  /** Klíč ID v `filters` (`order_ids` | `inquiry_ids`). */
+  idsFilterKey?: "order_ids" | "inquiry_ids";
+  fallbackFilename?: string;
 };
 
-async function downloadOrderTemplateExport(templateId: number, orderIds?: number[]) {
+async function downloadOrderTemplateExport(
+  templateId: number,
+  orderIds: number[] | undefined,
+  exportUrl: string,
+  idsFilterKey: "order_ids" | "inquiry_ids",
+  fallbackFilename: string
+) {
   const body: Record<string, unknown> = { templateId };
   if (orderIds?.length) {
-    body.filters = { order_ids: orderIds };
+    body.filters = { [idsFilterKey]: orderIds };
   }
-  const res = await fetch("/api/iml/orders/export/run", {
+  const res = await fetch(exportUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -36,7 +47,7 @@ async function downloadOrderTemplateExport(templateId: number, orderIds?: number
   const blob = await res.blob();
   const cd = res.headers.get("Content-Disposition") ?? "";
   const match = /filename="([^"]+)"/.exec(cd);
-  const filename = match?.[1] ?? "iml-objednavky.csv";
+  const filename = match?.[1] ?? fallbackFilename;
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -51,6 +62,9 @@ export function ImlOrderTemplateExportButton({
   className = "",
   label = "Export šablonou",
   onExported,
+  exportUrl = "/api/iml/orders/export/run",
+  idsFilterKey = "order_ids",
+  fallbackFilename = "iml-objednavky.csv",
 }: Props) {
   const [open, setOpen] = useState(false);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -86,7 +100,13 @@ export function ImlOrderTemplateExportButton({
     setBusy(true);
     setError(null);
     try {
-      await downloadOrderTemplateExport(templateId, orderIds);
+      await downloadOrderTemplateExport(
+        templateId,
+        orderIds,
+        exportUrl,
+        idsFilterKey,
+        fallbackFilename
+      );
       setOpen(false);
       onExported?.();
     } catch (e) {

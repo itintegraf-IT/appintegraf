@@ -28,7 +28,9 @@ Export slouží k přenosu **přijatých objednávek** (hlavička + řádky polo
 | Formát | Endpoint / místo | Kořen | Účel |
 |--------|------------------|-------|------|
 | **Šablonový export objednávek** (tento manuál) | `POST /api/iml/orders/export/run` | `<Orders>` | Obecný přenos do cizích systémů |
+| **Šablonový export poptávek** (stejné schéma) | `POST /api/iml/inquiries/export/run` | `<Orders>` | Poptávka mapovaná na pole objednávky (nacenění); stav poptávky se nemění |
 | Cicero / Pey (jedna objednávka) | `GET /api/iml/orders/{id}/export-xml` | `<Order>` + `<Header>` | Starší integrační XML |
+| Cicero / Pey (jedna poptávka) | `GET /api/iml/inquiries/{id}/export-xml` | `<Order>` + `<Header>` | Stejné XML jako u objednávky; `OrderNumber` = číslo poptávky |
 | Export produktů | `POST /api/iml/products/export/run` | `<Products>` | Katalog produktů, ne objednávky |
 
 ---
@@ -201,6 +203,7 @@ Jeden textový řetězec, kódy oddělené `, ` (čárka + mezera).
 2. Záložka **Objednávky**
 3. Formát **XML**, výběr sloupců / uložená šablona → **Spustit export**
 4. Nebo na seznamu / detailu objednávky: **Export šablonou**
+5. Poptávka: detail **Export šablonou** / **Export XML**, seznam **Export vybraných** — stejné schéma, `order_number` = číslo poptávky, stav poptávky se nemění
 
 ### 7.2 API (autentizované)
 

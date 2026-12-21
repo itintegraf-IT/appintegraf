@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Pencil } from "lucide-react";
+import { FileDown, Pencil } from "lucide-react";
 import { BackLink } from "@/components/navigation/BackLink";
 import { PreserveReturnToLink } from "@/components/navigation/PreserveReturnToLink";
 import { CONFIRM_WITHOUT_JOB_NUMBER_MESSAGE } from "@/lib/iml/order-job-number";
+import { ImlOrderTemplateExportButton } from "../../orders/ImlOrderTemplateExportButton";
 
 type ProductMini = {
   ig_code: string | null;
@@ -157,6 +158,19 @@ export function InquiryDetailClient({ initial, canWrite }: Props) {
         </div>
         <div className="flex flex-wrap gap-2">
           <BackLink fallbackHref="/iml/inquiries">Seznam</BackLink>
+          <a
+            href={`/api/iml/inquiries/${initial.id}/export-xml`}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
+          >
+            <FileDown className="h-4 w-4" />
+            Export XML
+          </a>
+          <ImlOrderTemplateExportButton
+            orderIds={[initial.id]}
+            exportUrl="/api/iml/inquiries/export/run"
+            idsFilterKey="inquiry_ids"
+            fallbackFilename="iml-poptavky.csv"
+          />
           {canWrite && !initial.converted_order_id && (
             <PreserveReturnToLink
               href={`/iml/inquiries/${initial.id}/edit`}

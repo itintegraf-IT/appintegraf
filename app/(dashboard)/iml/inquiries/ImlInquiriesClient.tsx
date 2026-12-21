@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 import { useListFilters } from "@/lib/navigation/use-list-filters";
 import { withReturnTo } from "@/lib/navigation/return-to";
+import { ImlOrderTemplateExportButton } from "../orders/ImlOrderTemplateExportButton";
 
 const INQUIRY_LIST_FILTER_DEFAULTS = {
   search: "",
@@ -49,6 +50,24 @@ export function ImlInquiriesClient({ canWrite }: Props) {
   const [rows, setRows] = useState<InquiryRow[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  const selectedList = useMemo(() => [...selectedIds], [selectedIds]);
+  const allChecked = rows.length > 0 && rows.every((q) => selectedIds.has(q.id));
+
+  const toggleSelectAll = () => {
+    if (allChecked) setSelectedIds(new Set());
+    else setSelectedIds(new Set(rows.map((q) => q.id)));
+  };
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const fetchRows = async () => {
     setLoading(true);
@@ -60,6 +79,7 @@ export function ImlInquiriesClient({ canWrite }: Props) {
     if (res.ok) {
       const data = await res.json();
       setRows(data.inquiries ?? []);
+      setSelectedIds(new Set());
     }
     setLoading(false);
   };
@@ -134,12 +154,30 @@ export function ImlInquiriesClient({ canWrite }: Props) {
           >
             Filtrovat
           </button>
+          {selectedList.length > 0 && (
+            <ImlOrderTemplateExportButton
+              orderIds={selectedList}
+              exportUrl="/api/iml/inquiries/export/run"
+              idsFilterKey="inquiry_ids"
+              fallbackFilename="iml-poptavky.csv"
+              label={`Export vybraných (${selectedList.length})`}
+            />
+          )}
         </form>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead className="border-b border-gray-200 bg-gray-50">
             <tr>
+              <th className="w-10 px-3 py-3 text-center">
+                <input
+                  type="checkbox"
+                  checked={allChecked}
+                  onChange={toggleSelectAll}
+                  disabled={rows.length === 0}
+                  aria-label="Vybrat všechny poptávky"
+                />
+              </th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Číslo</th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Zákazník</th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-700">Datum</th>
@@ -151,19 +189,27 @@ export function ImlInquiriesClient({ canWrite }: Props) {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
                   Načítání…
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
                   Žádné poptávky
                 </td>
               </tr>
             ) : (
               rows.map((q) => (
                 <tr key={q.id} className="border-b border-gray-100 hover:bg-gray-50">
+                  <td className="px-3 py-3 text-center">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(q.id)}
+                      onChange={() => toggleSelect(q.id)}
+                      aria-label={`Vybrat poptávku ${q.inquiry_number}`}
+                    />
+                  </td>
                   <td className="px-4 py-3 font-mono text-sm">
                     <span className="inline-flex flex-wrap items-center gap-2">
                       {q.inquiry_number}
