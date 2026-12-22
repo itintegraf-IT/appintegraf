@@ -1,6 +1,45 @@
 {
   "releases": [
     {
+      "id": "2026-12-22-novinky",
+      "date": "2026-12-22",
+      "title": "Aktualizace systému (17.–22. 12. 2026)",
+      "items": [
+        {
+          "modules": ["iml"],
+          "text": "IML: poptávku lze exportovat šablonou CSV/XML i Cicero XML pro nacenění v jiném systému; stav poptávky se nemění."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: při výběru produktů do poptávky nebo objednávky se načte celý katalog zákazníka."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: seznam objednávek je stránkovaný."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML e-shop: storno a opakování objednávky; stažení hi-res JPEG náhledu a oprava stažení PDF náhledu."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML e-shop: notifikace při zařazení nového produktu do katalogu."
+        },
+        {
+          "modules": ["iml"],
+          "text": "IML: E-shop je dlaždice na panelu modulu; podrole správce e-shopu a read-only náhled portálu."
+        },
+        {
+          "modules": ["calendar"],
+          "text": "Kalendář: po schválení nebo zamítnutí se uživatel vrátí k frontě Ke schválení, badge se obnoví; k dispozici Zpět k požadavkům i Zpět na dashboard."
+        },
+        {
+          "modules": [],
+          "text": "Notifikace: spolehlivější rozbalení skupin na dashboardu."
+        }
+      ]
+    },
+    {
       "id": "2026-12-18-notifikace-sync",
       "date": "2026-12-18",
       "title": "Aktualizace systému (18. 12. 2026)",
