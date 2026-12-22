@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { auth } from "@/auth";
 import { isAdmin } from "@/lib/auth-utils";
@@ -66,7 +67,9 @@ export default async function CalendarEventPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {(isDeputy || isFinalApprover) && (
-            <ApproveRejectButtons eventId={id} eventTitle={displayTitle} />
+            <Suspense fallback={null}>
+              <ApproveRejectButtons eventId={id} eventTitle={displayTitle} />
+            </Suspense>
           )}
           {event.created_by === userId && (
             <Link

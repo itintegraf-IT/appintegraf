@@ -5,7 +5,9 @@ import { hasModuleAccess, isAdmin } from "@/lib/auth-utils";
 import { countMyContractsExpiringWithin } from "@/lib/contracts/expiry-reminders";
 import { formatCalendarEventTitleWithDuration } from "@/app/(dashboard)/calendar/lib/event-types";
 import { DashboardNotifications } from "./DashboardNotifications";
+import { ApprovalsQueueHashScroll } from "./ApprovalsQueueHashScroll";
 import { splitNotificationsByGroup } from "@/lib/notification-groups";
+import { APPROVALS_QUEUE_HASH, withFromApprovals } from "@/lib/notifications-sync";
 import {
   LayoutDashboard,
   Users,
@@ -193,9 +195,14 @@ export default async function DashboardPage() {
         </div>
       )}
 
+      <ApprovalsQueueHashScroll />
+
       {/* Události ke schválení */}
       {calendarRead && pendingEventsTyped.length > 0 && (
-        <div className="mb-8 rounded-xl border-2 border-amber-200 bg-amber-50/50 p-6">
+        <div
+          id={APPROVALS_QUEUE_HASH}
+          className="mb-8 scroll-mt-20 rounded-xl border-2 border-amber-200 bg-amber-50/50 p-6"
+        >
           <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-amber-900">
             <Clock className="h-5 w-5 text-amber-600" />
             Události ke schválení ({pendingEventsTyped.length})
@@ -220,7 +227,7 @@ export default async function DashboardPage() {
               return (
                 <Link
                   key={e.id}
-                  href={`/calendar/${e.id}`}
+                  href={withFromApprovals(`/calendar/${e.id}`)}
                   className="flex items-center justify-between gap-4 rounded-lg border border-amber-200 bg-white p-4 transition-colors hover:border-amber-400 hover:bg-amber-50/50"
                 >
                   <div className="min-w-0 flex-1">

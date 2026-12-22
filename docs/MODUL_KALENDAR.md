@@ -309,7 +309,8 @@ Pravidla:
 
 - API: `GET /api/calendar/deputies` – seznam možných zástupců (z oddělení členství žadatele)
 - API: `POST /api/calendar/[id]/approve` – schválení/zamítnutí (zástup nebo vedoucí)
-- **Dashboard** – sekce „Události ke schválení“ a „Notifikace“ (nepřečtené)
+- **Dashboard** – sekce „Události ke schválení“ (`#ke-schvaleni`) a „Notifikace“ (nepřečtené)
+- Detail události otevřený z notifikace nebo z fronty ke schválení má **Zpět k požadavkům** a **Zpět na dashboard**. Po schválení nebo zamítnutí z tohoto toku se uživatel vrátí na frontu; oranžový badge ke schválení se obnoví hned.
 
 ### Typy událostí (event_type)
 

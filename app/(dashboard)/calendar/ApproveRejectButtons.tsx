@@ -1,8 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Check, X } from "lucide-react";
+import {
+  APPROVALS_QUEUE_HREF,
+  emitNotificationsChanged,
+  FROM_NOTIFICATIONS_PARAM,
+  shouldReturnToApprovalsQueue,
+} from "@/lib/notifications-sync";
 
 type Props = {
   eventId: number;
@@ -11,10 +17,21 @@ type Props = {
 
 export function ApproveRejectButtons({ eventId, eventTitle }: Props) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [loading, setLoading] = useState<"approve" | "reject" | null>(null);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  const afterDecision = () => {
+    emitNotificationsChanged();
+    if (shouldReturnToApprovalsQueue(searchParams.get(FROM_NOTIFICATIONS_PARAM))) {
+      router.push(APPROVALS_QUEUE_HREF);
+      router.refresh();
+      return;
+    }
+    router.refresh();
+  };
 
   const handleApprove = async () => {
     setLoading("approve");
@@ -27,7 +44,7 @@ export function ApproveRejectButtons({ eventId, eventTitle }: Props) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Chyba při schválení");
-      router.refresh();
+      afterDecision();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Chyba při schválení");
     } finally {
@@ -53,7 +70,7 @@ export function ApproveRejectButtons({ eventId, eventTitle }: Props) {
       if (!res.ok) throw new Error(data.error || "Chyba při zamítnutí");
       setRejectModalOpen(false);
       setRejectReason("");
-      router.refresh();
+      afterDecision();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Chyba při zamítnutí");
     } finally {

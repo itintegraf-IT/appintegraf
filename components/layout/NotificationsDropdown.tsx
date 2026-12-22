@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { Bell, CalendarClock } from "lucide-react";
 import {
+  APPROVALS_QUEUE_HREF,
   emitNotificationsChanged,
   markNotificationRead,
   subscribeNotificationsChanged,
@@ -168,7 +169,7 @@ export function NotificationsDropdown() {
 
           {pendingApprovalsCount > 0 && (
             <Link
-              href="/"
+              href={APPROVALS_QUEUE_HREF}
               onClick={() => setOpen(false)}
               className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:hover:bg-amber-950/60"
               style={{ color: "var(--foreground)" }}
